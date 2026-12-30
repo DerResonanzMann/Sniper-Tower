@@ -4,7 +4,7 @@ import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius,
 import { ton } from './ton.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.11.1';
+export const VERSION = '0.11.2';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -549,6 +549,7 @@ function hud(modus) {
   if (modus === 'sniper') { const v = $('visier'); v.classList.toggle('nah', S.zoom === 0); for (const el of v.children) if (!el.classList.contains('punkt')) el.style.visibility = S.zoom > 0 ? '' : 'hidden'; zeig(v.querySelector('.punkt'), S.zoom === 0); v.style.setProperty('--r', S.zoom === 2 ? '36vmin' : '62vmin'); }
   const blind = sn && (p === 'spawn' || p === 'bewegen'); zeig($('blind'), blind);
   if (blind) {
+    if (document.pointerLockElement) document.exitPointerLock(); // Mauszeiger freigeben, damit man das Gebiet anklicken kann
     const wahl = darfGebiet(), rest = Math.max(1, Math.ceil(Z.zeit - (K.T_MOVE - K.T_SEKWAHL)));
     $('blind').classList.toggle('wahl', wahl);
     txt($('blindTitel'), wahl ? W('Wähle dein überwachtes Gebiet', 'Pick your watched area') : p === 'spawn' ? W('Du bist blind: Die Schleicher wählen ihren Start', 'You are blind: the sneakers pick their start') : W('Du bist blind: Die Schleicher kriechen', 'You are blind: the sneakers are crawling') + ' · ' + W('Runde ', 'Round ') + Z.runde);
