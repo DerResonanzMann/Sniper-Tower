@@ -1,0 +1,368 @@
+// Sniper Tower – Welt, Regeln und Bots. Ohne Grafik, läuft auch in Node.
+export const K = {
+  R: 68, GR: [53, 38, 23], INNEN: 8, SEK: Math.PI / 4,
+  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 30, T_FINAL: 10, T_SEKWAHL: 5, RUNDEN: 8,
+  V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
+  TURM: 8, AUGE: 1.5, SCHUSS: 5,
+  P_TREFFER: 5, P_ZONE: 2, P_ERSTER: 5,
+};
+export const HOEHE = [0.4, 1.1, 1.8]; // 0 liegen, 2 stehen (nur aufgeklärt)
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+export const klemme = (x, a, b) => Math.min(b, Math.max(a, x));
+
+export function hoehe(x, z) {
+  const r = Math.hypot(x, z);
+  const n = 1.1 * Math.sin(x * .045 + 1.3) * Math.cos(z * .038 - .4) + .5 * Math.sin(x * .1 + z * .085) + .2 * Math.sin(x * .21 - z * .17 + 2);
+  return n * sm(5, 26, r);
+}
+// Grashöhe in Metern
+export function gras(x, z) {
+  const r = Math.hypot(x, z);
+  const n = .5 + .5 * Math.sin(x * .23 + Math.sin(z * .13) * 2) * Math.cos(z * .19 + Math.sin(x * .09) * 2);
+  const basis = r < K.GR[2] ? .7 : r < K.GR[1] ? .6 : .52;
+  return basis * (.6 + .7 * n);
+}
+export const zone = r => r >= K.GR[0] ? 4 : r >= K.GR[1] ? 3 : r >= K.GR[2] ? 2 : 1;
+export const zonenInnen = z => z <= 1 ? K.INNEN : K.GR[4 - z];
+export function wDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+export const imSektor = (x, z, w, rand = 0) => w != null && Math.abs(wDiff(Math.atan2(z, x), w)) < K.SEK / 2 + rand;
+export const turmAuge = () => [0, hoehe(0, 0) + K.TURM + K.AUGE, 0];
+// Innere Grenze, bis zu der ein Schleicher in dieser Runde darf
+export const minRadius = (runde, zs) => runde <= 1 ? K.GR[0] : zonenInnen(zs - 1);
+
+const G = 6, key = (cx, cz) => (cx + 512) * 1024 + (cz + 512);
+export function baueWelt(seed = 7) {
+  const R = rng(seed), baeume = [], buesche = [], felsen = [];
+  const ring = (r0, r1, dichte, fn) => {
+    const n = Math.round(Math.PI * (r1 * r1 - r0 * r0) / dichte);
+    for (let i = 0; i < n; i++) { const r = Math.sqrt(r0 * r0 + R() * (r1 * r1 - r0 * r0)), a = R() * 6.2832; fn(r * Math.cos(a), r * Math.sin(a)); }
+  };
+  const baum = (x, z) => baeume.push({ x, z, r: .2 + R() * .18, h: 12 + R() * 6, k: R() });
+  ring(K.GR[0], K.R, 42, baum); ring(K.GR[1], K.GR[0], 60, baum); ring(K.GR[2], K.GR[1], 95, baum); ring(11, K.GR[2], 260, baum);
+  const nSpiel = baeume.length;
+  ring(K.R + 2, K.R + 70, 30, baum); // Kulisse außerhalb der Spielfläche
+  const busch = (x, z) => buesche.push({ x, z, r: .8 + R() * .8, h: 1 + R() * .8, k: R() });
+  ring(K.GR[0], K.R, 20, busch); ring(K.GR[1], K.GR[0], 26, busch); ring(K.GR[2], K.GR[1], 36, busch); ring(10, K.GR[2], 60, busch);
+  const fels = (x, z) => felsen.push({ x, z, r: .5 + R() * .7, k: R() });
+  ring(11, K.R, 330, fels);
+  const raster = new Map();
+  const put = (o, typ) => { const k = key(Math.floor(o.x / G), Math.floor(o.z / G)); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [] }); c[typ].push(o); };
+  baeume.forEach(o => put(o, 'b')); buesche.forEach((o, i) => { o.i = i; put(o, 'u'); }); felsen.forEach(o => put(o, 'f'));
+  return { seed, baeume, buesche, felsen, raster, nSpiel };
+}
+function nachbarn(w, x, z, fn) {
+  const cx = Math.floor(x / G), cz = Math.floor(z / G);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = w.raster.get(key(cx + i, cz + j)); if (c) fn(c); }
+}
+// Busch, in dessen Zweigen der Punkt liegt (oder null)
+export function buschBei(w, x, z) {
+  let treffer = null;
+  nachbarn(w, x, z, c => { for (const u of c.u) if (Math.hypot(x - u.x, z - u.z) < u.r) treffer = u; });
+  return treffer;
+}
+
+export function trifftSpieler(p, x, y, z) {
+  const by = hoehe(p.x, p.z);
+  if (y < by - .15) return false;
+  if (p.h === 0) {
+    if (y > by + .5) return false;
+    const fx = Math.sin(p.rot), fz = Math.cos(p.rot);
+    const t = klemme((x - p.x) * fx + (z - p.z) * fz, -.9, .9);
+    const dx = x - (p.x + fx * t), dz = z - (p.z + fz * t);
+    return dx * dx + dz * dz < .4 * .4;
+  }
+  if (y > by + HOEHE[p.h] + .05) return false;
+  const dx = x - p.x, dz = z - p.z;
+  return dx * dx + dz * dz < .42 * .42;
+}
+
+// Strahl durch die Welt. Büsche und Gras halten keine Kugel auf.
+export function strahl(w, o, d, max, spieler) {
+  const st = .15;
+  let lcx = 1e9, lcz = 1e9, zellen = [];
+  for (let s = .5; s < max; s += st) {
+    const x = o[0] + d[0] * s, y = o[1] + d[1] * s, z = o[2] + d[2] * s;
+    if (y < hoehe(x, z)) return { typ: 'boden', s, p: [x, y, z] };
+    if (spieler && s > 3) for (const p of spieler) if (p.lebt && trifftSpieler(p, x, y, z)) return { typ: 'spieler', id: p.id, s, p: [x, y, z] };
+    if (y < 22) {
+      const cx = Math.floor(x / G), cz = Math.floor(z / G);
+      if (cx !== lcx || cz !== lcz) { lcx = cx; lcz = cz; zellen = []; nachbarn(w, x, z, c => zellen.push(c)); }
+      for (const c of zellen) {
+        for (const b of c.b) { const dx = x - b.x, dz = z - b.z; if (dx * dx + dz * dz < b.r * b.r && y < hoehe(b.x, b.z) + b.h) return { typ: 'stamm', s, p: [x, y, z] }; }
+        for (const f of c.f) { const dx = x - f.x, dz = z - f.z, dy = y - (hoehe(f.x, f.z) + f.r * .3); if (dx * dx + dz * dz + dy * dy < f.r * f.r) return { typ: 'fels', s, p: [x, y, z] }; }
+      }
+    }
+  }
+  return { typ: 'nichts', s: max, p: [o[0] + d[0] * max, o[1] + d[1] * max, o[2] + d[2] * max] };
+}
+
+// Wie gut ist ein Spieler vom Turm aus verdeckt? 0 = offen, 1 = unsichtbar
+export function deckung(w, x, z, h = 0) {
+  const o = turmAuge(), zy = hoehe(x, z) + HOEHE[h] * .6;
+  const d = [x - o[0], zy - o[1], z - o[2]], L = Math.hypot(d[0], d[1], d[2]);
+  d[0] /= L; d[1] /= L; d[2] /= L;
+  if (strahl(w, o, d, L - .6, null).typ !== 'nichts') return 1;
+  let c = Math.min(.8, gras(x, z) / HOEHE[h] * (h === 0 ? .75 : .4));
+  const rr = Math.hypot(x, z) || 1, ux = -x / rr, uz = -z / rr;
+  for (let s = .6; s <= 2.4; s += .6) { const b = buschBei(w, x + ux * s, z + uz * s); if (b && b.h > HOEHE[h]) { c = Math.max(c, .9 - s * .1); break; } }
+  if (buschBei(w, x, z)) c = Math.max(c, .78);
+  return Math.min(.95, c);
+}
+
+// Bewegung mit Hindernissen und Zonengrenze. Gibt true zurück, wenn die Zonengrenze bremst.
+export function bewege(w, p, dx, dz, minR) {
+  let x = p.x + dx, z = p.z + dz, grenze = false;
+  nachbarn(w, x, z, c => {
+    for (const b of c.b) { const ex = x - b.x, ez = z - b.z, d = Math.hypot(ex, ez), m = b.r + .3; if (d < m && d > 1e-4) { x = b.x + ex / d * m; z = b.z + ez / d * m; } }
+    for (const f of c.f) { const ex = x - f.x, ez = z - f.z, d = Math.hypot(ex, ez), m = f.r * .85 + .25; if (d < m && d > 1e-4) { x = f.x + ex / d * m; z = f.z + ez / d * m; } }
+    for (const u of c.u) { const ex = x - u.x, ez = z - u.z, d = Math.hypot(ex, ez), m = u.r * .55; if (d < m && d > 1e-4) { x = u.x + ex / d * m; z = u.z + ez / d * m; } }
+  });
+  let r = Math.hypot(x, z);
+  if (r > K.R - .8) { x *= (K.R - .8) / r; z *= (K.R - .8) / r; r = K.R - .8; }
+  if (r < minR) { if (r < 1e-3) { x = minR; z = 0; } else { x *= minR / r; z *= minR / r; } grenze = true; }
+  p.x = x; p.z = z;
+  return grenze;
+}
+
+// ---------------------------------------------------------------- Partie (läuft beim Host)
+export class Partie {
+  constructor(welt, sende, zufall = Math.random) {
+    this.w = welt; this.sende = sende; this.Z = zufall;
+    this.sp = new Map(); this.phase = 'lobby'; this.t = 0; this.runde = 0;
+    this.sniper = null; this.letzterSniper = null; this.sek = null; this.schuesse = 0; this.finale = false; this.erster = null;
+    this.spuren = []; this.laerm = []; this.ende = null; this.nr = 0; this.plan = []; this.blickW = 0; this.blickF = .45; this.sekBot = 0;
+  }
+  beitritt(id, name, bot = false, look = null) {
+    if (this.sp.has(id)) { if (look) this.sp.get(id).look = look; return; }
+    this.sp.set(id, { id, name, bot, look, x: 0, z: 0, rot: 0, h: 0, lebt: true, spawn: false, zs: 4, punkte: 0, runde: 0, fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, mut: .25 + this.Z() * .7, zuschauer: this.phase !== 'lobby' });
+  }
+  austritt(id) {
+    if (!this.sp.has(id)) return;
+    this.sp.delete(id);
+    if (this.phase !== 'lobby' && this.phase !== 'ende') {
+      if (id === this.sniper) this.schluss('schleicher', 'sniperWeg');
+      else if (!this.lebende().length) this.schluss('sniper', 'alle');
+    }
+  }
+  schleicher() { return [...this.sp.values()].filter(p => p.id !== this.sniper && !p.zuschauer); }
+  lebende() { return this.schleicher().filter(p => p.lebt); }
+  punkt(p, n) { p.punkte += n; p.runde += n; }
+
+  start() {
+    const alle = [...this.sp.values()]; if (alle.length < 2) return false;
+    alle.forEach(p => { p.zuschauer = false; });
+    let kand = alle.filter(p => p.id !== this.letzterSniper); if (!kand.length) kand = alle;
+    this.sniper = kand[Math.floor(this.Z() * kand.length)].id; this.letzterSniper = this.sniper;
+    for (const p of alle) Object.assign(p, { lebt: true, spawn: false, zs: 4, fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
+    this.sek = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.finale = false; this.erster = null;
+    this.phase = 'spawn'; this.t = K.T_SPAWN;
+    for (const p of this.schleicher()) if (p.bot) this.zufallsSpawn(p);
+    return true;
+  }
+  zufallsSpawn(p) {
+    const a = this.Z() * 6.2832, r = K.GR[0] + 2 + this.Z() * (K.R - K.GR[0] - 4);
+    p.x = r * Math.cos(a); p.z = r * Math.sin(a); p.rot = Math.atan2(-p.x, -p.z); p.spawn = true;
+    bewege(this.w, p, 0, 0, K.GR[0]);
+  }
+  setzeSpawn(id, x, z) {
+    const p = this.sp.get(id);
+    if (this.phase !== 'spawn' || !p || id === this.sniper || p.zuschauer || !isFinite(x) || !isFinite(z)) return;
+    const r = klemme(Math.hypot(x, z), K.GR[0] + 1, K.R - 1.5), a = Math.atan2(z, x);
+    p.x = r * Math.cos(a); p.z = r * Math.sin(a); p.rot = Math.atan2(-p.x, -p.z); p.spawn = true;
+    bewege(this.w, p, 0, 0, K.GR[0]);
+  }
+  zuBewegen() {
+    this.runde++; this.phase = 'bewegen'; this.t = K.T_MOVE; this.spuren = []; this.laerm = []; this.sek = null; this.finale = false;
+    this.sekBot = K.T_MOVE - 1 - this.Z() * 3;
+    for (const p of this.schleicher()) {
+      if (!p.spawn) this.zufallsSpawn(p);
+      p.fertig = false; p.zs = this.runde === 1 ? 4 : zone(Math.hypot(p.x, p.z)); p.ziel = null; p.lauf = 0; p.auf = false; p.h = 0;
+    }
+  }
+  // Überwachtes Gebiet: ab Runde 2, nur in den ersten Sekunden der Blindphase
+  setzeSektor(id, w) {
+    if (this.phase !== 'bewegen' || id !== this.sniper || this.runde < 2 || this.sek != null || !isFinite(w)) return;
+    if (this.t < K.T_MOVE - K.T_SEKWAHL - .3) return;
+    this.sek = Math.atan2(Math.sin(w), Math.cos(w));
+    for (const p of this.lebende()) p.ziel = null;
+    this.sende(null, { t: 'gebiet', w: this.sek });
+  }
+  zuSniper() {
+    this.finale = this.lebende().some(p => zone(Math.hypot(p.x, p.z)) === 1);
+    this.phase = 'sniper'; this.t = this.finale ? K.T_FINAL : K.T_SNIPE; this.schuesse = K.SCHUSS;
+    for (const p of this.lebende()) { p.h = 0; p.auf = imSektor(p.x, p.z, this.sek); p.ziel = null; if (p.auf) this.sende(p.id, { t: 'aufgeklaert' }); }
+    this.plan = this.sp.get(this.sniper)?.bot ? this.botSniperPlan() : [];
+  }
+  laermEreignis(p, s) {
+    const w = Math.atan2(p.z, p.x) + (this.Z() - .5) * (s === 2 ? .25 : .6);
+    this.laerm.push({ w, s, t: this.t }); this.sende(this.sniper, { t: 'laerm', w, s }); this.sende(p.id, { t: 'knack', s });
+  }
+  // Position eines Schleichers übernehmen (vom Client oder vom Bot)
+  pos(id, x, z, rot, h, schnell) {
+    const p = this.sp.get(id);
+    if (!p || !p.lebt || id === this.sniper || p.zuschauer || ![x, z, rot].every(isFinite)) return;
+    const frei = this.phase === 'bewegen', flucht = this.phase === 'sniper' && p.auf;
+    if (!frei && !flucht) return;
+    h = flucht && h === 2 ? 2 : 0;
+    let dx = x - p.x, dz = z - p.z; const d = Math.hypot(dx, dz), max = h === 2 ? 1.6 : .7;
+    if (d > max) { dx *= max / d; dz *= max / d; }
+    const ax = p.x, az = p.z;
+    bewege(this.w, p, dx, dz, frei ? minRadius(this.runde, p.zs) : zonenInnen(zone(Math.hypot(p.x, p.z))));
+    p.rot = rot; p.h = h;
+    const weg = Math.hypot(p.x - ax, p.z - az);
+    if (flucht) {
+      if (h === 2 && weg > .01) { p.weg += weg; if (p.weg > 1.5) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 2, id }); } }
+      if (!imSektor(p.x, p.z, this.sek, .02)) { p.auf = false; p.h = 0; this.sende(id, { t: 'entkommen' }); }
+      return;
+    }
+    if (weg < .005) return;
+    const b = buschBei(this.w, p.x, p.z), bi = b ? b.i : -1;
+    if (bi >= 0 && bi !== p.busch) this.laermEreignis(p, 2);
+    p.busch = bi;
+    if (schnell) {
+      p.weg += weg; if (p.weg > 1.3) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id }); }
+      p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); }
+    }
+    if (!this.erster && this.runde > 1 && zone(Math.hypot(p.x, p.z)) === 1) {
+      this.erster = id; this.punkt(p, K.P_ERSTER); this.sende(null, { t: 'warnung', id });
+    }
+  }
+  setzeFertig(id) { const p = this.sp.get(id); if (p && this.phase === 'bewegen') p.fertig = true; }
+  setzeBlick(id, w, f) { if (id === this.sniper && isFinite(w)) { this.blickW = w; if (isFinite(f)) this.blickF = klemme(f, .02, .9); } }
+  schuss(id, d) {
+    if (this.phase !== 'sniper' || id !== this.sniper || this.schuesse <= 0) return;
+    const L = Math.hypot(d[0], d[1], d[2]); if (!(L > 0)) return;
+    const o = turmAuge(), t = strahl(this.w, o, [d[0] / L, d[1] / L, d[2] / L], 160, this.lebende());
+    this.feuer(t.p, t.typ === 'spieler' ? t.id : null);
+  }
+  feuer(p, opfer) {
+    this.schuesse--;
+    if (opfer) { const q = this.sp.get(opfer); q.lebt = false; q.auf = false; this.punkt(this.sp.get(this.sniper), K.P_TREFFER); }
+    this.sende(null, { t: 'schuss', p, treffer: opfer, rest: this.schuesse });
+    if (!this.lebende().length || this.schuesse <= 0) this.t = Math.min(this.t, 2.5);
+  }
+  schluss(sieger, grund) {
+    if (this.phase === 'ende') return;
+    this.phase = 'ende'; this.t = 0; this.ende = { sieger, grund };
+  }
+  zurLobby() { this.phase = 'lobby'; this.ende = null; for (const p of this.sp.values()) p.zuschauer = false; }
+
+  tick(dt) {
+    const sn = this.sp.get(this.sniper);
+    switch (this.phase) {
+      case 'spawn': {
+        this.t -= dt;
+        const menschen = this.schleicher().filter(p => !p.bot), kurz = menschen.length ? 4 : 2.5;
+        if (this.t > kurz && menschen.every(p => p.spawn)) this.t = kurz;
+        if (this.t <= 0) this.zuBewegen();
+        break;
+      }
+      case 'bewegen': {
+        this.botsBewegen(dt); this.t -= dt;
+        if (sn?.bot && this.runde >= 2 && this.sek == null && this.t < this.sekBot) {
+          const l = this.laerm.length && this.Z() < .75 ? this.laerm[this.laerm.length - 1].w : this.Z() * 6.2832;
+          this.setzeSektor(this.sniper, l + (this.Z() - .5) * .3);
+        }
+        const menschen = this.lebende().filter(p => !p.bot);
+        if (menschen.length && menschen.every(p => p.fertig) && this.t > 1.5 && (this.runde < 2 || this.t < K.T_MOVE - K.T_SEKWAHL)) this.t = 1.5;
+        if (this.t <= 0) this.zuSniper();
+        break;
+      }
+      case 'sniper': {
+        this.t -= dt; this.botsFliehen(dt);
+        const dauer = this.finale ? K.T_FINAL : K.T_SNIPE;
+        if (sn?.bot) { const n = this.plan[0], q = n && this.sp.get(n.id); if (q) { this.blickW += wDiff(Math.atan2(q.z, q.x), this.blickW) * Math.min(1, dt * 1.5); this.blickF += (.1 - this.blickF) * Math.min(1, dt * 2); } else { this.blickW += dt * .5; this.blickF += (.45 - this.blickF) * Math.min(1, dt * 2); } }
+        while (this.plan.length && this.schuesse > 0 && dauer - this.t >= this.plan[0].nach) {
+          const s = this.plan.shift(), q = this.sp.get(s.id); if (!q || !q.lebt) continue;
+          const y = hoehe(q.x, q.z) + HOEHE[q.h] * .5;
+          if (s.trifft) this.feuer([q.x, y, q.z], q.id);
+          else { const a = this.Z() * 6.2832, r = .9 + this.Z() * 1.6, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; this.feuer([x, hoehe(x, z), z], null); }
+        }
+        if (this.t <= 0) {
+          const L = this.lebende();
+          if (!L.length) return this.schluss('sniper', 'alle');
+          for (const p of L) { const z = zone(Math.hypot(p.x, p.z)), bit = 1 << z; if (!(p.zonen & bit)) { p.zonen |= bit; this.punkt(p, K.P_ZONE); } p.auf = false; p.h = 0; }
+          if (L.some(p => zone(Math.hypot(p.x, p.z)) === 1)) return this.schluss('schleicher', 'erreicht');
+          if (this.runde >= K.RUNDEN) return this.schluss('sniper', 'zeit');
+          this.zuBewegen();
+        }
+        break;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- Bots
+  botZiel(p) {
+    const minR = minRadius(this.runde, p.zs), r0 = Math.hypot(p.x, p.z), a0 = Math.atan2(p.z, p.x);
+    const budget = Math.max(0, this.t - 1.5) * K.V_SCHNELL * .92;
+    let best = null, bw = -1e9;
+    for (let i = 0; i < 40; i++) {
+      const tief = this.Z() < p.mut ? this.Z() * 5 : this.Z() * 14;
+      const r = Math.min(minR + .6 + tief, Math.max(r0, minR + .6)), a = a0 + (this.Z() - .5) * Math.min(1.6, 22 / Math.max(r, 10));
+      const x = r * Math.cos(a), z = r * Math.sin(a), d = Math.hypot(x - p.x, z - p.z);
+      if (d > budget) continue;
+      const c = deckung(this.w, x, z, 0), schnell = d / Math.max(1, this.t - 2) > K.V_LANGSAM;
+      let wert = c * 1.4 - (r - minR) / 15 * (.3 + p.mut * .6) - (schnell ? .25 * (1 - p.mut) : 0) + this.Z() * .1;
+      if (imSektor(x, z, this.sek, .05)) wert -= 3;
+      if (wert > bw) { bw = wert; best = { x, z, d, schnell }; }
+    }
+    return best || { x: p.x, z: p.z, d: 0, schnell: false };
+  }
+  botsBewegen(dt) {
+    for (const p of this.lebende()) {
+      if (!p.bot) continue;
+      if (!p.ziel) p.ziel = this.botZiel(p);
+      const z = p.ziel, dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
+      if (d < .25) continue;
+      const v = (z.schnell ? K.V_SCHNELL : K.V_LANGSAM) * dt, s = Math.min(v, d) / d, vx = p.x, vz = p.z;
+      this.pos(p.id, p.x + dx * s, p.z + dz * s, Math.atan2(dx, dz), 0, z.schnell);
+      if (Math.hypot(p.x - vx, p.z - vz) < v * .3 && d > .5) this.pos(p.id, p.x - dz / d * v, p.z + dx / d * v, p.rot, 0, z.schnell);
+    }
+  }
+  botsFliehen(dt) {
+    if (this.sek == null) return;
+    for (const p of this.lebende()) {
+      if (!p.bot || !p.auf) continue;
+      const a = Math.atan2(p.z, p.x), seite = wDiff(a, this.sek) >= 0 ? 1 : -1, v = K.V_SPRINT * dt;
+      const tx = -Math.sin(a) * seite, tz = Math.cos(a) * seite; // quer aus dem Gebiet
+      this.pos(p.id, p.x + tx * v, p.z + tz * v, Math.atan2(tx, tz), 2, false);
+    }
+  }
+  botSniperPlan() {
+    // Der Bot "entdeckt" jeden Schleicher mit einer Chance aus Deckung, Spur, Lärm und Nähe.
+    const L = [];
+    for (const p of this.lebende()) {
+      const c = deckung(this.w, p.x, p.z, 0), dist = Math.hypot(p.x, p.z), a = Math.atan2(p.z, p.x);
+      let spur = 0; for (const s of this.spuren) if (s.id === p.id && Math.hypot(s.x - p.x, s.z - p.z) < 4) spur = .3;
+      let ohr = 0; for (const l of this.laerm) if (Math.abs(wDiff(l.w, a)) < .35) ohr = Math.max(ohr, l.s === 2 ? .2 : .1);
+      const sicht = p.auf ? .95 : c >= 1 ? (spur + ohr) * .25 : klemme(.06 + (1 - c) * .7 + spur + ohr + (1 - dist / K.R) * .25, 0, .93);
+      if (this.Z() < sicht) L.push({ p, sicht, c });
+    }
+    L.sort((a, b) => b.sicht - a.sicht);
+    const plan = [], dauer = this.finale ? K.T_FINAL : K.T_SNIPE; let nach = this.finale ? 1.5 + this.Z() * 2 : 4 + this.Z() * 5;
+    for (const e of L.slice(0, K.SCHUSS)) {
+      const n = e.p.auf ? 2 : 1; // auf rennende Ziele schießt er notfalls zweimal
+      for (let i = 0; i < n && plan.length < K.SCHUSS; i++) { plan.push({ nach, id: e.p.id, trifft: this.Z() < (e.p.auf ? .5 : e.c >= 1 ? .1 : .72) }); nach += (this.finale ? 1.2 : 3) + this.Z() * (this.finale ? 1.5 : 4); }
+    }
+    return plan.filter(s => s.nach < dauer - .3);
+  }
+
+  // ---------------------------------------------------------------- Zustand für einen Empfänger
+  bild(fuer) {
+    const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
+    return {
+      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, schuesse: this.schuesse, ende: this.ende,
+      fin: this.finale ? 1 : 0, erster: this.erster, bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
+      sp: [...this.sp.values()].map(p => {
+        const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, k: p.look };
+        if (p.id !== this.sniper && !blind && (this.phase !== 'spawn' || p.spawn)) { o.x = +p.x.toFixed(2); o.z = +p.z.toFixed(2); o.r = +p.rot.toFixed(2); o.h = p.h; }
+        return o;
+      }),
+    };
+  }
+}

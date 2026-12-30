@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#10160f">
+<title>Sniper Tower</title>
+<meta name="claude:search" content="Sniper Tower is a 3D browser game. One player is a sniper in a tower, the others crawl through a forest in ghillie suits and try to reach the tower unseen, in rounds of hiding and searching. Low-poly forest, bots, a locker for suit colours and a weapon table. A hide and seek stealth game, similar to red light, green light with a sniper scope.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--gruen:#b9d36a;--rot:#e2543f;--dunkel:#10160fee;--rand:#ffffff22;--text:#eef2e6;--leise:#a9b39c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#10160f;color:var(--text);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.schicht{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+[hidden]{display:none!important}
+.karte{background:var(--dunkel);border:1px solid var(--rand);border-radius:16px;padding:22px;width:min(440px,100%);max-height:100%;overflow:auto;backdrop-filter:blur(6px)}
+h1{font-size:44px;letter-spacing:.06em;margin:0 0 2px;font-weight:800;text-transform:uppercase}
+h1 span{color:var(--gruen)}
+h2{font-size:22px;margin:0 0 10px}
+p{margin:6px 0;color:var(--leise)}
+input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--rand);background:#0008;color:var(--text);font:inherit;font-size:17px;margin:10px 0;user-select:text;-webkit-user-select:text}
+button{font:inherit;font-weight:700;color:#12180c;background:var(--gruen);border:0;border-radius:10px;padding:12px 16px;cursor:pointer;touch-action:manipulation}
+button.zweit{background:#ffffff1a;color:var(--text);border:1px solid var(--rand)}
+button.rot{background:var(--rot);color:#fff}
+button:disabled{opacity:.4}
+.reihe{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.reihe>.voll{flex:1}
+.gross{width:100%;font-size:18px;padding:14px}
+ul.liste{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px}
+ul.liste li{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:9px;background:#ffffff10}
+ul.liste li small{color:var(--leise)}
+.link{font-size:13px;word-break:break-all;background:#0008;border-radius:8px;padding:8px 10px;color:var(--leise);margin:6px 0}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+td,th{padding:7px 6px;text-align:left;border-bottom:1px solid var(--rand)}
+th{color:var(--leise);font-weight:600;font-size:13px}
+td.z,th.z{text-align:right}
+tr.ich td{color:var(--gruen)}
+
+#hud{pointer-events:none;display:block;padding:0}
+#hud>*{position:absolute}
+#oben{top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);text-align:center;background:var(--dunkel);border:1px solid var(--rand);border-radius:12px;padding:7px 16px;min-width:210px;max-width:calc(100% - 320px)}
+#oben .phase{font-weight:800;font-size:16px}
+#oben .zeit{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+#oben .zeit.knapp{color:var(--rot)}
+#oben .info{font-size:13px;color:var(--leise)}
+#links{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));background:var(--dunkel);border:1px solid var(--rand);border-radius:12px;padding:7px 12px;font-size:13px;max-width:140px}
+#links b{display:block;font-size:15px}
+#karte{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:132px;height:132px;border-radius:50%;background:#0009;border:1px solid var(--rand)}
+#hinweis{left:50%;top:26%;transform:translateX(-50%);background:var(--dunkel);border:1px solid var(--rand);border-radius:10px;padding:8px 14px;font-weight:700;text-align:center;max-width:min(520px,90%);transition:opacity .3s}
+#unten{left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--dunkel);border:1px solid var(--rand);border-radius:10px;padding:8px 14px;font-size:13px;color:var(--leise);text-align:center;max-width:min(460px,calc(100% - 330px))}
+#knoepfe{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;justify-items:end;pointer-events:auto}
+#knoepfe .reihe{justify-content:flex-end}
+#knoepfe button{min-width:64px;min-height:48px;background:#10160fdd;color:var(--text);border:1px solid var(--rand)}
+#knoepfe button.an{background:var(--gruen);color:#12180c}
+#knoepfe button.haupt{background:var(--gruen);color:#12180c}
+#knoepfe button.feuer{background:var(--rot);color:#fff;min-width:92px;min-height:64px;font-size:17px}
+#knoepfe small{display:block;font-weight:500;font-size:11px;opacity:.7}
+#joy{left:0;top:0;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid #fff5;background:#fff1}
+#joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fff7}
+#visier{inset:0;pointer-events:none}
+#visier .punkt{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #000}
+#visier .glas{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,transparent 0,transparent var(--r),#000 calc(var(--r) + 2px))}
+#visier .kreuz{position:absolute;left:50%;top:50%;width:0;height:0}
+#visier .kreuz:before,#visier .kreuz:after{content:"";position:absolute;background:#000}
+#visier .kreuz:before{left:-50vmax;right:-50vmax;width:100vmax;height:1.5px;top:-.75px}
+#visier .kreuz:after{top:-50vmax;height:100vmax;width:1.5px;left:-.75px}
+#visier .mil,#visier .chev,#visier .rp{position:absolute;left:50%;top:50%;display:none}
+#visier .mil.h{width:44vmin;height:8px;margin:-4px 0 0 -22vmin;background:radial-gradient(circle,#000 2.6px,transparent 3.2px) 0 0/4vmin 8px}
+#visier .mil.v{height:44vmin;width:8px;margin:-22vmin 0 0 -4px;background:radial-gradient(circle,#000 2.6px,transparent 3.2px) 0 0/8px 4vmin}
+#visier .chev{width:18px;height:18px;margin:3.7px 0 0 -9px;border-left:2.5px solid #e0261a;border-top:2.5px solid #e0261a;transform:rotate(45deg)}
+#visier .rp{width:8px;height:8px;margin:-4px;border-radius:50%;background:#e0261a;box-shadow:0 0 0 1.5px #0008}
+#visier[data-v=mildot] .mil{display:block}
+#visier[data-v=chevron] .chev{display:block}
+#visier[data-v=chevron] .kreuz,#visier[data-v=punkt] .kreuz{opacity:.28}
+#visier[data-v=punkt] .rp{display:block}
+#visier:after{content:"";position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;opacity:0;background:linear-gradient(45deg,transparent 46%,#ff3324 46%,#ff3324 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,#ff3324 46%,#ff3324 54%,transparent 54%)}
+#visier.treffer:after{animation:tr .7s ease-out}
+@keyframes tr{0%{opacity:1;transform:scale(.5)}60%{opacity:1;transform:scale(1.15)}100%{opacity:0;transform:scale(1.3)}}
+#hinweis{font-size:17px}
+#laden{justify-content:flex-end;align-items:flex-end;pointer-events:none}
+#laden .karte{pointer-events:auto;width:min(350px,100%)}
+#laden h3{font-size:13px;color:var(--leise);margin:12px 0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+#laden .wahl{display:flex;flex-wrap:wrap;gap:6px}
+#laden .wahl button{background:#ffffff14;color:var(--text);border:1px solid var(--rand);padding:8px 10px;font-weight:600;font-size:13.5px}
+#laden .wahl button.an{background:var(--gruen);color:#12180c}
+#laden .wahl button small{display:block;font-weight:500;font-size:11px;opacity:.75}
+#kompass{touch-action:none;cursor:pointer}
+@media (max-width:640px){#laden{align-items:flex-end}#laden .karte{width:100%;max-height:52%}}
+#blind{background:#050805;flex-direction:column;gap:10px;text-align:center}
+#blind h2{font-size:24px}
+#blind .zeit{font-size:54px;font-weight:800;font-variant-numeric:tabular-nums}
+#sprache{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:5;padding:8px 12px}
+.tasten{font-size:12.5px;color:var(--leise);margin-top:12px;border-top:1px solid var(--rand);padding-top:10px}
+.tasten b{color:var(--text)}
+@media (max-width:640px){#oben{max-width:calc(100% - 20px);top:calc(max(10px,env(safe-area-inset-top)) + 142px)}#unten{max-width:calc(100% - 24px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 190px)}h1{font-size:36px}}
+:root{--gruen:#d9b84a;--rot:#d8432e;--dunkel:#151a0ff2;--rand:#7d8a52b0;--text:#e9e4c8;--leise:#adaf8c}
+html,body{font-family:"Saira Condensed",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;letter-spacing:.02em;background:#12160d}
+h1,h2,#oben .phase,#blind h2{font-family:"Saira Stencil One","Saira Condensed",Impact,system-ui,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.07em}
+h1{font-size:50px;line-height:1}
+h1:before{content:"OP // 01 · SECTOR 7";display:block;font:700 13px "Saira Condensed",system-ui,sans-serif;letter-spacing:.3em;color:var(--gruen);margin-bottom:6px}
+h1 span{color:var(--gruen)}
+.karte{border-radius:0;border:1px solid var(--rand);border-left:5px solid var(--gruen);background:var(--dunkel) repeating-linear-gradient(135deg,#ffffff07 0 2px,transparent 2px 9px);clip-path:polygon(0 0,calc(100% - 20px) 0,100% 20px,100% 100%,0 100%)}
+button{border-radius:0;text-transform:uppercase;letter-spacing:.08em;font-family:"Saira Condensed",system-ui,sans-serif;font-weight:700;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px))}
+button.zweit{background:#2a331c;border:1px solid var(--rand)}
+input{border-radius:0;border:1px solid var(--rand);background:#0b0e07cc}
+ul.liste li{border-radius:0;background:#ffffff0d;border-left:3px solid #7d8a52}
+.link{border-radius:0}
+#oben,#links,#hinweis,#unten{border-radius:0;border:1px solid var(--rand);border-left:4px solid var(--gruen);background:var(--dunkel)}
+#oben{border-left:1px solid var(--rand);border-top:4px solid var(--gruen)}
+#oben .zeit,#blind .zeit{font-family:"Saira Stencil One","Saira Condensed",system-ui,sans-serif;font-weight:400}
+#hinweis{color:var(--gruen);text-transform:uppercase;letter-spacing:.05em}
+#links{text-transform:uppercase;font-weight:700;font-size:14px;letter-spacing:.06em}
+#karte{border:2px solid #8f9c5e;box-shadow:0 0 0 3px #151a0fcc}
+#knoepfe button{background:#1c2313ee;border:1px solid var(--rand);border-radius:0}
+#knoepfe button.an,#knoepfe button.haupt{background:var(--gruen);color:#17190c}
+#knoepfe button.feuer{background:var(--rot)}
+#knoepfe button.klein{min-width:50px;font-size:24px;padding:4px 10px;line-height:1}
+#laden .wahl button{border-radius:0;clip-path:none;text-transform:none;letter-spacing:.02em}
+th{text-transform:uppercase;letter-spacing:.08em}
+tr.ich td{color:var(--gruen)}
+#blind{background:#070a05 repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 4px)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="schicht" hidden>
+  <div id="visier" hidden><div class="glas"></div><div class="kreuz"></div><div class="mil h"></div><div class="mil v"></div><div class="chev"></div><div class="rp"></div><div class="punkt"></div></div>
+  <div id="links"></div>
+  <div id="oben"><div class="phase"></div><div class="zeit"></div><div class="info"></div></div>
+  <canvas id="karte" width="264" height="264"></canvas>
+  <div id="hinweis" hidden></div>
+  <div id="unten" hidden></div>
+  <div id="joy" hidden><i></i></div>
+  <div id="knoepfe"></div>
+</div>
+
+<div id="blind" class="schicht" hidden>
+  <h2 id="blindTitel"></h2>
+  <div class="zeit" id="blindZeit"></div>
+  <canvas id="kompass" width="440" height="440" style="width:220px;height:220px"></canvas>
+  <p id="blindText"></p>
+  <h2 id="blindWarn" style="color:var(--rot)" hidden></h2>
+</div>
+
+<div id="menue" class="schicht">
+  <div class="karte">
+    <h1>Sniper <span>Tower</span></h1>
+    <p id="mUnter"></p>
+    <input id="name" maxlength="22" autocomplete="off">
+    <input id="code" maxlength="8" autocomplete="off" style="font-size:14px;padding:9px 14px;margin-top:0;text-transform:uppercase">
+    <button id="spielen" class="gross"></button>
+    <div class="reihe" style="margin-top:8px"><button id="mSpind" class="zweit voll"></button><button id="mWaffe" class="zweit voll"></button></div>
+    <p id="mPunkte"></p>
+    <p id="mStatus"></p>
+    <div class="tasten" id="mTasten"></div>
+  </div>
+</div>
+
+<div id="lobby" class="schicht" hidden>
+  <div class="karte">
+    <h2 id="lTitel"></h2>
+    <p id="lText"></p>
+    <div class="link" id="lLink"></div>
+    <div class="reihe"><button id="lKopie" class="zweit voll"></button></div>
+    <ul class="liste" id="lListe"></ul>
+    <div class="reihe" id="lHost">
+      <button id="lBotMinus" class="zweit">− Bot</button>
+      <button id="lBotPlus" class="zweit">+ Bot</button>
+      <button id="lStart" class="voll"></button>
+    </div>
+    <p id="lWarte"></p>
+    <div class="reihe" style="margin-top:8px"><button id="lSpind" class="zweit voll"></button><button id="lWaffe" class="zweit voll"></button></div>
+  </div>
+</div>
+
+<div id="ende" class="schicht" hidden>
+  <div class="karte">
+    <h2 id="eTitel"></h2>
+    <p id="eText"></p>
+    <table id="eTab"></table>
+    <div class="reihe" id="eHost">
+      <button id="eLobby" class="zweit">Lobby</button>
+      <button id="eWeiter" class="voll"></button>
+    </div>
+    <p id="eWarte"></p>
+  </div>
+</div>
+
+<div id="laden" class="schicht" hidden>
+  <div class="karte">
+    <h2 id="sTitel"></h2>
+    <p id="sPunkte"></p>
+    <div id="sInhalt"></div>
+    <div class="reihe" style="margin-top:12px"><button id="sAnsicht" class="zweit"></button><button id="sZurueck" class="voll"></button></div>
+  </div>
+</div>
+
+<button id="sprache" class="zweit">EN</button>
+<script src="./lib/peerjs.min.js"></script>
+<script type="module" src="./spiel.js"></script>
+</body>
+</html>
