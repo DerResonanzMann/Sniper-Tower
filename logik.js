@@ -27,7 +27,8 @@ export function gras(x, z) {
   const r = Math.hypot(x, z), kf = karteAkt === 'steppe' ? 1.35 : karteAkt === 'winter' ? .8 : karteAkt === 'ruinen' ? .8 : 1, n3 = K.GR.length;
   const n = .5 + .5 * Math.sin(x * .23 + Math.sin(z * .13) * 2) * Math.cos(z * .19 + Math.sin(x * .09) * 2);
   const basis = r < K.GR[n3 - 1] ? .7 : r < K.GR[n3 - 2] ? .6 : .52;
-  return basis * (.6 + .7 * n) * kf;
+  const fl = Math.sin(x * .071 + 1.7) * Math.sin(z * .063 - .9) + .5 * Math.sin(x * .031 + z * .027), hoch = sm(.55, 1.0, fl); // Inseln mit hohem, dichtem Gras
+  return basis * (.6 + .7 * n) * kf * (1 + .85 * hoch);
 }
 // Zonen: 1 = innerste (am Turm), K.GR.length + 1 = Startzone ganz außen. Ab fünf Spielern kommt je Spieler ein Ring dazu.
 export const zone = r => { let z = 1; for (const g of K.GR) if (r >= g) z++; return z; };
@@ -190,7 +191,10 @@ export class Partie {
     for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: startZone(), fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.minen = []; this.minenGelegt = 0;
     this.sek = null; this.sek2 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.finale = false; this.erster = null;
-    { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], ruinen: ['klar', 'nebel', 'nebel', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)]; }
+    { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], ruinen: ['klar', 'nebel', 'nebel', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)];
+      // der Host kann Wetter und Tageszeit festlegen
+      const k = this.karte || 'wald', ww = this.wahlWetter; if (ww === 'klar' || ww === 'nebel') this.wetter = ww; else if (ww === 'niederschlag') this.wetter = k === 'winter' ? 'schneefall' : 'regen'; else if (ww === 'unwetter') this.wetter = k === 'winter' ? 'schneesturm' : k === 'steppe' ? 'sturm' : 'gewitter';
+      if (['tag', 'daemmerung', 'nacht'].includes(this.wahlZeit)) this.tag = this.wahlZeit; }
     this.phase = 'spawn'; this.t = K.T_SPAWN;
     for (const p of this.schleicher()) if (p.bot) this.zufallsSpawn(p);
     return true;
@@ -236,9 +240,9 @@ export class Partie {
   }
   // Minen: Der Sniper legt bis zu drei zu Beginn (Startphase oder erste Kriechphase), nie in der letzten Zone. Wer darüber kriecht, ist raus.
   mine(id, x, z) {
-    if (id !== this.sniper || !(this.phase === 'spawn' || (this.phase === 'bewegen' && this.runde === 1)) || this.minenGelegt >= 3 || ![x, z].every(isFinite)) return;
+    if (id !== this.sniper || !(this.phase === 'spawn' || (this.phase === 'bewegen' && this.runde === 1)) || this.minenGelegt >= 6 || ![x, z].every(isFinite)) return;
     const r = Math.hypot(x, z); if (r < K.GR[K.GR.length - 1] + 1 || r > K.R - 1) { this.sende(id, { t: 'mineNein' }); return; }
-    this.minenGelegt++; this.minen.push({ x, z }); this.sende(id, { t: 'mineOk', rest: 3 - this.minenGelegt });
+    this.minenGelegt++; this.minen.push({ x, z }); this.sende(id, { t: 'mineOk', rest: 6 - this.minenGelegt });
   }
   pruefeMinen() {
     if (!this.minen || !this.minen.length) return;
@@ -248,6 +252,7 @@ export class Partie {
   // Kartenwahl per Abstimmung: Die führende Karte wird sofort gezeigt, bei Gleichstand entscheidet beim Start der Zufall
   stimme(id, k) { const p = this.sp.get(id); if (!p || this.phase !== 'lobby' || !KARTEN.includes(k)) return; p.stimme = p.stimme === k ? '' : k; const f = this.fuehrend(); if (f.length && !f.includes(this.karte || 'wald')) this.setzeKarte(f[0]); }
   fuehrend() { const z = {}; let max = 0; for (const p of this.sp.values()) if (p.stimme) { z[p.stimme] = (z[p.stimme] || 0) + 1; max = Math.max(max, z[p.stimme]); } return max ? KARTEN.filter(k => z[k] === max) : []; }
+  setzeWahl(w, t) { if (this.phase !== 'lobby') return; if (['zufall', 'klar', 'nebel', 'niederschlag', 'unwetter'].includes(w)) this.wahlWetter = w; if (['zufall', 'tag', 'daemmerung', 'nacht'].includes(t)) this.wahlZeit = t; }
   setzeKarte(k) { if (this.phase !== 'lobby' || !KARTEN.includes(k)) return; this.karte = k; this.w = baueWelt(this.w.seed, k); }
   // Wegrollen in der Suchphase: 1,7 m zur Seite, mit etwas Glück geht der Schuss daneben. Hinterlässt eine Spur.
   rolle(id, d) {
@@ -423,7 +428,7 @@ export class Partie {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
     return {
       t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, schuesse: this.schuesse, ende: this.ende,
-      ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
+      ww: this.wahlWetter || 'zufall', wz: this.wahlZeit || 'zufall', ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
       sp: [...this.sp.values()].map(p => {
         const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
         if (p.id !== this.sniper && !blind && (this.phase !== 'spawn' || p.spawn)) { o.x = +p.x.toFixed(2); o.z = +p.z.toFixed(2); o.r = +p.rot.toFixed(2); o.h = p.h; }
