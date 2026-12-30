@@ -1,7 +1,7 @@
 // Sniper Tower – Welt, Regeln und Bots. Ohne Grafik, läuft auch in Node.
 export const K = {
   R: 68, GR: [53, 38, 23], INNEN: 8, SEK: Math.PI / 4,
-  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 30, T_FINAL: 10, T_SEKWAHL: 7, RUNDEN: 8,
+  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 40, T_FINAL: 15, T_SEKWAHL: 7, RUNDEN: Infinity,
   V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
   P_TREFFER: 5, P_ZONE: 2, P_ERSTER: 5,
@@ -182,7 +182,7 @@ export class Partie {
     this.sekBot = K.T_MOVE - 1 - this.Z() * 3;
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
-      p.fertig = false; p.wurf = false; p.zs = this.runde === 1 ? 4 : zone(Math.hypot(p.x, p.z)); p.ziel = null; p.lauf = 0; p.auf = false; p.h = 0;
+      p.fertig = false; p.wurf = false; p.rollT = null; p.zs = this.runde === 1 ? 4 : zone(Math.hypot(p.x, p.z)); p.ziel = null; p.lauf = 0; p.auf = false; p.h = 0;
     }
   }
   // Überwachtes Gebiet: ab Runde 2, nur in den ersten Sekunden der Blindphase
@@ -203,9 +203,17 @@ export class Partie {
     const w = Math.atan2(p.z, p.x) + (this.Z() - .5) * (s === 2 ? .25 : .6), r = Math.max(K.INNEN, Math.hypot(p.x, p.z) + (this.Z() - .5) * (s === 2 ? 6 : 12));
     this.laerm.push({ w, s, t: this.t }); this.sende(this.sniper, { t: 'laerm', w, s, r }); if (p.id) this.sende(p.id, { t: 'knack', s });
   }
+  // Wegrollen in der Suchphase: 1,7 m zur Seite, mit etwas Glück geht der Schuss daneben. Hinterlässt eine Spur.
+  rolle(id, d) {
+    const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || this.phase !== 'sniper' || p.h === 2) return;
+    if (p.rollT != null && Math.abs(p.rollT - this.t) < 2.5) return;
+    const s = d < 0 ? -1 : 1, rx = -Math.cos(p.rot) * s, rz = Math.sin(p.rot) * s;
+    p.rollT = this.t; bewege(this.w, p, rx * 1.7, rz * 1.7, zonenInnen(zone(Math.hypot(p.x, p.z))));
+    this.spuren.push({ x: p.x, z: p.z, s: 2, id }); this.sende(null, { t: 'rolle', id, d: s, x: p.x, z: p.z });
+  }
   // Stein werfen: einmal je Runde ein Geräusch an einer anderen Stelle, um den Sniper abzulenken
   wurf(id, rot) {
-    const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || this.phase !== 'bewegen' || p.wurf || !isFinite(rot)) return;
+    const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || (this.phase !== 'bewegen' && this.phase !== 'sniper') || p.wurf || !isFinite(rot)) return;
     p.wurf = true; let x = p.x + Math.sin(rot) * 16, z = p.z + Math.cos(rot) * 16; const rr = Math.hypot(x, z); if (rr > K.R - 1) { x *= (K.R - 1) / rr; z *= (K.R - 1) / rr; }
     this.laermEreignis({ x, z, id: null }, 2); this.sende(id, { t: 'wurf', x, z });
   }
@@ -251,6 +259,7 @@ export class Partie {
     this.schuesse--;
     if (opfer) { const q = this.sp.get(opfer); q.lebt = false; q.auf = false; this.punkt(this.sp.get(this.sniper), K.P_TREFFER); }
     this.sende(null, { t: 'schuss', p, treffer: opfer, rest: this.schuesse });
+    if (!opfer && p) for (const q of this.lebende()) if (q.bot && Math.hypot(q.x - p[0], q.z - p[2]) < 3.5 && this.Z() < .6) this.rolle(q.id, this.Z() < .5 ? -1 : 1); // Bots weichen nach einem knappen Fehlschuss aus
     if (!this.lebende().length || this.schuesse <= 0) this.t = Math.min(this.t, 2.5);
   }
   schluss(sieger, grund) {
