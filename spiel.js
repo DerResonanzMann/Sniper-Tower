@@ -5,7 +5,7 @@ import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.26.0';
+export const VERSION = '0.27.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -197,7 +197,7 @@ function empfang(m) {
     case 'rolle': { const f = figuren.get(m.id); if (f) { f.rollT = S.zeit; f.rollD = m.d; } if (m.id === ich) { S.x = m.x; S.z = m.z; ton.raschel(.9); } break; }
     case 'laerm': S.laerm.push({ w: m.w, s: m.s, t: S.zeit, r: m.r }); if (Z && Z.phase === 'sniper') schallZeigen([S.laerm[S.laerm.length - 1]]); if (m.s === 2) ton.knack(1); else ton.raschel(1); break;
     case 'knack': if (m.s === 2) { ton.knack(.7); hinweis(W('Ein Ast knackt! Der Sniper hört die Richtung.', 'A branch snaps! The sniper hears the direction.'), 2.2); } else ton.raschel(.6); break;
-    case 'gebiet': if (!sn) { G.setzeSektor(m.w); ton.alarm(); hinweis(W('Überwachtes Gebiet! Wer am Ende noch drin ist, wird aufgeklärt.', 'Watched area! Anyone still inside at the end gets exposed.'), 4); } break;
+    case 'gebiet': if (!sn) { G.setzeSektor(m.w, false, m.w2); ton.alarm(); hinweis(W('Überwachtes Gebiet! Wer am Ende noch drin ist, wird aufgeklärt.', 'Watched area! Anyone still inside at the end gets exposed.'), 4); } break;
     case 'aufgeklaert': ton.alarm(); hinweis(W('AUFGEKLÄRT! Steh auf und sprinte aus dem Gebiet!', 'EXPOSED! Get up and sprint out of the area!'), 5); break;
     case 'entkommen': S.h = 0; hinweis(W('Entkommen. Du liegst wieder still.', 'Escaped. You are lying still again.'), 2.5); break;
     case 'warnung': S.warn = true; ton.alarm(); hinweis(sn ? W('WARNUNG: Ein Schleicher ist in der letzten Zone!', 'WARNING: a sneaker is in the last zone!') : nameVon(m.id) + W(' ist in der letzten Zone. Der Sniper hat gleich nur 10 Sekunden.', ' is in the last zone. The sniper will only get 10 seconds.'), 4); break;
@@ -261,7 +261,7 @@ function phaseWechsel(alt) {
   if (p === 'sniper') {
     if (istSniper()) { schallZeigen(); S.zoom = 0; S.geladen = true; S.ladeT = null; }
     fangeMaus();
-    ton.gong(); S.zoom = 0; if (istSniper() && Z.sek != null) G.setzeSektor(Z.sek);
+    ton.gong(); S.zoom = 0; if (istSniper() && Z.sek != null) G.setzeSektor(Z.sek, false, Z.sek2);
     if (istSniper() && Z.runde === 1) { S.yaw = 0; S.pitch = -.2; }
     if (Z.fin) hinweis(istSniper() ? W('FINALE: Du hast nur 10 Sekunden!', 'FINAL: you only have 10 seconds!') : W('FINALE: 10 Sekunden überleben!', 'FINAL: survive 10 seconds!'), 4);
   }
@@ -516,7 +516,7 @@ function feuer() {
   S.feuerT = S.zeit; S.kick = 1; G.kamera.getWorldDirection(vTmp); anHost({ t: 'schuss', d: [vTmp.x, vTmp.y, vTmp.z] }); S.pitch += .01;
 }
 const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && (profil.minen || 0) > 0 && (Z.mi || []).length < 3;
-const darfGebiet = () => Z && istSniper() && Z.phase === 'bewegen' && Z.runde >= 2 && Z.sek == null && Z.zeit > K.T_MOVE - K.T_SEKWAHL;
+const darfGebiet = () => Z && istSniper() && Z.phase === 'bewegen' && Z.runde >= 2 && (Z.sek == null || Z.sek2 == null) && Z.zeit > K.T_MOVE - K.T_SEKWAHL;
 function waehleGebiet(w) { if (darfGebiet()) { anHost({ t: 'sektor', w }); ton.klick(); } }
 $('kompass').addEventListener('pointermove', e => { if (darfGebiet()) { const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); } });
 $('kompass').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect();
@@ -663,7 +663,7 @@ function zeichneKarte(c, mitSpielern) {
   g.clearRect(0, 0, w, w); g.lineWidth = 2; g.setLineDash([]);
   g.beginPath(); g.arc(m, m, m - 2, 0, 7); g.fillStyle = 'rgba(18,30,12,.78)'; g.fill(); g.strokeStyle = '#8f9c5e44'; g.lineWidth = 1; g.beginPath(); g.moveTo(m, 6); g.lineTo(m, w - 6); g.moveTo(6, m); g.lineTo(w - 6, m); g.stroke(); g.lineWidth = 2;
   for (const r of [K.R, ...K.GR]) { g.beginPath(); g.arc(m, m, r * s, 0, 7); g.strokeStyle = r === K.R ? '#e9e4c8cc' : '#9fb56aaa'; g.stroke(); }
-  if (Z.sek != null) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, Z.sek - K.SEK / 2, Z.sek + K.SEK / 2); g.closePath(); g.fillStyle = '#e2452f99'; g.fill(); }
+  for (const se of [Z.sek, Z.sek2]) if (se != null) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, se - K.SEK / 2, se + K.SEK / 2); g.closePath(); g.fillStyle = '#e2452f99'; g.fill(); }
   g.fillStyle = '#e2452f'; g.fillRect(m - 5, m - 5, 10, 10);
   g.fillStyle = '#fff'; g.font = `700 ${Math.round(w / 12)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / 16; g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m); g.textBaseline = 'alphabetic';
   for (const mn of Z.mi || []) { g.fillStyle = '#17190c'; g.strokeStyle = '#d9b84a'; g.lineWidth = 2; g.beginPath(); g.arc(m + mn[0] * s, m + mn[1] * s, w / 60, 0, 7); g.fill(); g.stroke(); }
@@ -700,7 +700,7 @@ function hud(modus) {
   } else if (p === 'bewegen') {
     titel = (Z.runde === 1 ? W('Verstecken', 'Hide') : W('Vorrücken und verstecken', 'Advance and hide')) + ' · ' + W('Runde ', 'Round ') + Z.runde;
     if (!lebt) { info = W('Du schaust zu.', 'You are spectating.'); unten = TOUCH ? W('Freie Kamera: links fliegen, rechts umsehen.', 'Free camera: fly on the left, look on the right.') : W('Freie Kamera: Maus umsehen, WASD fliegen, Leertaste hoch, C runter, Shift schnell.', 'Free camera: mouse look, WASD fly, Space up, C down, Shift fast.'); }
-    else if (Z.sek != null && imSektor(S.x, S.z, Z.sek)) info = W('Du bist im überwachten Gebiet. Raus da!', 'You are in the watched area. Get out!');
+    else if ((Z.sek != null && imSektor(S.x, S.z, Z.sek)) || (Z.sek2 != null && imSektor(S.x, S.z, Z.sek2))) info = W('Du bist im überwachten Gebiet. Raus da!', 'You are in the watched area. Get out!');
     else if (S.grenze > 0) info = W('Zonengrenze. Weiter geht es nächste Runde.', 'Zone limit. You can go further next round.');
     else info = Z.runde === 1 ? W('Such dir ein Versteck in Zone 4.', 'Find a hiding place in zone 4.') : me.zs === 2 ? W('Erreiche die letzte Zone am Turm!', 'Reach the last zone at the tower!') : W('Du darfst bis Zone ', 'You may advance to zone ') + Math.max(1, me.zs - 1) + '.';
     if (lebt) unten = (S.schnell || E.tasten.has('ShiftLeft') ? W('Schnell kriechen: laut und mit Spur', 'Fast crawl: loud and leaves a trail') : W('Langsam kriechen: leise, keine Spur. Büsche knacken trotzdem.', 'Slow crawl: quiet, no trail. Bushes still snap.')) + (TOUCH ? '' : W(' Mausrad: Kamera zoomen.', ' Wheel: zoom camera.'));
@@ -731,7 +731,7 @@ function hud(modus) {
     txt($('blindTitel'), wahl ? W('Wähle dein überwachtes Gebiet', 'Pick your watched area') : p === 'spawn' ? W('Du bist blind: Die Schleicher wählen ihren Start', 'You are blind: the sneakers pick their start') : W('Du bist blind: Die Schleicher kriechen', 'You are blind: the sneakers are crawling') + ' · ' + W('Runde ', 'Round ') + Z.runde);
     txt($('blindZeit'), String(zeit));
     txt($('blindWahl'), wahl ? (TOUCH ? W('Tipp jetzt auf den Kompass', 'Tap the compass now') : W('Klick jetzt auf den Kompass', 'Click the compass now')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
-    txt($('blindText'), wahl ? W('Du sperrst einen Keil von 45 Grad. Wer am Ende noch darin liegt, wird dir rot markiert.', 'You mark a 45 degree wedge. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
+    txt($('blindText'), wahl ? W('Du sperrst bis zu zwei Keile von 45 Grad: nacheinander wählen. Wer am Ende noch darin liegt, wird dir rot markiert.', 'You mark up to two 45 degree wedges, one after the other. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
     if (wahl && !S.wahlAn) ton.alarm(); S.wahlAn = wahl;
     if (!wahl && darfMine()) { txt($('blindText'), W('Klick auf die Karte, um eine Mine zu legen. Vorrat: ', 'Click the map to place a mine. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.')); $('kompass').style.cursor = 'crosshair'; } else $('kompass').style.cursor = '';
     zeig($('blindWarn'), S.warn); txt($('blindWarn'), W('WARNUNG: Ein Schleicher ist in der letzten Zone! Du hast gleich nur 10 Sekunden.', 'WARNING: a sneaker is in the last zone! You will only get 10 seconds.'));
@@ -800,11 +800,14 @@ function bild(jetzt) {
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; if (sichtbar) f.fig.animiere(dt, f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
-    f.tag.position.set(f.x, y + (ueber ? 19 : leiche || modus === 'frei' ? 2.6 : 1.5), f.z); const sk = ueber ? 4.5 : modus === 'frei' ? 1.5 : .7; f.tag.scale.set(6.4 * sk, .8 * sk, 1);
+    f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 4.2 : 1.5), f.z); const sk = ueber ? 4.5 : frei ? 2.2 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
+    // Lagemeldung unter dem Namen: Peilung vom Turm, Entfernung, Zone
+    if ((frei || ueber) && darfSehen && f.lebt) { const r = Math.hypot(f.x, f.z), peil = (Math.round((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360)) % 360; f.tag.userData.zeile(String(peil).padStart(3, '0') + '° ' + String(Math.round(r)).padStart(3, '0') + ' M Z' + zone(r)); } else f.tag.userData.zeile('');
+    f.saeule.scale.set(frei ? .22 : 1, 1, frei ? .22 : 1);
   }
   G.setzeDruck(druck); if (!film) G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden' && modus !== 'sniper');
   G.turmSichtbar(true);
-  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : frei ? .45 : .9); turmMarkeTick(modus); // wer raus ist, sieht Zonen und alle Spieler G.nebel(ueber, ueber && S.schirm === 'spiel');
+  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0); turmMarkeTick(modus); // wer raus ist, sieht Zonen und alle Spieler G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   kamera(dt, modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();

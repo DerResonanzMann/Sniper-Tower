@@ -157,7 +157,7 @@ export class Partie {
   constructor(welt, sende, zufall = Math.random) {
     this.w = welt; this.sende = sende; this.Z = zufall;
     this.sp = new Map(); this.phase = 'lobby'; this.t = 0; this.runde = 0;
-    this.sniper = null; this.letzterSniper = null; this.sek = null; this.schuesse = 0; this.finale = false; this.erster = null;
+    this.sniper = null; this.letzterSniper = null; this.sek = null; this.sek2 = null; this.schuesse = 0; this.finale = false; this.erster = null;
     this.minen = []; this.minenGelegt = 0; this.spuren = []; this.laerm = []; this.ende = null; this.nr = 0; this.plan = []; this.blickW = 0; this.blickF = .45; this.sekBot = 0;
   }
   beitritt(id, name, bot = false, look = null) {
@@ -189,7 +189,7 @@ export class Partie {
     this.sniper = wahl.id; this.letzterSniper = this.sniper; for (const p of alle) p.lose = 0;
     for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: startZone(), fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.minen = []; this.minenGelegt = 0;
-    this.sek = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.finale = false; this.erster = null;
+    this.sek = null; this.sek2 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.finale = false; this.erster = null;
     { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], ruinen: ['klar', 'nebel', 'nebel', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)]; }
     this.phase = 'spawn'; this.t = K.T_SPAWN;
     for (const p of this.schleicher()) if (p.bot) this.zufallsSpawn(p);
@@ -208,7 +208,7 @@ export class Partie {
     bewege(this.w, p, 0, 0, K.GR[0]);
   }
   zuBewegen() {
-    this.runde++; this.phase = 'bewegen'; this.t = K.T_MOVE; this.spuren = this.spuren.slice(-1400); this.laerm = []; this.sek = null; this.finale = false;
+    this.runde++; this.phase = 'bewegen'; this.t = K.T_MOVE; this.spuren = this.spuren.slice(-1400); this.laerm = []; this.sek = null; this.sek2 = null; this.finale = false;
     this.sekBot = K.T_MOVE - 1 - this.Z() * 3;
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
@@ -216,17 +216,18 @@ export class Partie {
     }
   }
   // Überwachtes Gebiet: ab Runde 2, nur in den ersten Sekunden der Blindphase
-  setzeSektor(id, w) {
-    if (this.phase !== 'bewegen' || id !== this.sniper || this.runde < 2 || this.sek != null || !isFinite(w)) return;
+  imGebiet(x, z, tol) { return imSektor(x, z, this.sek, tol) || (this.sek2 != null && imSektor(x, z, this.sek2, tol)); }
+  setzeSektor(id, w) { // der Sniper darf bis zu zwei Gebiete überwachen
+    if (this.phase !== 'bewegen' || id !== this.sniper || this.runde < 2 || (this.sek != null && this.sek2 != null) || !isFinite(w)) return;
     if (this.t < K.T_MOVE - K.T_SEKWAHL - .3) return;
-    this.sek = Math.atan2(Math.sin(w), Math.cos(w));
+    const neu = Math.atan2(Math.sin(w), Math.cos(w)); if (this.sek == null) this.sek = neu; else this.sek2 = neu;
     for (const p of this.lebende()) p.ziel = null;
-    this.sende(null, { t: 'gebiet', w: this.sek });
+    this.sende(null, { t: 'gebiet', w: this.sek, w2: this.sek2 });
   }
   zuSniper() {
     this.finale = this.lebende().some(p => zone(Math.hypot(p.x, p.z)) === 1);
     this.phase = 'sniper'; this.t = this.finale ? K.T_FINAL : K.T_SNIPE; this.schuesse = K.SCHUSS;
-    for (const p of this.lebende()) { p.h = 0; p.auf = imSektor(p.x, p.z, this.sek); p.ziel = null; if (p.auf) this.sende(p.id, { t: 'aufgeklaert' }); }
+    for (const p of this.lebende()) { p.h = 0; p.auf = this.imGebiet(p.x, p.z); p.ziel = null; if (p.auf) this.sende(p.id, { t: 'aufgeklaert' }); }
     this.plan = this.sp.get(this.sniper)?.bot ? this.botSniperPlan() : [];
   }
   laermEreignis(p, s) {
@@ -277,7 +278,7 @@ export class Partie {
     const weg = Math.hypot(p.x - ax, p.z - az);
     if (flucht) {
       if (h === 2 && weg > .01) { p.weg += weg; if (p.weg > 1.5) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 2, id }); } }
-      if (!imSektor(p.x, p.z, this.sek, .02)) { p.auf = false; p.h = 0; this.sende(id, { t: 'entkommen' }); }
+      if (!this.imGebiet(p.x, p.z, .02)) { p.auf = false; p.h = 0; this.sende(id, { t: 'entkommen' }); }
       return;
     }
     if (weg < .005) return;
@@ -373,7 +374,7 @@ export class Partie {
       if (d > budget) continue;
       const c = deckung(this.w, x, z, 0), schnell = d / Math.max(1, this.t - 2) > K.V_LANGSAM;
       let wert = c * 1.4 - (r - minR) / 15 * (.3 + p.mut * .6) - (schnell ? .25 * (1 - p.mut) : 0) + this.Z() * .1;
-      if (imSektor(x, z, this.sek, .05)) wert -= 3;
+      if (this.imGebiet(x, z, .05)) wert -= 3;
       if (wert > bw) { bw = wert; best = { x, z, d, schnell }; }
     }
     return best || { x: p.x, z: p.z, d: 0, schnell: false };
@@ -393,7 +394,7 @@ export class Partie {
     if (this.sek == null) return;
     for (const p of this.lebende()) {
       if (!p.bot || !p.auf) continue;
-      const a = Math.atan2(p.z, p.x), seite = wDiff(a, this.sek) >= 0 ? 1 : -1, v = K.V_SPRINT * dt;
+      const a = Math.atan2(p.z, p.x), sk = this.sek2 != null && Math.abs(wDiff(a, this.sek2)) < Math.abs(wDiff(a, this.sek)) ? this.sek2 : this.sek, seite = wDiff(a, sk) >= 0 ? 1 : -1, v = K.V_SPRINT * dt;
       const tx = -Math.sin(a) * seite, tz = Math.cos(a) * seite; // quer aus dem Gebiet
       this.pos(p.id, p.x + tx * v, p.z + tz * v, Math.atan2(tx, tz), 2, false);
     }
@@ -421,7 +422,7 @@ export class Partie {
   bild(fuer) {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
     return {
-      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, schuesse: this.schuesse, ende: this.ende,
+      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, schuesse: this.schuesse, ende: this.ende,
       ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
       sp: [...this.sp.values()].map(p => {
         const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
