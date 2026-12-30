@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.30.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.30.1';
-import { ton } from './ton.js?v=0.30.1';
-import { veredle } from './natur.js?v=0.30.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.30.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.30.2';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.30.2';
+import { ton } from './ton.js?v=0.30.2';
+import { veredle } from './natur.js?v=0.30.2';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.30.2';
 
-export const VERSION = '0.30.1';
+export const VERSION = '0.30.2';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -805,14 +805,14 @@ function bild(jetzt) {
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
-    f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : 1.5), f.z); // in der freien Kamera steht der Name oben am Ende der Linie const sk = ueber ? 4.5 : frei ? 2.2 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
+    f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : 1.5), f.z); const sk = ueber ? 4.5 : frei ? 2.2 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
     // Lagemeldung unter dem Namen: Peilung vom Turm, Entfernung, Zone
     if ((frei || ueber) && darfSehen && f.lebt) { if (S.zeit - (f.lageT || 0) > .5) { f.lageT = S.zeit; const r = Math.hypot(f.x, f.z), peil = (Math.round((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360)) % 360; f.tag.userData.zeile(String(peil).padStart(3, '0') + '° ' + String(Math.round(r)).padStart(3, '0') + ' M Z' + zone(r)); } } else f.tag.userData.zeile('');
     f.saeule.scale.set(frei ? .22 : 1, 1, frei ? .22 : 1);
   }
   G.setzeDruck(druck); if (!film) G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden' && modus !== 'sniper');
   G.turmSichtbar(true);
-  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? .24 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0); turmMarkeTick(modus); // wer raus ist, sieht Zonen und alle Spieler G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
+  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? .24 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   kamera(dt, modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();

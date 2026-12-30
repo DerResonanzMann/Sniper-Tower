@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.30.1';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.30.2';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -345,7 +345,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   }
   function raeumeMarker() { for (const m of marker) szene.remove(m); marker.length = 0; }
   function tickEffekte(dt) {
-    zeitU.value += dt * (.6 + windU.value * .4); himmel.position.copy(kamera.position); truebung.position.copy(kamera.position); wetterTick(dt); deckeTick(dt); halmTick(); spurMalen();
+    zeitU.value += dt * (.6 + windU.value * .4); himmel.position.copy(kamera.position); truebung.position.copy(kamera.position); truebung.scale.setScalar(kamera.far * .97 / 820); wetterTick(dt); deckeTick(dt); halmTick(); spurMalen();
     if (schuetzeTick && schuetze.visible && turm.visible) schuetzeTick(dt);
     rueck *= Math.exp(-dt * 7); if (!schuetze.userData.film) schuetze.rotation.x = -rueck * .14; schuetze.position.y = K.TURM + .08 + Math.sin(zeitU.value * 1.3) * .008;
     for (let i = effekte.length - 1; i >= 0; i--) {
@@ -363,7 +363,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();
   let durchAlt = false;
-  function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (wf) { szene.fog.near = Math.min(szene.fog.near, weit ? wf[0] * 6 : wf[0]); szene.fog.far = Math.min(szene.fog.far, weit ? wf[1] * 4.5 : wf[1]); } if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
+  function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (wf && !weit) { szene.fog.near = Math.min(szene.fog.near, wf[0]); szene.fog.far = Math.min(szene.fog.far, wf[1]); } else if (weit) { const h = kamera.position.y; szene.fog.near = Math.max(320, h * 1.6); szene.fog.far = Math.max(1150, h * 6); } if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
   // ---- Ruinen: Mauerstücke aus Ziegel und Putz
