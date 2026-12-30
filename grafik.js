@@ -243,6 +243,16 @@ export function baueSzene(canvas, welt) {
     const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: r === K.R ? 0xf2ecc8 : 0xd9b84a, depthTest: false, transparent: true, opacity: .9 }));
     l.renderOrder = 5; ueber.add(l); ringe.push(l);
   }
+  // Himmelsrichtungen an den Zonenringen (Norden = -z, Osten = +x)
+  const richtSchilder = [];
+  function setzeRichtungen(namen) { // [N, NO, O, SO, S, SW, W, NW]
+    for (const s of richtSchilder) { ueber.remove(s); s.material.map.dispose(); s.material.dispose(); } richtSchilder.length = 0;
+    for (const r of [...K.GR, K.R]) for (let i = 0; i < 8; i++) {
+      const haupt = i % 2 === 0; if (!haupt && r !== K.R) continue;
+      const a = i * Math.PI / 4, x = Math.sin(a) * r, z = -Math.cos(a) * r, s = schild(namen[i], haupt ? '#f6efc6' : '#cfc79a');
+      const g = r * (haupt ? .5 : .36); s.scale.set(g, g / 8, 1); s.material.opacity = .8; s.position.set(x, hoehe(x, z) + 1.2 + g / 16, z); ueber.add(s); richtSchilder.push(s);
+    }
+  }
   const keilMat = new THREE.MeshBasicMaterial({ color: 0xe2452f, transparent: true, opacity: .42, depthTest: false, side: THREE.DoubleSide });
   let keil = null, pfaehle = null;
   function setzeSektor(sek, nurVorschau = false) {
@@ -330,7 +340,7 @@ export function baueSzene(canvas, welt) {
   function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
-  return { ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur

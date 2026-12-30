@@ -116,6 +116,13 @@ export function baueSkinFigur(seed, look) {
 export function baueSchuetzenModell(waffenCfg) {
   const grp = new THREE.Group(), fig = klone(M.figur); fig.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } }); grp.add(fig);
   const mixer = new THREE.AnimationMixer(fig); mixer.clipAction(M.clips.ziel).play();
-  const w = baueWaffenModell(waffenCfg); if (w) { w.rotation.y = Math.PI; w.position.set(.02, 1.43, .42); grp.add(w); }
-  return { grp, tick(dt) { mixer.update(dt); } };
+  const w = baueWaffenModell(waffenCfg); if (w) grp.add(w);
+  const hr = fig.getObjectByName('mixamorigRightHand'), hl = fig.getObjectByName('mixamorigLeftHand'), a = new THREE.Vector3(), b = new THREE.Vector3(), r = new THREE.Vector3(), mLook = new THREE.Matrix4(), oben = new THREE.Vector3(0, 1, 0);
+  function halte() { // Gewehr in die Hände legen: Griff in der rechten Hand, Lauf über die linke Hand hinaus
+    if (!w || !hr || !hl) return; grp.updateMatrixWorld(true);
+    grp.worldToLocal(hr.getWorldPosition(a)); grp.worldToLocal(hl.getWorldPosition(b)); r.subVectors(b, a).normalize();
+    w.position.copy(a).addScaledVector(r, .06); w.position.y += .055; w.quaternion.setFromRotationMatrix(mLook.lookAt(a, b.copy(a).add(r), oben));
+  }
+  mixer.update(0); halte();
+  return { grp, tick(dt) { mixer.update(dt); halte(); } };
 }

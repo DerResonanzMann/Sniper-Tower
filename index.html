@@ -137,6 +137,54 @@ ul.liste li{border-radius:0;background:#ffffff0d;border-left:3px solid #7d8a52}
 th{text-transform:uppercase;letter-spacing:.08em}
 tr.ich td{color:var(--gruen)}
 #blind{background:#070a05 repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 4px)}
+
+/* ---- Militär-Look, zweite Stufe ---- */
+:root{--oliv:#2c361c;--stahl:#0d1109}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.0}
+#menue,#lobby,#ende,#server{background:
+  radial-gradient(ellipse 38% 26% at 18% 22%,#2f3a1dcc 0 60%,transparent 61%),radial-gradient(ellipse 30% 22% at 82% 30%,#1d2413cc 0 60%,transparent 61%),
+  radial-gradient(ellipse 34% 24% at 70% 82%,#3a3f22b0 0 60%,transparent 61%),radial-gradient(ellipse 26% 20% at 24% 78%,#161c0ecc 0 60%,transparent 61%),
+  radial-gradient(ellipse 22% 16% at 48% 52%,#262f18a0 0 60%,transparent 61%),linear-gradient(#0c1008b8,#0c1008d0)}
+.karte{border:1px solid #8f9c5e;border-left:6px solid var(--gruen);box-shadow:0 0 0 1px #000,0 0 0 4px #1c2313,0 18px 50px #000a;
+  background:linear-gradient(#d9b84a,#d9b84a) right 26px top 0/54px 3px no-repeat,linear-gradient(#8f9c5e,#8f9c5e) left 0 bottom 0/100% 1px no-repeat,
+  repeating-linear-gradient(90deg,#d9b84a 0 10px,#151a0f 10px 20px) left 0 bottom 0/90px 5px no-repeat,
+  var(--dunkel) repeating-linear-gradient(135deg,#ffffff07 0 2px,transparent 2px 9px)}
+h2{display:flex;align-items:center;gap:10px;border-bottom:1px solid #7d8a5290;padding-bottom:8px;margin-bottom:12px}
+h2:before{content:"";flex:none;width:14px;height:14px;background:var(--gruen);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+h2:after{content:"// VS-NfD";margin-left:auto;font:700 11px ui-monospace,Consolas,monospace;letter-spacing:.14em;color:#8f9c5e}
+html[lang=en] h2:after{content:"// RESTRICTED"}
+#blind h2{border:0;display:block}#blind h2:before,#blind h2:after{display:none}
+p,ul.liste li small,.tasten,#oben .info,#unten,.link{font-family:ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace;font-size:12.5px;letter-spacing:.01em}
+button{background:linear-gradient(#e3c45a,#c9a63a);border:1px solid #0008;box-shadow:inset 0 1px 0 #fff5,inset 0 -3px 0 #0003;text-shadow:0 1px 0 #fff3;transition:filter .12s,transform .06s}
+button:hover:not(:disabled){filter:brightness(1.12)}button:active:not(:disabled){transform:translateY(1px)}
+button.zweit{background:linear-gradient(#333e21,#252d17);box-shadow:inset 0 1px 0 #ffffff14,inset 0 -3px 0 #0004;text-shadow:none}
+button.zweit.an{background:linear-gradient(#e3c45a,#c9a63a);color:#17190c}
+button.rot,#knoepfe button.feuer{background:repeating-linear-gradient(135deg,#d8432e 0 12px,#c23a27 12px 24px);box-shadow:inset 0 1px 0 #fff4,inset 0 -3px 0 #0004;text-shadow:0 1px 0 #0006}
+.gross{font-family:"Saira Stencil One","Saira Condensed",system-ui,sans-serif;font-weight:400;font-size:21px;letter-spacing:.12em}
+input{font-family:ui-monospace,Consolas,monospace;border-left:4px solid #8f9c5e;text-transform:none}
+input:focus{outline:0;border-color:var(--gruen);box-shadow:0 0 0 2px #d9b84a40}
+ul.liste{counter-reset:nr}ul.liste li{counter-increment:nr;align-items:center;border-left:4px solid #8f9c5e;background:linear-gradient(90deg,#ffffff12,#ffffff05)}
+ul.liste li>span:first-child:before{content:counter(nr,decimal-leading-zero);font:700 11px ui-monospace,Consolas,monospace;color:#17190c;background:#8f9c5e;padding:2px 5px;margin-right:9px;vertical-align:1px}
+ul.liste li span{font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+th{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#8f9c5e}td{font-weight:700}
+#oben,#links,#hinweis,#unten{box-shadow:0 0 0 1px #000,0 6px 18px #0008}
+#oben{clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px));padding-bottom:10px}
+#oben .phase:before{content:"◢ ";color:var(--gruen)}#oben .phase:after{content:" ◣";color:var(--gruen)}
+#links:before{content:"STATUS";display:block;font:700 10px ui-monospace,Consolas,monospace;letter-spacing:.2em;color:#8f9c5e;border-bottom:1px solid #7d8a5280;margin-bottom:4px;padding-bottom:2px}
+#hinweis{background:repeating-linear-gradient(135deg,#1b210f 0 14px,#151a0f 14px 28px);border:1px solid var(--gruen);border-left:6px solid var(--gruen);font-family:"Saira Stencil One","Saira Condensed",system-ui,sans-serif;font-weight:400;letter-spacing:.08em}
+#hud:before,#hud:after{content:"";position:absolute;inset:8px;pointer-events:none;opacity:.5;
+  background:linear-gradient(#d9b84a,#d9b84a) left top/26px 2px no-repeat,linear-gradient(#d9b84a,#d9b84a) left top/2px 26px no-repeat,linear-gradient(#d9b84a,#d9b84a) right top/26px 2px no-repeat,linear-gradient(#d9b84a,#d9b84a) right top/2px 26px no-repeat,
+  linear-gradient(#d9b84a,#d9b84a) left bottom/26px 2px no-repeat,linear-gradient(#d9b84a,#d9b84a) left bottom/2px 26px no-repeat,linear-gradient(#d9b84a,#d9b84a) right bottom/26px 2px no-repeat,linear-gradient(#d9b84a,#d9b84a) right bottom/2px 26px no-repeat}
+#hud:after{display:none}
+#laden h3{font-family:ui-monospace,Consolas,monospace;color:#8f9c5e;border-bottom:1px dashed #7d8a5270;padding-bottom:3px}
+#laden h3:before{content:"▸ ";color:var(--gruen)}
+#laden .wahl button{background:linear-gradient(#2f391e,#242c16);box-shadow:none;text-shadow:none;border:1px solid #7d8a5290}
+#laden .wahl button.an{background:linear-gradient(#e3c45a,#c9a63a);border-color:#000}
+#knoepfe button{box-shadow:inset 0 1px 0 #ffffff14,0 0 0 1px #000;text-shadow:none;background:linear-gradient(#232b16ee,#161c0eee)}
+#knoepfe button.an,#knoepfe button.haupt{background:linear-gradient(#e3c45a,#c9a63a)}
+#karte{border:2px solid #d9b84a;box-shadow:0 0 0 3px #151a0fcc,0 0 0 4px #8f9c5e}
+#blind .zeit{color:var(--gruen);text-shadow:0 0 18px #d9b84a55}
+h1{text-shadow:0 2px 0 #000,0 0 26px #d9b84a33}
 </style>
 </head>
 <body>
@@ -189,6 +237,7 @@ tr.ich td{color:var(--gruen)}
       <button id="lBotPlus" class="zweit">+ Bot</button>
       <button id="lStart" class="voll"></button>
     </div>
+    <div class="reihe" style="margin-top:8px"><button id="lSniper" class="zweit voll"></button></div>
     <p id="lWarte"></p>
     <div class="reihe" style="margin-top:8px"><button id="lSpind" class="zweit voll"></button><button id="lWaffe" class="zweit voll"></button></div>
   </div>

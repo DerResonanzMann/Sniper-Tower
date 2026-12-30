@@ -4,7 +4,7 @@ import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius,
 import { ton } from './ton.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.10.1';
+export const VERSION = '0.11.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -68,6 +68,7 @@ function hostEmpfang(id, m) {
   switch (m.t) {
     case 'hallo': partie.beitritt(id, String(m.n || 'Spieler').slice(0, 22), false, saubererLook(m.k)); break;
     case 'look': { const p = partie.sp.get(id); if (p) p.look = saubererLook(m.k); break; }
+    case 'wunsch': { const p = partie.sp.get(id); if (p) p.ws = !!m.v; break; }
     case 'sektor': partie.setzeSektor(id, +m.w); break;
     case 'spawn': partie.setzeSpawn(id, +m.x, +m.z); break;
     case 'pos': partie.pos(id, +m.x, +m.z, +m.r, m.h, !!m.s); break;
@@ -273,12 +274,13 @@ const einladung = () => location.origin + location.pathname + '?r=' + netz.code 
 function lobbyNeu() {
   if (!Z) return;
   txt($('lTitel'), 'Lobby ' + (netz.code || ''));
-  txt($('lText'), istHost ? (netz.fehler ? W('Online-Lobby nicht erreichbar. Du kannst trotzdem gegen Bots spielen.', 'Online lobby unavailable. You can still play against bots.') : netz.online ? W('Schick den Link an deine Mitspieler. Der Sniper wird ausgelost.', 'Send the link to your friends. The sniper is drawn at random.') : W('Lobby wird geöffnet …', 'Opening lobby …')) : W('Der Host startet die Partie. Der Sniper wird ausgelost.', 'The host starts the match. The sniper is drawn at random.'));
+  txt($('lText'), istHost ? (netz.fehler ? W('Online-Lobby nicht erreichbar. Du kannst trotzdem gegen Bots spielen.', 'Online lobby unavailable. You can still play against bots.') : netz.online ? W('Schick den Link an deine Mitspieler. Der Sniper wird ausgelost, außer jemand wählt „Ich bin der Sniper“.', 'Send the link to your friends. The sniper is drawn at random.') : W('Lobby wird geöffnet …', 'Opening lobby …')) : W('Der Host startet die Partie. Der Sniper wird ausgelost, außer jemand wählt „Ich bin der Sniper“.', 'The host starts the match. The sniper is drawn at random.'));
   txt($('lLink'), einladung()); zeig($('lLink'), istHost && netz.online); zeig($('lKopie'), istHost && netz.online); if (!istHost) txt($('lTitel'), 'Lobby ' + netz.code);
-  const html = Z.sp.map(p => `<li><span>${esc(p.n)}${p.id === ich ? W(' (du)', ' (you)') : ''}</span><small>${p.b ? 'Bot' : W('Spieler', 'Player')} · ${p.p} ${W('Punkte', 'pts')}</small></li>`).join('');
+  const html = Z.sp.map(p => `<li><span>${esc(p.n)}${p.id === ich ? W(' (du)', ' (you)') : ''}</span><small>${p.ws ? W('will Sniper sein · ', 'wants sniper · ') : ''}${p.b ? 'Bot' : W('Spieler', 'Player')} · ${p.p} ${W('Punkte', 'pts')}</small></li>`).join('');
   if ($('lListe')._h !== html) { $('lListe')._h = html; $('lListe').innerHTML = html; }
   zeig($('lHost'), istHost); zeig($('lWarte'), !istHost); txt($('lWarte'), W('Warte auf den Host …', 'Waiting for the host …'));
   zeig($('lOeff'), istHost && netz.online && !BC); txt($('lOeff'), netz.oeffentlich ? W('Öffentlich: an', 'Public: on') : W('Öffentlich: aus', 'Public: off')); $('lOeff').classList.toggle('an', netz.oeffentlich);
+  const me = Z.sp.find(p => p.id === ich), will = !!(me && me.ws); txt($('lSniper'), will ? W('Ich bin der Sniper: an', 'I am the sniper: on') : W('Ich bin der Sniper: aus', 'I am the sniper: off')); $('lSniper').classList.toggle('an', will);
   $('lStart').disabled = Z.sp.length < 2;
 }
 function endeNeu() {
@@ -496,7 +498,7 @@ function zeichneKarte(c, mitSpielern) {
   for (const r of [K.R, ...K.GR]) { g.beginPath(); g.arc(m, m, r * s, 0, 7); g.strokeStyle = r === K.R ? '#e9e4c8cc' : '#9fb56aaa'; g.stroke(); }
   if (Z.sek != null) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, Z.sek - K.SEK / 2, Z.sek + K.SEK / 2); g.closePath(); g.fillStyle = '#e2452f99'; g.fill(); }
   g.fillStyle = '#e2452f'; g.fillRect(m - 5, m - 5, 10, 10);
-  g.fillStyle = '#fff'; g.font = `700 ${Math.round(w / 12)}px system-ui`; g.textAlign = 'center'; g.fillText('N', m, w / 11);
+  g.fillStyle = '#fff'; g.font = `700 ${Math.round(w / 12)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / 16; g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m); g.textBaseline = 'alphabetic';
   if (!mitSpielern) return;
   const me = meinSp();
   if (Z.phase === 'sniper' && !istSniper() && (!me || !me.l || me.zu)) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, S.bw - S.bf, S.bw + S.bf); g.closePath(); g.fillStyle = '#ffe06655'; g.fill(); g.strokeStyle = '#ffe066'; g.lineWidth = 2; g.stroke(); }
@@ -640,6 +642,7 @@ $('vZurueck').onclick = () => { ton.klick(); schirm('menue'); };
 $('vNeu').onclick = () => { ton.klick(); serverNeu(); };
 $('vEigen').onclick = () => starte('');
 $('vListe').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.c) starte(b.dataset.c); });
+$('lSniper').onclick = () => { const me = Z && Z.sp.find(p => p.id === ich); anHost({ t: 'wunsch', v: !(me && me.ws) }); ton.klick(); };
 $('lOeff').onclick = () => { netz.oeffentlich = !netz.oeffentlich; speicher.set('st_oeffentlich', netz.oeffentlich ? '1' : '0'); ton.klick(); meldeLobby(true); lobbyNeu(); };
 for (const id of ['mSpind', 'lSpind']) $(id).onclick = () => { ton.an(); ladenAuf('anzug'); };
 for (const id of ['mWaffe', 'lWaffe']) $(id).onclick = () => { ton.an(); ladenAuf('waffe'); };
@@ -649,7 +652,7 @@ $('lBotPlus').onclick = () => { botPlus(); ton.klick(); }; $('lBotMinus').onclic
 $('lStart').onclick = () => { ton.an(); partie.start(); };
 $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Bitte den Link oben markieren', 'Please select the link above')); } setTimeout(() => txt($('lKopie'), W('Einladungslink kopieren', 'Copy invite link')), 1800); };
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
-vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
+G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
 // Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
 ladeModelle().then(() => ladeWaffe('l118a1')).then(() => {
   for (const f of figuren.values()) f.lk = '';
