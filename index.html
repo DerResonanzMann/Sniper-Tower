@@ -65,7 +65,7 @@ tr.ich td{color:var(--gruen)}
 #knoepfe small{display:block;font-weight:500;font-size:11px;opacity:.7}
 #joy{left:0;top:0;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid #fff5;background:#fff1}
 #joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fff7}
-#visier{inset:0;pointer-events:none}
+#visier{inset:0;pointer-events:none}body>#visier{position:fixed;z-index:1}
 #visier .punkt{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #000}
 #visier .glas{position:absolute;inset:0;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),transparent 0,transparent calc(var(--r) - 5vmin),#000c calc(var(--r) - 1vmin),#000 var(--r))}
 #visier .glas:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,transparent calc(var(--r0) - 3vmin),#000 var(--r0)),radial-gradient(circle at 40% 36%,#a8ccff12 0,transparent 34vmin),radial-gradient(circle at 50% 50%,transparent calc(var(--r0) - 9vmin),#1a304022 calc(var(--r0) - 3vmin))}
@@ -230,6 +230,35 @@ body.fx-knapp #blitz{background:radial-gradient(circle,transparent 45%,#00000099
 body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 #lKarten button{flex:1;padding:7px 6px;font-size:13px}#lKarten button small{display:block;font-weight:500;font-size:11px;opacity:.8}
 #laden .wahl button svg{display:block;margin:0 auto 3px;width:34px;height:34px;background:#cfe0d0;border-radius:50%;border:2px solid #000}
+
+/* Lobby: zwölf feste Plätze in zwei Spalten, die Karte bleibt gleich groß */
+#lobby{align-items:flex-start;padding-top:max(10px,3vh)}
+#lListe{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:10px}
+#lListe li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:7px;padding:6px 8px;min-width:0;border-left:3px solid #7d8a52;background:#0c110a99}
+#lListe li i{font:700 11px ui-monospace,Consolas,monospace;font-style:normal;color:#12180c;background:#8f9c5e;padding:1px 4px}
+#lListe li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;text-transform:uppercase;letter-spacing:.03em;font-size:13px}
+#lListe li small{font:600 10.5px ui-monospace,Consolas,monospace;opacity:.8;white-space:nowrap}
+#lListe li.ich{border-left-color:var(--gruen);background:#2a2f14cc}#lListe li.ich i{background:var(--gruen)}
+#lListe li.bot span{opacity:.82}#lListe li.leer{opacity:.38;border-left-style:dashed}#lListe li.leer span{font-weight:500;text-transform:none}
+/* Waffentisch und Spind: Reiter, gleich große Kacheln, Auswahl farbig umrandet, Kaufen als eigener Knopf */
+#laden .karte{width:min(430px,100%);display:flex;flex-direction:column;max-height:100%}
+#sTabs{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+#sTabs button{flex:1 1 auto;padding:7px 8px;font-size:12px;background:#0c110a;color:var(--leise);border:1px solid var(--rand);clip-path:none;border-radius:0;letter-spacing:.06em}
+#sTabs button.an{background:var(--gruen);color:#12180c;border-color:var(--gruen)}
+#sInhalt{overflow-y:auto;min-height:120px;flex:1 1 auto;padding:2px}
+#laden .wahl{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+#laden .wahl button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:7px 6px;outline:2px solid transparent;outline-offset:-2px}
+#laden .wahl button b{font-weight:700;font-size:13px;line-height:1.15}
+#laden .wahl button.zu small{color:#ffd45a;opacity:1}
+#laden .wahl button.probe{outline-color:#ff8a1f;background:#ff8a1f22;box-shadow:0 0 0 1px #ff8a1f inset}
+#laden .wahl button.an{outline-color:#fff7c2}
+#sKauf{margin-top:8px;width:100%;background:#ff8a1f;color:#160c02}#sKauf:disabled{background:#5a4a3a;color:#cdbfae}
+#sVisier.an{background:var(--gruen);color:#12180c}
+#laden{z-index:3}#laden.visier h2,#laden.visier #sPunkte,#laden.visier #sTabs{display:none}#laden.visier{align-items:flex-end;padding:8px}#laden.visier .karte{width:min(300px,100%);max-height:58%;padding:10px}#laden.visier .wahl{grid-template-columns:1fr 1fr}
+@media (min-width:900px){#laden{align-items:stretch;padding:14px}#laden .karte{width:440px}}
+/* Lobby am PC: links Einsatzbefehle, rechts der Trupp */
+@media (min-width:900px){#lobby .karte{width:min(940px,96vw);display:grid;grid-template-columns:1.15fr 1fr;column-gap:22px;align-content:start}#lobby .karte>*{grid-column:1;min-width:0}#lobby .karte>h2{grid-column:1/-1}#lobby #lListe{grid-column:2;grid-row:2/span 40;align-self:start;grid-template-columns:1fr;margin-top:0}#lobby #lListe li{padding:8px 10px}}
+@media (max-width:640px){#laden .karte{max-height:56%}#laden .wahl{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
 </style>
 </head>
 <body>
@@ -319,13 +348,15 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
   <div class="karte">
     <h2 id="sTitel"></h2>
     <p id="sPunkte"></p>
+    <div id="sTabs"></div>
     <div id="sInhalt"></div>
-    <div class="reihe" style="margin-top:12px"><button id="sAnsicht" class="zweit"></button><button id="sZurueck" class="voll"></button></div>
+    <button id="sKauf" class="voll" hidden></button>
+    <div class="reihe" style="margin-top:8px"><button id="sAnsicht" class="zweit"></button><button id="sVisier" class="zweit"></button><button id="sZurueck" class="voll"></button></div>
   </div>
 </div>
 
 <button id="sprache" class="zweit">EN</button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.31.1"></script>
+<script type="module" src="./spiel.js?v=0.32.0"></script>
 </body>
 </html>

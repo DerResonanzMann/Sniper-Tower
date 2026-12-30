@@ -1,10 +1,10 @@
 // Sniper Tower – geladene Modelle: Soldat mit Mixamo-Animationen und die Scharfschützengewehre
 import * as THREE from './lib/three.module.js';
-import { mergeGeometries } from './lib/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.31.1';
-import { rng } from './logik.js?v=0.31.1';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.32.0';
+import { rng } from './logik.js?v=0.32.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -50,18 +50,32 @@ export async function ladeWaffe(id) {
     for (const o of ers) { const geo = o.geometry.clone(); geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); const m = new THREE.Mesh(geo, o.material); m.name = o.name; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m); o.parent.remove(o); }
     let sz = g.scene; { const gr = new THREE.Box3().setFromObject(sz).getSize(new THREE.Vector3()); if (gr.z > gr.x || WAFFEN[id].um) { const h = new THREE.Group(); sz.rotation.y = (gr.z > gr.x ? Math.PI / 2 : 0) + (WAFFEN[id].um ? Math.PI : 0); h.add(sz); h.updateMatrixWorld(true); sz = h; } } // Längsachse immer x
     if (WAFFEN[id].eigen) { const t = await new Promise(ok => new THREE.TextureLoader().load('./tex/waffe_' + (WAFFEN[id].datei || id) + '.jpg', ok, undefined, () => ok(null))); if (t) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; sz.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.map = t; if (WAFFEN[id].farbton) o.material.color.setRGB(...WAFFEN[id].farbton); o.material.needsUpdate = true; } }); } }
-    if (WAFFEN[id].eigen) { sz.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(sz), lang = bx.max.x - bx.min.x, v = new THREE.Vector3(); // lose Kleinteile unter der Waffe (einzelne Patronen im Modell) entfernen
+    { sz.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(sz), lang = bx.max.x - bx.min.x, v = new THREE.Vector3(), alle = []; // lose Kleinteile entfernen (einzelne Patronen, die im Modell neben der Waffe liegen)
       sz.traverse(o => { if (!o.isMesh) return; const geo = o.geometry = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), at = geo.attributes.position, n = at.count, el = new Int32Array(n), map = new Map(), find = i => { while (el[i] !== i) { el[i] = el[el[i]]; i = el[i]; } return i; };
         for (let i = 0; i < n; i++) { const k = Math.round(at.getX(i) * 2e4) + '_' + Math.round(at.getY(i) * 2e4) + '_' + Math.round(at.getZ(i) * 2e4), j = map.get(k); if (j == null) { map.set(k, i); el[i] = i; } else el[i] = j; }
         for (let i = 0; i < n; i += 3) { const a = find(i), b = find(i + 1), c = find(i + 2); el[b] = a; el[c] = a; }
         const teile = new Map(); for (let i = 0; i < n; i++) { const r = find(i); let t = teile.get(r); if (!t) teile.set(r, t = new THREE.Box3()); t.expandByPoint(v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld)); }
-        const weg = new Set(); for (const [r, t] of teile) if (t.getSize(v).length() < lang * .06 && (t.min.y + t.max.y) / 2 < bx.min.y + (bx.max.y - bx.min.y) * .42 && t.max.x < bx.max.x - lang * .2 && t.min.x > bx.min.x + lang * .2) weg.add(r);
-        if (weg.size) { const ix = []; for (let i = 0; i < n; i += 3) if (!weg.has(find(i))) ix.push(i, i + 1, i + 2); geo.setIndex(ix); } }); }
+        alle.push({ o, geo, n, find, teile }); });
+      let g0 = 1e9, g1 = -1e9; for (const e of alle) for (const t of e.teile.values()) if (t.getSize(v).length() >= lang * .06) { g0 = Math.min(g0, t.min.x); g1 = Math.max(g1, t.max.x); } // Länge, die die großen Teile abdecken
+      for (const e of alle) { const weg = new Set(); for (const [r, t] of e.teile) { if (t.getSize(v).length() >= lang * .06) continue; const mx = (t.min.x + t.max.x) / 2;
+          if (mx > g1 + lang * .004 || mx < g0 - lang * .004) weg.add(r); // liegt vor oder hinter der ganzen Waffe
+          else if (WAFFEN[id].eigen && (t.min.y + t.max.y) / 2 < bx.min.y + (bx.max.y - bx.min.y) * .42 && t.max.x < bx.max.x - lang * .2 && t.min.x > bx.min.x + lang * .2) weg.add(r); }
+        if (weg.size) { const at = e.geo.attributes, neu = {}; const behalten = []; for (let i = 0; i < e.n; i += 3) if (!weg.has(e.find(i))) behalten.push(i, i + 1, i + 2); for (const k of Object.keys(at)) { const a = at[k], arr = new a.array.constructor(behalten.length * a.itemSize); behalten.forEach((q, j) => { for (let c = 0; c < a.itemSize; c++) arr[j * a.itemSize + c] = a.array[q * a.itemSize + c]; }); neu[k] = new THREE.BufferAttribute(arr, a.itemSize, a.normalized); } for (const k of Object.keys(neu)) e.geo.setAttribute(k, neu[k]); }
+        e.o.geometry = toCreasedNormals(e.geo, .82); } } // Rundungen glätten: Flächen bis rund 47 Grad Knick teilen sich die Normalen, scharfe Kanten bleiben
     if (WAFFEN[id].neig) { const h = new THREE.Group(); h.add(sz); h.rotation.z = WAFFEN[id].neig; const h2 = new THREE.Group(); h2.add(h); h2.updateMatrixWorld(true); sz = h2; } // Lauf waagerecht stellen
     M.waffen[id] = sz; }
   return id;
 }
 
+const FINGER = ['z', .9];
+const pV = new THREE.Vector3(), pQ = new THREE.Quaternion();
+export function pendelTick(waffe, dt) { const l = waffe && waffe.userData.pendel; if (!l || !(dt > 0)) return; dt = Math.min(dt, .05);
+  for (const p of l) { const d = p.userData.pendel; p.parent.updateWorldMatrix(true, false); p.parent.localToWorld(pV.copy(p.position)); if (!d.alt) { d.alt = pV.clone(); d.va = new THREE.Vector3(); }
+    const vx = (pV.x - d.alt.x) / dt, vy = (pV.y - d.alt.y) / dt, vz = (pV.z - d.alt.z) / dt; d.alt.copy(pV); const bx = (vx - d.va.x) / dt, bz = (vz - d.va.z) / dt; d.va.set(vx, vy, vz);
+    // Beschleunigung des Aufhängepunkts in die Achsen der Waffe drehen, dann gedämpftes Pendel
+    p.parent.getWorldQuaternion(pQ).invert(); pV.set(bx, 0, bz).applyQuaternion(pQ); const k = 60, dm = 5, zug = .09, t = performance.now() / 1000;
+    d.vx += (-k * d.ax - dm * d.vx - Math.max(-60, Math.min(60, pV.z)) * zug * k * .05 + Math.sin(t * 1.3 + p.position.z * 9) * .5) * dt; d.vz += (-k * d.az - dm * d.vz + Math.max(-60, Math.min(60, pV.x)) * zug * k * .05 + Math.cos(t * 1.1) * .4) * dt;
+    d.ax = Math.max(-1.2, Math.min(1.2, d.ax + d.vx * dt)); d.az = Math.max(-1.2, Math.min(1.2, d.az + d.vz * dt)); p.rotation.set(d.ax, 0, d.az); } }
 // Gewehr als Gruppe: Lauf zeigt nach -z, Ursprung am Griff, echte Länge in Metern
 export function baueWaffenModell(cfg) {
   const id = cfg && M.waffen[cfg.w] ? cfg.w : null; if (!id) return null;
@@ -99,15 +113,26 @@ export function baueWaffenModell(cfg) {
     const turm = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .02, 10), dunkel); turm.position.set(0, .018, 0); zf.add(turm);
     for (const z of [-.06, .06]) { const fuss = new THREE.Mesh(new THREE.BoxGeometry(.014, .034, .014), dunkel); fuss.position.set(0, -.02, z); zf.add(fuss); const rg = new THREE.Mesh(new THREE.TorusGeometry(.0145, .004, 6, 14), dunkel); rg.position.set(0, 0, z); zf.add(rg); }
     zf.position.set(sl.cx, yy, .03); g.add(zf); }
-  if (cfg.s === 'band') { const b = new THREE.Mesh(new THREE.PlaneGeometry(.03, .2), new THREE.MeshStandardMaterial({ color: 0xc2382a, side: THREE.DoubleSide })); b.position.set(.02, laufY - .1, -vorn * .8); b.rotation.y = .6; g.add(b); }
-  else if (cfg.s === 'anhaenger') { const k = new THREE.Mesh(new THREE.IcosahedronGeometry(.018, 1), new THREE.MeshStandardMaterial({ color: 0xe0b83a, metalness: .8, roughness: .3 })); k.position.set(.03, -.08, .28); g.add(k); }
-  else if (cfg.s === 'lichter') { // weihnachtliche Lichterkette um Waffe und Zielfernrohr
-    const farben = [0xff3020, 0x30e040, 0xffd030, 0x3080ff], hinten = gr.x * .36 * s, kugel = new THREE.SphereGeometry(.011, 6, 5), draht = [];
-    const kette = (z0, z1, rad, yy, n) => { for (let i = 0; i <= n; i++) { const t = i / n, a = t * n * .9, p = new THREE.Vector3(Math.cos(a) * rad, yy + Math.sin(a) * rad, z0 + (z1 - z0) * t); draht.push(p); const l = new THREE.Mesh(kugel, new THREE.MeshBasicMaterial({ color: farben[i % 4] })); l.position.copy(p); l.userData.licht = i; g.add(l); } };
-    kette(hinten * .7, -vorn, .034, laufY, Math.round((vorn + hinten) / .05)); kette(.16, -.2, .045, laufY + .095, 9);
-    g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(draht), new THREE.LineBasicMaterial({ color: 0x0c2a12 })));
-  }
-  else if (cfg.s === 'kerben') for (let i = 0; i < 5; i++) { const k = new THREE.Mesh(new THREE.BoxGeometry(.004, .04, .008), new THREE.MeshStandardMaterial({ color: 0xe8e2d0 })); k.position.set(.028, -.01, .2 + i * .025); g.add(k); }
+  const pendel = (x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); p.userData.pendel = { ax: 0, az: 0, vx: 0, vz: 0, alt: null }; g.add(p); (g.userData.pendel = g.userData.pendel || []).push(p); return p; };
+  { let zf = -.1, luecke = 0; const dick = Math.max(.034, Math.max(mund.b, mund.h) * 1.7); for (let z = -.1; z > zVorn; z -= .02) { const sl = schnitt(z, .012); if (sl && sl.h > dick) { zf = z; luecke = 0; } else if (++luecke > 2) break; } g.userData.schaftVorn = zf; } // vorderes Ende des Vorderschafts: weiter vorn ist nur noch der Lauf
+  g.userData.unten = z => { const sl = schnitt(z, .03); return sl ? sl.y0 : mund.cy - .03; }; // Unterkante der Waffe an einer Stelle der Längsachse: dort liegt die Stützhand an
+  if (cfg.s === 'band') { // rotes Band: um den Lauf geknotet, das lose Ende hängt und schwingt
+    const zb = zVorn + (vorn + hintenL) * .16, sl = schnitt(zb, .02) || mund, rot = new THREE.MeshStandardMaterial({ color: 0xc2382a, side: THREE.DoubleSide, roughness: .8 });
+    const kn = new THREE.Mesh(new THREE.TorusGeometry(Math.max(sl.b, sl.h) / 2 + .003, .004, 5, 14), rot); kn.position.set(sl.cx, sl.cy, zb); g.add(kn);
+    const p = pendel(sl.cx, sl.y0, zb); for (const [w, l, d] of [[.026, .2, .3], [.022, .13, -.5]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, l), rot); b.position.set(0, -l / 2, 0); b.rotation.y = d; p.add(b); } }
+  else if (cfg.s === 'anhaenger') { // Anhänger: an einem Kettchen unten am Vorderschaft
+    const za = zVorn + (vorn + hintenL) * .42, sl = schnitt(za, .02) || { cx: 0, y0: laufY - .03 }, gold = new THREE.MeshStandardMaterial({ color: 0xe0b83a, metalness: .8, roughness: .3 }), p = pendel(sl.cx, sl.y0, za);
+    const kette = new THREE.Mesh(new THREE.CylinderGeometry(.0015, .0015, .05, 5), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: .8, roughness: .4 })); kette.position.y = -.025; p.add(kette);
+    const k = new THREE.Mesh(new THREE.IcosahedronGeometry(.016, 1), gold); k.position.y = -.064; p.add(k); const oese = new THREE.Mesh(new THREE.TorusGeometry(.006, .0018, 5, 10), gold); oese.position.y = -.002; g.add(oese); oese.position.set(sl.cx, sl.y0 - .002, za); }
+  else if (cfg.s === 'lichter') { // Lichterkette: liegt als Wendel eng um die ganze Waffe
+    const farben = [0xff3020, 0x30e040, 0xffd030, 0x3080ff], kugel = new THREE.SphereGeometry(.009, 6, 5), N = 64, hb = [], hh = [], mx = [], my = [], zz = []; let letzt = { cx: 0, cy: laufY, b: .03, h: .03 };
+    for (let i = 0; i < N; i++) { const z = hintenL - .02 - (hintenL + vorn - .04) * i / (N - 1), sl = schnitt(z, .013) || letzt; letzt = sl; zz.push(z); hb.push(Math.min(.045, sl.b / 2)); hh.push(Math.min(.1, sl.h / 2)); mx.push(sl.cx); my.push(sl.cy); }
+    const glatt = a => a.map((_, i) => { let su = 0, n = 0; for (let j = -3; j <= 3; j++) if (a[i + j] != null) { su += a[i + j]; n++; } return su / n; }), B = glatt(hb), H = glatt(hh), X = glatt(mx), Y = glatt(my), pk = [], wind = Math.round(WAFFEN[id].laenge * 7), NP = N * 5;
+    for (let i = 0; i < NP; i++) { const u = i / (NP - 1), f = u * (N - 1), i0 = Math.min(N - 2, Math.floor(f)), t = f - i0, li = a => a[i0] + (a[i0 + 1] - a[i0]) * t, w = u * wind * 6.2832; pk.push(new THREE.Vector3(li(X) + Math.cos(w) * (li(B) + .005), li(Y) + Math.sin(w) * (li(H) + .005), li(zz))); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pk), N * 10, .0022, 4, false), new THREE.MeshStandardMaterial({ color: 0x0c2a12, roughness: .7 })));
+    for (let i = 3, n = 0; i < NP; i += 7, n++) { const l = new THREE.Mesh(kugel, new THREE.MeshBasicMaterial({ color: farben[n % 4] })); l.position.copy(pk[i]); l.userData.licht = n; g.add(l); } }
+  else if (cfg.s === 'kerben') { // Kerben: helle Striche außen an der Schaftseite
+    const zk = hintenL * .55, sl = schnitt(zk, .03) || { x1: .03, cy: laufY - .03, h: .08 }; for (let i = 0; i < 5; i++) { const zi = zk - .04 + i * .02, si = schnitt(zi, .012) || sl, k = new THREE.Mesh(new THREE.BoxGeometry(.003, Math.min(.045, si.h * .4), .006), new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: .9 })); k.position.set(si.x1 + .0005, si.cy, zi); if (i === 4) k.rotation.x = .9; g.add(k); } }
   if (cfg.t === 'geschenk') { // Geschenkpapier: rote metallische Schnur läuft in Ringen und schräg um die Waffe, oben sitzt eine Schleife
     const schnur = new THREE.MeshStandardMaterial({ color: 0xe01822, metalness: .6, roughness: .2, emissive: 0x4a0408 });
     { const N = 72, hb = [], hh = [], mx = [], my = [], zz = []; let letzt = { cx: 0, cy: laufY, b: .03, h: .03 };
@@ -268,10 +293,14 @@ export function baueSchuetzenModell(waffenCfg) {
   const mixer = new THREE.AnimationMixer(fig); mixer.clipAction(M.clips.ziel).play();
   const w = baueWaffenModell(waffenCfg); if (w) grp.add(w);
   const hr = fig.getObjectByName('mixamorigRightHand'), hl = fig.getObjectByName('mixamorigLeftHand'), a = new THREE.Vector3(), b = new THREE.Vector3(), r = new THREE.Vector3(), mLook = new THREE.Matrix4(), oben = new THREE.Vector3(0, 1, 0);
-  function halte() { // Gewehr in die Hände legen: Griff in der rechten Hand, Lauf über die linke Hand hinaus
-    if (!w || !hr || !hl) return; grp.updateMatrixWorld(true);
-    grp.worldToLocal(hr.getWorldPosition(a)); grp.worldToLocal(hl.getWorldPosition(b)); r.subVectors(b, a).normalize();
-    w.position.copy(a).addScaledVector(r, .06); w.position.y += .055; w.quaternion.setFromRotationMatrix(mLook.lookAt(a, b.copy(a).add(r), oben));
+  const hm = fig.getObjectByName('mixamorigLeftHandMiddle1'), c2 = new THREE.Vector3(), hoch = new THREE.Vector3(), unten = w && w.userData.unten, finger = [];
+  for (const seite of ['Left', 'Right']) for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) for (const n of [1, 2, 3]) { const k = fig.getObjectByName('mixamorig' + seite + 'Hand' + f + n); if (k) finger.push([k, seite === 'Left' ? 1 : -1, n]); }
+  function halte() { // Gewehr in die Hände legen: Griff in der rechten Hand, der Vorderschaft liegt in der linken Handfläche, die Finger schließen sich darum
+    if (!w || !hr || !hl) return; const fa = (typeof window !== 'undefined' && window.__finger) || FINGER; for (const [k, sg, n] of finger) { k.rotation[fa[0]] += fa[1] * sg * (n === 1 ? .55 : .7); }
+    grp.updateMatrixWorld(true);
+    grp.worldToLocal(hr.getWorldPosition(a)); grp.worldToLocal(hl.getWorldPosition(b)); if (hm) { grp.worldToLocal(hm.getWorldPosition(c2)); b.lerp(c2, .6); } const lang = a.distanceTo(b); r.subVectors(b, a).normalize();
+    w.quaternion.setFromRotationMatrix(mLook.lookAt(a, c2.copy(a).add(r), oben)); hoch.set(0, 1, 0).applyQuaternion(w.quaternion);
+    const vor = Math.max(.06, Math.min(.2, lang - (-(w.userData.schaftVorn ?? -1) - .07))), y0 = unten ? unten(-(lang - vor)) : -.04; w.position.copy(a).addScaledVector(r, vor).addScaledVector(hoch, -y0 + .012); // so weit vorschieben, dass die Stützhand unter dem Vorderschaft liegt, nicht unter dem blanken Lauf
   }
   mixer.update(0); halte();
   const mRel = new THREE.Matrix4(), mW = new THREE.Matrix4(), mI = new THREE.Matrix4(); let hand = false;

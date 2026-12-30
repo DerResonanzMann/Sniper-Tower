@@ -64,7 +64,11 @@ export const ton = {
   piep(f = 880, d = .09, v = .2) { if (ac) sinus(ac.currentTime, d, f, f, v, 'triangle'); },
   gong() { if (!ac) return; const t = ac.currentTime; sinus(t, 1.1, 196, 190, .35); sinus(t, .9, 392, 388, .18); sinus(t, .5, 588, 580, .08); },
   start() { if (!ac) return; const t = ac.currentTime; sinus(t, .14, 440, 440, .22, 'triangle'); sinus(t + .15, .25, 660, 660, .22, 'triangle'); },
-  schritt(h) { if (!ac) return; rausch(ac.currentTime, h === 2 ? .11 : .16, h === 2 ? 1800 : 1100, .8, h === 2 ? .16 : h === 1 ? .07 : .035, 'bandpass', 600); },
+  schritt(h, boden = 'wald') { if (!ac) return; const t = ac.currentTime, v = h === 2 ? .16 : h === 1 ? .07 : .035; // jeder Boden klingt anders
+    if (boden === 'winter') { rausch(t, h === 2 ? .14 : .24, 520, 1.1, v * 1.5, 'bandpass', 300); rausch(t + .03, .1, 2600, 2.2, v * .55, 'bandpass', 1900); } // Schnee: dumpfes Knirschen mit feinem Quietschen
+    else if (boden === 'steppe') { rausch(t, h === 2 ? .13 : .26, 3400, .5, v * .8, 'highpass', 2400); rausch(t, .12, 700, .7, v * .5, 'bandpass', 400); } // Sand: weiches Rieseln
+    else if (boden === 'ruinen') { rausch(t, .05, 2100, 2.5, v * 1.3, 'bandpass', 1500); rausch(t + .05 + Math.random() * .04, .06, 1500, 2.5, v, 'bandpass', 1100); rausch(t, .16, 500, .8, v * .6, 'bandpass', 300); } // Schutt: Steinchen knirschen
+    else { rausch(t, h === 2 ? .11 : .16, h === 2 ? 1800 : 1100, .8, v, 'bandpass', 600); rausch(t + .02, .07, 3800, 1.6, v * .4, 'bandpass', 2600); } }, // Waldboden: Laub raschelt
   sieg() { if (!ac) return; const t = ac.currentTime;[523, 659, 784, 1047].forEach((f, i) => sinus(t + i * .13, .35, f, f, .2, 'triangle')); },
   niederlage() { if (!ac) return; const t = ac.currentTime;[392, 330, 262].forEach((f, i) => sinus(t + i * .2, .5, f, f * .97, .2, 'triangle')); },
   knack(v = 1) { if (!ac) return; const t = ac.currentTime; rausch(t, .05, 3200, 1.5, .55 * v, 'bandpass', 900); rausch(t + .04, .09, 1500, 1, .3 * v, 'bandpass', 500); },

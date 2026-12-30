@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.31.1';
-import { weissTextur } from './modelle.js?v=0.31.1';
+import { K, hoehe, rng } from './logik.js?v=0.32.0';
+import { weissTextur } from './modelle.js?v=0.32.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -121,7 +121,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
         const mesh = new THREE.InstancedMesh(t.geo, innen && t.hoch ? t.hoch : t.mat, liste.length); // im Spielfeld sind die Kronen unten ausgeastet, damit man zwischen den Stämmen hindurchsieht
         liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), s = b.h / 6.8 * (laub ? .86 : 1), br = s * (.82 + RB() * .3); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(br, s, br); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
           const hell = .6 + RB() * .22, warm = laub ? RB() : 0; farbe.setRGB(hell * (steppe ? 1.2 : 1 + warm * .18), hell, hell * (steppe ? .8 : 1 - warm * .25)); mesh.setColorAt(n, farbe); });
-        mesh.castShadow = innen; mesh.receiveShadow = false; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 2; (innen && t.blatt ? N.kronen : szene).add(mesh); } }
+        mesh.castShadow = innen; mesh.receiveShadow = false; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 2; mesh.matrixAutoUpdate = false; (innen && t.blatt ? N.kronen : szene).add(mesh); } }
   } else
   for (const [key, liste] of gruppen) {
     const innen = key[0] === 'i', kie = key[1] === 'k', geo = (innen ? (kie ? geoK : geoT) : (kie ? geoKA : geoTA))[+key[2]], mesh = new THREE.InstancedMesh(geo, innen ? (kie ? mKI : mTI) : (kie ? mKA : mTA), liste.length);
@@ -139,7 +139,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
     for (let vi = 0; vi < 3; vi++) for (let sk = 0; sk < 6; sk++) { const l = welt.buesche.filter((b, i) => i % 3 === vi && sektorVon(b) === sk), jung = vi < 2; if (!l.length) continue;
       for (const t of (ef[jung ? 'fir' + vi + '_g' : 'bush_l'] || [])) { const m = new THREE.InstancedMesh(t.geo, ef._stoff(t.name, 0, true), l.length); // Büsche zittern und weichen aus, wenn jemand hindurchkriecht
         l.forEach((b, n) => { const RB = rng(Math.round(b.x * 31 + b.z * 17) + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .04, b.z); dummy.rotation.set(0, b.k * 40, 0); if (jung) dummy.scale.setScalar(.25 + b.r * .11 + (b.h - 1) * .05); else dummy.scale.set(b.r * 1.15, b.h * .8, b.r * 1.15); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); const hell = .68 + RB() * .2; farbe.setRGB(hell, hell, hell); m.setColorAt(n, farbe); });
-        m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; szene.add(m); } }
+        m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.matrixAutoUpdate = false; szene.add(m); } }
   } else
   { const mB = lebendig(mTA.clone(), true), geoB = [kroneGeo('busch', 301), kroneGeo('busch', 302), kroneGeo('busch', 303)];
     geoB.forEach((g, vi) => { const l = welt.buesche.filter((b, i) => i % 3 === vi), m = new THREE.InstancedMesh(g, mB, l.length); l.forEach((b, n) => { const RB = rng(b.i * 5 + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.12, b.h * 1.2, b.r * 1.12); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); farbe.setRGB(.8 + RB() * .25, .95 + RB() * .2, .75 + RB() * .2).multiplyScalar(1.1); if (winter) farbe.setRGB(1, 1.02, 1.05).multiplyScalar(1 + RB() * .15); else if (steppe) farbe.setRGB(farbe.r * 1.3, farbe.g * 1.05, farbe.b * .75); m.setColorAt(n, farbe); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); }); }
