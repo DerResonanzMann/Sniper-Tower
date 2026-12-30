@@ -208,6 +208,24 @@ body.fx-knapp #blitz{background:radial-gradient(circle,transparent 45%,#00000099
 @keyframes stoss{0%{transform:scale(1)}15%{transform:scale(1.08)}100%{transform:scale(1)}}
 @keyframes wackel{0%,100%{transform:none}15%{transform:translate(-1.4vw,.9vh) rotate(-.7deg)}30%{transform:translate(1.2vw,-.8vh) rotate(.6deg)}45%{transform:translate(-.9vw,.5vh)}60%{transform:translate(.6vw,-.3vh)}80%{transform:translate(-.3vw,.2vh)}}
 #links[data-tarn=gut]{border-left-color:#7fc45a}#links[data-tarn=mittel]{border-left-color:#d9b84a}#links[data-tarn=schlecht]{border-left-color:#e2452f;box-shadow:0 0 0 1px #000,0 0 14px #e2452f88}
+
+/* ---- Handy: alle Anzeigen deutlich kleiner ---- */
+@media (pointer:coarse){
+  html,body{font-size:14px}
+  #oben{padding:3px 10px 7px;min-width:140px;max-width:calc(100% - 230px)}#oben .phase{font-size:11.5px}#oben .zeit{font-size:17px}#oben .info{font-size:10px}
+  #links{font-size:10px;padding:3px 7px;max-width:112px;letter-spacing:.03em}#links:before{display:none}
+  #karte{width:88px;height:88px}
+  #hinweis{font-size:12px;padding:4px 10px;top:22%}#unten{display:none!important}
+  #knoepfe{gap:5px}#knoepfe button{min-width:46px;min-height:36px;padding:5px 9px;font-size:11.5px}#knoepfe button.feuer{min-width:70px;min-height:50px;font-size:13.5px}#knoepfe button.klein{min-width:38px;font-size:18px}#knoepfe small{display:none}
+  #banner b{font-size:38px}#banner span{font-size:13px}
+  #hud:before{display:none}
+  .karte{padding:13px;width:min(380px,100%)}h1{font-size:32px}h1:before{font-size:10px;margin-bottom:3px}h2{font-size:16px;padding-bottom:5px;margin-bottom:8px}h2:after{display:none}
+  .gross{font-size:16px;padding:10px}button{padding:8px 11px}input{padding:9px 11px;font-size:15px;margin:6px 0}ul.liste li{padding:6px 9px}
+  #laden .karte{width:min(300px,100%)}#laden .wahl button{padding:6px 8px;font-size:12px}
+  #blind .zeit{font-size:36px}#blind h2{font-size:15px}#kompass{width:170px;height:170px}
+  #joy{width:92px;height:92px;margin:-46px 0 0 -46px}
+}
+@media (pointer:coarse) and (max-width:640px) and (orientation:portrait){#oben{top:calc(max(10px,env(safe-area-inset-top)) + 96px)}}
 </style>
 </head>
 <body>
@@ -258,11 +276,12 @@ body.fx-knapp #blitz{background:radial-gradient(circle,transparent 45%,#00000099
     <div class="reihe"><button id="lKopie" class="zweit voll"></button><button id="lOeff" class="zweit voll"></button></div>
     <ul class="liste" id="lListe"></ul>
     <div class="reihe" id="lHost">
+      <button id="lKarte" class="zweit voll" style="flex-basis:100%"></button>
       <button id="lBotMinus" class="zweit">− Bot</button>
       <button id="lBotPlus" class="zweit">+ Bot</button>
       <button id="lStart" class="voll"></button>
     </div>
-    <div class="reihe" style="margin-top:8px"><button id="lSniper" class="zweit voll"></button></div>
+    <div class="reihe" style="margin-top:8px"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
     <p id="lWarte"></p>
     <div class="reihe" style="margin-top:8px"><button id="lSpind" class="zweit voll"></button><button id="lWaffe" class="zweit voll"></button></div>
   </div>

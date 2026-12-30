@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
 import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js';
-import { K, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
+import { K, KARTEN, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.17.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -16,7 +16,7 @@ const zeig = (el, an) => { if (el.hidden === an) el.hidden = !an; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TOUCH = matchMedia('(pointer:coarse)').matches;
 
-const welt = baueWelt(7);
+let welt = baueWelt(7), aktKarte = 'wald';
 let G;
 try { G = baueSzene($('c'), welt); } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<div class="schicht" style="z-index:9;background:#12160d"><div class="karte"><h2>Sniper Tower</h2><p>' + W('Dieser Browser kann die 3D-Grafik nicht starten (WebGL fehlt oder ist abgeschaltet). Probier einen aktuellen Browser wie Chrome, Edge, Firefox oder Safari.', 'This browser cannot start the 3D graphics (WebGL is missing or switched off). Try a current browser such as Chrome, Edge, Firefox or Safari.') + '</p></div></div>');
@@ -26,7 +26,7 @@ try { G = baueSzene($('c'), welt); } catch (e) {
 // ---------------------------------------------------------------- Profil, Spind, Waffentisch
 const LADEN = {
   anzug: [
-    { g: 'f', titel: ['Farbe', 'Colour'], liste: [['wald', 0, 'Wald', 'Woodland'], ['trocken', 10, 'Trockenes Gras', 'Dry grass'], ['kiefer', 10, 'Kiefernwald', 'Pine forest'], ['herbst', 15, 'Herbst', 'Autumn'], ['moor', 15, 'Moor', 'Moor']] },
+    { g: 'f', titel: ['Farbe', 'Colour'], liste: [['wald', 0, 'Wald', 'Woodland'], ['trocken', 10, 'Trockenes Gras', 'Dry grass'], ['kiefer', 10, 'Kiefernwald', 'Pine forest'], ['herbst', 15, 'Herbst', 'Autumn'], ['moor', 15, 'Moor', 'Moor'], ['schnee', 10, 'Schnee', 'Snow']] },
     { g: 'd', mehr: 3, titel: ['Gräser und Äste (bis zu 3)', 'Grass and branches (up to 3)'], liste: [['gras', 8, 'Lange Gräser', 'Long grass'], ['kiefer', 8, 'Kiefernzweige', 'Pine twigs'], ['farn', 10, 'Farn', 'Fern'], ['laub', 10, 'Laub', 'Leaves'], ['aeste', 12, 'Äste', 'Sticks']] }],
   waffe: [
     { g: 'w', titel: ['Gewehr', 'Rifle'], liste: [['l118a1', 0, 'L118A1', 'L118A1'], ['m200', 15, 'CheyTac M200', 'CheyTac M200'], ['mrad', 20, 'Barrett MRAD ELR', 'Barrett MRAD ELR'], ['truvelo', 30, 'Truvelo 20 mm', 'Truvelo 20 mm'], ['alligator', 40, 'Snipex Alligator', 'Snipex Alligator']] },
@@ -73,6 +73,7 @@ function hostEmpfang(id, m) {
     case 'los': { const p = partie.sp.get(id); if (p && partie.phase === 'lobby') p.lose = Math.min(3, (p.lose || 0) + 1); break; }
     case 'sektor': partie.setzeSektor(id, +m.w); break;
     case 'wurf': partie.wurf(id, +m.r); break;
+    case 'mine': partie.mine(id, +m.x, +m.z); break;
     case 'rolle': partie.rolle(id, +m.d); break;
     case 'spawn': partie.setzeSpawn(id, +m.x, +m.z); break;
     case 'pos': partie.pos(id, +m.x, +m.z, +m.r, m.h, !!m.s); break;
@@ -186,6 +187,9 @@ function empfang(m) {
   switch (m.t) {
     case 'bild': neuesBild(m); break;
     case 'spuren': G.setzeSpuren(m.l || []); break;
+    case 'mineOk': profil.minen = Math.max(0, (profil.minen || 0) - 1); sichere(); ton.klick(); break;
+    case 'mineNein': ton.piep(240, .12); break;
+    case 'mineBumm': { G.trefferEffekt([m.x, hoehe(m.x, m.z) + .3, m.z]); ton.einschlag(0); ton.schuss(0, .6); const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('MINE', 'MINE'), W('Du bist raus', 'You are out')); } else if (sn) { fx('treffer'); banner(W('MINE', 'MINE'), nameVon(m.id) + ' · +3'); } else hinweis(nameVon(m.id) + W(' ist auf eine Mine gekrochen.', ' crawled onto a mine.'), 3.5); break; }
     case 'stein': knopfKey = ''; ton.klick(); hinweis(W('Neue Zone erreicht: Du hast einen Stein zum Ablenken bekommen (G).', 'New zone reached: you got a stone for a distraction (G).'), 4); break;
     case 'wurf': knopfKey = ''; ton.knack(.5); hinweis(W('Stein geworfen. Der Sniper hört dort ein Knacken.', 'Stone thrown. The sniper hears a crack over there.'), 2.5); break;
     case 'rolle': { const f = figuren.get(m.id); if (f) { f.rollT = S.zeit; f.rollD = m.d; } if (m.id === ich) { S.x = m.x; S.z = m.z; ton.raschel(.9); } break; }
@@ -212,6 +216,7 @@ function empfang(m) {
   }
 }
 function neuesBild(b) {
+  if (b.ka && b.ka !== aktKarte) baueNeu(b.ka);
   const alt = Z; Z = b;
   if (!alt || alt.phase !== b.phase || alt.nr !== b.nr || alt.runde !== b.runde) phaseWechsel(alt ? alt.phase : null);
   const da = new Set(), sn = b.sniper === ich;
@@ -290,10 +295,12 @@ function lobbyNeu() {
   txt($('lLink'), einladung()); zeig($('lLink'), istHost && netz.online); zeig($('lKopie'), istHost && netz.online); if (!istHost) txt($('lTitel'), 'Lobby ' + netz.code);
   const html = Z.sp.map(p => `<li><span>${esc(p.n)}${p.id === ich ? W(' (du)', ' (you)') : ''}</span><small>${p.lo ? p.lo + W(' Sniper-Los(e) · ', ' sniper ticket(s) · ') : p.ws ? W('will Sniper sein · ', 'wants sniper · ') : ''}${p.b ? 'Bot' : W('Spieler', 'Player')} · ${p.p} ${W('Punkte', 'pts')}</small></li>`).join('');
   if ($('lListe')._h !== html) { $('lListe')._h = html; $('lListe').innerHTML = html; }
+  { const kn = { wald: W('Wald', 'Forest'), steppe: W('Steppe', 'Steppe'), winter: W('Winterwald', 'Winter forest') }[Z.ka || 'wald']; txt($('lKarte'), W('Karte: ', 'Map: ') + kn + W(' · wechseln', ' · change')); if (!istHost) txt($('lTitel'), 'Lobby ' + netz.code + ' · ' + kn); }
   zeig($('lHost'), istHost); zeig($('lWarte'), !istHost); txt($('lWarte'), W('Warte auf den Host …', 'Waiting for the host …'));
   zeig($('lOeff'), istHost && netz.online && !BC); txt($('lOeff'), netz.oeffentlich ? W('Öffentlich: an', 'Public: on') : W('Öffentlich: aus', 'Public: off')); $('lOeff').classList.toggle('an', netz.oeffentlich);
   const me = Z.sp.find(p => p.id === ich), will = !!(me && me.ws), allein = Z.sp.filter(p => !p.b).length === 1, lose = me ? me.lo || 0 : 0;
   txt($('lSniper'), allein ? (will ? W('Ich bin der Sniper: an', 'I am the sniper: on') : W('Ich bin der Sniper: aus', 'I am the sniper: off')) : lose >= 3 ? W('Sniper-Lose: 3/3', 'Sniper tickets: 3/3') : W('Sniper-Los kaufen · 3 Punkte', 'Buy sniper ticket · 3 pts') + ' (' + lose + '/3)'); $('lSniper').classList.toggle('an', allein ? will : lose > 0);
+  txt($('lMine'), (profil.minen || 0) >= 3 ? W('Minen: 3/3', 'Mines: 3/3') : W('Mine kaufen · 6 Punkte', 'Buy mine · 6 pts') + ' (' + (profil.minen || 0) + '/3)'); $('lMine').classList.toggle('an', (profil.minen || 0) > 0); $('lMine').title = W('Als Sniper legst du Minen zu Beginn auf der Karte ab. Wer darüber kriecht, ist raus.', 'As sniper you place mines on the map at the start. Whoever crawls over one is out.');
   $('lSniper').title = W('Jedes Los erhöht deine Chance, als Sniper ausgelost zu werden. Du hast ', 'Each ticket raises your chance to be drawn as sniper. You have ') + profil.punkte + W(' Punkte.', ' points.');
   $('lStart').disabled = Z.sp.length < 2;
 }
@@ -370,6 +377,20 @@ $('knoepfe').addEventListener('pointerdown', e => {
   const a = b.dataset.a;
   if (a === 'fertig') fertig(); else if (a === 'wurf') wurf(); else if (a === 'rl') rolle(-1); else if (a === 'rr') rolle(1); else if (a === 'zoom') zoomWeiter(); else if (a === 'feuer') feuer(); else if (a === 'schnell') { S.schnell = !S.schnell; ton.klick(); } else if (a === 'rein') kamZoom(.75); else if (a === 'raus') kamZoom(1.33);
 });
+// Andere Karte: Welt und Szene neu aufbauen (Wald, Steppe, Winterwald)
+function baueNeu(k) {
+  aktKarte = k; welt = baueWelt(7, k); const alt = G;
+  G = baueSzene($('c'), welt, k, alt.renderer);
+  alt.szene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.dispose(); });
+  figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = '';
+  G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu();
+  veredle(G, welt, TOUCH, k).catch(e => console.warn('Natur-Assets nicht geladen', e));
+  if (M.bereit) { const sm = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick); }
+}
+// Minen liegen als kleine, erdfarbene Scheiben im Gras: sichtbar, aber leicht zu übersehen
+const minenNetze = []; let minenKey = '';
+function minenZeigen() { const l = (Z && Z.mi) || [], key = l.join(';'); if (key === minenKey) return; minenKey = key; for (const m of minenNetze) { G.szene.remove(m); } minenNetze.length = 0;
+  for (const [x, z] of l) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.2, .23, .07, 12), new THREE.MeshLambertMaterial({ color: 0x4a4630 })); m.position.set(x, hoehe(x, z) + .05, z); G.szene.add(m); minenNetze.push(m); } }
 // Geräuschquellen der letzten Kriechphase kurz im Gelände zeigen (ungefähre Stelle)
 const schall = [];
 function schallZeigen(liste = S.laerm) { for (const v of liste) { if (v.r == null || v.r < K.GR[0]) continue; /* ab der zweiten Zone gibt es keine Ringe mehr, nur noch den Ton */ const x = Math.cos(v.w) * v.r, z = Math.sin(v.w) * v.r, m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 40), new THREE.MeshBasicMaterial({ color: v.s === 2 ? 0xffb030 : 0xe8d890, transparent: true, opacity: .9, depthTest: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(x, hoehe(x, z) + .6, z); m.renderOrder = 8; m.userData = { t: 0, g: v.s === 2 ? 5 : 8 }; G.szene.add(m); schall.push(m); } }
@@ -388,10 +409,13 @@ function feuer() {
   if (S.zeit - S.feuerT < .55) return;
   S.feuerT = S.zeit; S.kick = 1; G.kamera.getWorldDirection(vTmp); anHost({ t: 'schuss', d: [vTmp.x, vTmp.y, vTmp.z] }); S.pitch += .01;
 }
+const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && (profil.minen || 0) > 0 && (Z.mi || []).length < 3;
 const darfGebiet = () => Z && istSniper() && Z.phase === 'bewegen' && Z.runde >= 2 && Z.sek == null && Z.zeit > K.T_MOVE - K.T_SEKWAHL;
 function waehleGebiet(w) { if (darfGebiet()) { anHost({ t: 'sektor', w }); ton.klick(); } }
 $('kompass').addEventListener('pointermove', e => { if (darfGebiet()) { const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); } });
-$('kompass').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect(); waehleGebiet(Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2))); });
+$('kompass').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect();
+  if (darfMine()) { const f = K.R * 220 / 212 / (r.width / 2); anHost({ t: 'mine', x: (e.clientX - (r.left + r.width / 2)) * f, z: (e.clientY - (r.top + r.height / 2)) * f }); return; }
+  waehleGebiet(Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2))); });
 
 // ---------------------------------------------------------------- Eingabe
 const E = { tasten: new Set(), joy: null, blick: null, zug: null, mx: 0, my: 0, pad: [] };
@@ -402,7 +426,7 @@ addEventListener('keydown', e => {
     case 'Equal': case 'NumpadAdd': case 'BracketRight': kamZoom(.8); break; case 'Minus': case 'NumpadSubtract': case 'Slash': kamZoom(1.25); break;
     case 'KeyG': wurf(); break;
     case 'KeyQ': if (istSniper()) zoomWeiter(); else rolle(-1); break; case 'KeyE': rolle(1); break; case 'KeyF': feuer(); break; case 'Space': e.preventDefault(); feuer(); break;
-    case 'Enter': if (darfGebiet()) waehleGebiet(S.wahlW); else if (Z.phase === 'bewegen') fertig(); else if (Z.phase === 'spawn' && !istSniper()) { anHost({ t: 'spawn', x: 60 * Math.cos(S.wahlW), z: 60 * Math.sin(S.wahlW) }); ton.klick(); } break;
+    case 'Enter': if (darfGebiet()) waehleGebiet(S.wahlW); else if (Z.phase === 'bewegen') fertig(); else if (Z.phase === 'spawn' && !istSniper()) { anHost({ t: 'spawn', x: (K.R - 8) * Math.cos(S.wahlW), z: (K.R - 8) * Math.sin(S.wahlW) }); ton.klick(); } break;
   }
 });
 addEventListener('keyup', e => E.tasten.delete(e.code));
@@ -472,7 +496,7 @@ function gamepad(dt) {
   const tot = v => Math.abs(v) < .18 ? 0 : v, b = gp.buttons.map(x => x.pressed), neu = i => b[i] && !E.pad[i];
   blick(tot(gp.axes[2] || 0) * 900 * dt, tot(gp.axes[3] || 0) * 700 * dt, false);
   if (S.schirm === 'spiel' && Z) {
-    if (neu(0)) { if (darfGebiet()) waehleGebiet(S.wahlW); else if (Z.phase === 'spawn' && !istSniper()) anHost({ t: 'spawn', x: 60 * Math.cos(S.wahlW), z: 60 * Math.sin(S.wahlW) }); }
+    if (neu(0)) { if (darfGebiet()) waehleGebiet(S.wahlW); else if (Z.phase === 'spawn' && !istSniper()) anHost({ t: 'spawn', x: (K.R - 8) * Math.cos(S.wahlW), z: (K.R - 8) * Math.sin(S.wahlW) }); }
     if (neu(5)) { S.schnell = !S.schnell; ton.klick(); } if (neu(7)) feuer(); if (neu(6)) zoomWeiter(); if (neu(9)) fertig();
   }
   E.pad = b; return [tot(gp.axes[0] || 0), -tot(gp.axes[1] || 0)];
@@ -535,13 +559,18 @@ function zeichneKarte(c, mitSpielern) {
   if (Z.sek != null) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, Z.sek - K.SEK / 2, Z.sek + K.SEK / 2); g.closePath(); g.fillStyle = '#e2452f99'; g.fill(); }
   g.fillStyle = '#e2452f'; g.fillRect(m - 5, m - 5, 10, 10);
   g.fillStyle = '#fff'; g.font = `700 ${Math.round(w / 12)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / 16; g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m); g.textBaseline = 'alphabetic';
+  for (const mn of Z.mi || []) { g.fillStyle = '#17190c'; g.strokeStyle = '#d9b84a'; g.lineWidth = 2; g.beginPath(); g.arc(m + mn[0] * s, m + mn[1] * s, w / 60, 0, 7); g.fill(); g.stroke(); }
   if (!mitSpielern) return;
   const me = meinSp();
   if (Z.phase === 'sniper' && !istSniper() && (!me || !me.l || me.zu)) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, S.bw - S.bf, S.bw + S.bf); g.closePath(); g.fillStyle = '#ffe06655'; g.fill(); g.strokeStyle = '#ffe066'; g.lineWidth = 2; g.stroke(); }
   if (me && me.l && Z.phase === 'bewegen') { g.beginPath(); g.arc(m, m, minRadius(Z.runde, me.zs) * s, 0, 7); g.strokeStyle = '#ffd24a'; g.lineWidth = 3; g.setLineDash([8, 6]); g.stroke(); g.setLineDash([]); }
   Z.sp.forEach((p, i) => {
     if (p.id === Z.sniper || p.zu) return; const eigen = p.id === ich, lokal = eigen && p.l && (Z.phase === 'bewegen' || Z.phase === 'sniper'), x = lokal ? S.x : p.x, z = lokal ? S.z : p.z; if (x == null) return;
-    g.beginPath(); g.arc(m + x * s, m + z * s, eigen ? 8 : 6, 0, 7); g.fillStyle = p.l ? SPIELERFARBEN[i % 8] : '#777'; g.fill(); if (eigen) { g.lineWidth = 3; g.strokeStyle = '#000'; g.stroke(); }
+    const px = m + x * s, pz = m + z * s;
+    if (eigen) { // eigene Position: pulsierender Ring und weißer Pfeil in Blickrichtung
+      const puls = (S.zeit * 1.2) % 1, rot = lokal ? S.rot : (p.r || 0); g.beginPath(); g.arc(px, pz, w / 22 + puls * w / 14, 0, 7); g.strokeStyle = `rgba(255,255,255,${.9 - puls * .9})`; g.lineWidth = 3; g.stroke();
+      g.save(); g.translate(px, pz); g.rotate(Math.atan2(Math.cos(rot), Math.sin(rot)) + Math.PI / 2); const q = w / 17; g.beginPath(); g.moveTo(0, -q * 1.35); g.lineTo(q * .85, q); g.lineTo(0, q * .5); g.lineTo(-q * .85, q); g.closePath(); g.fillStyle = p.l ? '#fff' : '#999'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#000'; g.stroke(); g.restore();
+    } else { g.beginPath(); g.arc(px, pz, 6, 0, 7); g.fillStyle = p.l ? SPIELERFARBEN[i % 8] : '#777'; g.fill(); }
   });
 }
 function zeichneKompass() {
@@ -597,6 +626,7 @@ function hud(modus) {
     txt($('blindWahl'), wahl ? (TOUCH ? W('Tipp jetzt auf den Kompass', 'Tap the compass now') : W('Klick jetzt auf den Kompass', 'Click the compass now')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
     txt($('blindText'), wahl ? W('Du sperrst einen Keil von 45 Grad. Wer am Ende noch darin liegt, wird dir rot markiert.', 'You mark a 45 degree wedge. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
     if (wahl && !S.wahlAn) ton.alarm(); S.wahlAn = wahl;
+    if (!wahl && darfMine()) { txt($('blindText'), W('Klick auf die Karte, um eine Mine zu legen. Vorrat: ', 'Click the map to place a mine. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.')); $('kompass').style.cursor = 'crosshair'; } else $('kompass').style.cursor = '';
     zeig($('blindWarn'), S.warn); txt($('blindWarn'), W('WARNUNG: Ein Schleicher ist in der letzten Zone! Du hast gleich nur 10 Sekunden.', 'WARNING: a sneaker is in the last zone! You will only get 10 seconds.'));
     zeichneKompass();
   }
@@ -670,7 +700,7 @@ function bild(jetzt) {
   G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
-  kamera(dt, modus); G.tickEffekte(dt); schallTick(dt);
+  kamera(dt, modus); G.tickEffekte(dt); schallTick(dt); minenZeigen();
   if ($('blind').hidden) G.renderer.render(G.szene, G.kamera);
 }
 
@@ -683,6 +713,8 @@ $('vZurueck').onclick = () => { ton.klick(); schirm('menue'); };
 $('vNeu').onclick = () => { ton.klick(); serverNeu(); };
 $('vEigen').onclick = () => starte('');
 $('vListe').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.c) starte(b.dataset.c); });
+$('lKarte').onclick = () => { if (!istHost || !partie || partie.phase !== 'lobby') return; const i = KARTEN.indexOf(partie.karte || 'wald'); partie.setzeKarte(KARTEN[(i + 1) % KARTEN.length]); ton.klick(); };
+$('lMine').onclick = () => { if ((profil.minen || 0) >= 3) return; if (profil.punkte < 6) { hinweisLobby(W('Zu wenig Punkte für eine Mine (6).', 'Not enough points for a mine (6).')); ton.piep(300, .15); return; } profil.punkte -= 6; profil.minen = (profil.minen || 0) + 1; sichere(); ton.sieg(); lobbyNeu(); };
 $('lSniper').onclick = () => { const me = Z && Z.sp.find(p => p.id === ich); if (!me) return; if (Z.sp.filter(p => !p.b).length === 1) { anHost({ t: 'wunsch', v: !me.ws }); ton.klick(); return; }
   if ((me.lo || 0) >= 3) return; if (profil.punkte < 3) { hinweisLobby(W('Zu wenig Punkte für ein Sniper-Los.', 'Not enough points for a sniper ticket.')); ton.piep(300, .15); return; } profil.punkte -= 3; sichere(); anHost({ t: 'los' }); ton.sieg(); };
 $('lOeff').onclick = () => { netz.oeffentlich = !netz.oeffentlich; speicher.set('st_oeffentlich', netz.oeffentlich ? '1' : '0'); ton.klick(); meldeLobby(true); lobbyNeu(); };
@@ -696,7 +728,7 @@ $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(ei
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
 // Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
-veredle(G, welt, TOUCH).catch(e => console.warn('Natur-Assets nicht geladen', e));
+veredle(G, welt, TOUCH, aktKarte).catch(e => console.warn('Natur-Assets nicht geladen', e));
 ladeModelle().then(() => ladeWaffe('l118a1')).then(() => {
   for (const f of figuren.values()) f.lk = '';
   vorschauNeu(); gewehrNeu();

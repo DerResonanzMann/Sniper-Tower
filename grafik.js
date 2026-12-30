@@ -43,8 +43,8 @@ function bueschelGeo() {
   return g;
 }
 
-export function baueSzene(canvas, welt) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
+  const KT = karte, renderer = rendererAlt || new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
@@ -77,6 +77,8 @@ export function baueSzene(canvas, welt) {
   const bodenTex = new THREE.CanvasTexture(bt); bodenTex.wrapS = bodenTex.wrapT = THREE.RepeatWrapping; bodenTex.colorSpace = THREE.SRGBColorSpace;
   const boden = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true, map: bodenTex })); boden.receiveShadow = true; szene.add(boden);
   const c1 = new THREE.Color(0x4a6130), c2 = new THREE.Color(0x5b5233), c3 = new THREE.Color(0x7a4a36), c4 = new THREE.Color(0x8a8248), c5 = new THREE.Color(0x30452a);
+  if (KT === 'steppe') { c1.setHex(0x8a7a3c); c2.setHex(0x9a8848); c4.setHex(0xb09a54); c5.setHex(0x6e6a34); }
+  else if (KT === 'winter') { c1.setHex(0xdfe6ee); c2.setHex(0xcfd8e2); c4.setHex(0xe9eef4); c5.setHex(0xb9c6d2); c3.setHex(0xd88a7a); }
   function faerbeBoden(sek) {
     for (let i = 0; i < bp.length; i += 3) {
       const x = bp[i], z = bp[i + 2], n = .5 + .5 * Math.sin(x * .09 + Math.sin(z * .05) * 3) * Math.cos(z * .08);
@@ -134,7 +136,7 @@ export function baueSzene(canvas, welt) {
   innen.nadel.count = innen.ni; innen.laub.count = innen.li; aussen.nadel.count = aussen.ni; aussen.laub.count = aussen.li;
   { // Ferner Wald bis zu den Hügeln, nur Kulisse
     const NW = 3000, RW = rng(77), fs = new THREE.InstancedMesh(stammGeo, stammMat, NW), fk = new THREE.InstancedMesh(stufeGeo, nadelMat, NW * 3); let n = 0;
-    while (n < NW) { const r = Math.sqrt((K.R + 68) ** 2 + RW() * (640 ** 2 - (K.R + 68) ** 2)), a = RW() * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a), y = hoehe(x, z) + weitH(r, a), h = 13 + RW() * 8, kr = 3 + RW() * 2.2;
+    while (n < NW) { const r = Math.sqrt((K.R + 72) ** 2 + RW() * (640 ** 2 - (K.R + 72) ** 2)), a = RW() * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a), y = hoehe(x, z) + weitH(r, a), h = 13 + RW() * 8, kr = 3 + RW() * 2.2;
       dummy.position.set(x, y - .3, z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(.32, h, .32); dummy.updateMatrix(); fs.setMatrixAt(n, dummy.matrix); fs.setColorAt(n, farbe.setHex(0x8a6a4e));
       farbe.setHex(RW() < .5 ? 0x4c7040 : 0x416544).multiplyScalar(.85 + RW() * .35);
       for (let t = 0; t < 3; t++) { const s = kr * (1 - t * .3); dummy.position.set(x, y + h * (.4 + t * .2), z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(s, h * .24 + s * .25, s); dummy.updateMatrix(); fk.setMatrixAt(n * 3 + t, dummy.matrix); fk.setColorAt(n * 3 + t, farbe); }
@@ -173,12 +175,12 @@ export function baueSzene(canvas, welt) {
   // ---- Gras (bei allen gleich, keine Einstellung schaltet es ab)
   const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 }, druckU = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) };
   grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.vertexShader = 'uniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0;\n for (int i = 0; i < 16; i++) { druck = min(druck, mix(1.0, smoothstep(0.35, 1.75, distance(ipos, uDruck[i].xy)), uDruck[i].z)); }\n transformed.y *= mix(0.1, 1.0, druck);\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * position.y;\n#endif'); };
-  const N1 = 46000, N2 = 15000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2);
+  const N1 = 76000, N2 = 16000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2);
   let gi = 0;
   const setze = (x, z) => {
-    const h = gras(x, z) * (.8 + R() * .4) * .55, b = .9 + R() * .8; // Gras niedriger, damit liegende Schleicher herausragen
+    const h = gras(x, z) * (.8 + R() * .4) * .55 * (KT === 'winter' && R() < .55 ? 0 : 1), b = .9 + R() * .8; // Gras niedriger, damit liegende Schleicher herausragen
     dummy.position.set(x, hoehe(x, z) - .03, z); dummy.rotation.set(0, R() * 3.14, 0); dummy.scale.set(b, h, b); dummy.updateMatrix();
-    grasM.setMatrixAt(gi, dummy.matrix); const rg = region(x, z), P2 = rg > .38 ? ANZUG_FARBEN.trocken : rg < -.42 ? ANZUG_FARBEN.kiefer : PAL;
+    grasM.setMatrixAt(gi, dummy.matrix); const rg = region(x, z), P2 = KT === 'steppe' ? ANZUG_FARBEN.trocken : KT === 'winter' ? ANZUG_FARBEN.schneegras : rg > .38 ? ANZUG_FARBEN.trocken : rg < -.42 ? ANZUG_FARBEN.kiefer : PAL;
     grasM.setColorAt(gi, farbe.setHex(P2[Math.floor(R() * P2.length)]).multiplyScalar((R() < .12 ? 1.2 : 1) * (.8 + R() * .35))); gi++;
   };
   while (gi < N1) { const r = Math.sqrt(9 + R() * ((K.R + 2) ** 2 - 9)), a = R() * 6.2832; setze(r * Math.cos(a), r * Math.sin(a)); }
@@ -335,7 +337,7 @@ export function baueSzene(canvas, welt) {
   { const o = turmAuge(); flare.position.set(o[0], o[1], o[2]); flare.visible = false; flare.renderOrder = 7; szene.add(flare); }
   function setzeFlare(staerke, dist) { flare.visible = staerke > .02; if (flare.visible) { const s = (.6 + staerke * 2.4) * Math.max(1, dist / 22); flare.scale.set(s * 1.6, s, 1); flare.material.opacity = Math.min(1, staerke * 1.3); } }
   function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
-  window.addEventListener('resize', groesse); groesse();
+  if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();
   let durchAlt = false;
   function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
@@ -350,6 +352,8 @@ export const ANZUG_FARBEN = {
   kiefer: [0x2f4429, 0x3a4f2e, 0x26381f, 0x445a33],
   herbst: [0x7a5a2c, 0x8a6a34, 0x5d6a30, 0x94552a, 0x6b4a26],
   moor: [0x4a4a34, 0x55523a, 0x3d4230, 0x60583c],
+  schnee: [0xe6ebf0, 0xd4dbe2, 0xc2c8c8, 0xb8b49a, 0xf2f5f8],
+  schneegras: [0xb8b49a, 0xa8a488, 0xc9c6b0, 0x9a9a84],
 };
 const figMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 let faserMat = null;
