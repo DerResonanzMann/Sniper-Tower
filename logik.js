@@ -51,11 +51,11 @@ export function baueWelt(seed = 7, karte = 'wald') {
   };
   const baum = (x, z) => baeume.push({ x, z, r: .2 + R() * .18, h: 12 + R() * 6, k: R() });
   const NR = K.GR.length, je = (dichten, fn, f) => { for (let i = 0; i < NR; i++) ring(K.GR[i], i ? K.GR[i - 1] : K.R, dichten[i === 0 ? 0 : i === NR - 1 ? 2 : 1] * f, fn); };
-  je([64, 90, 140], baum, fb); ring(11, K.GR[NR - 1], 380 * fb, baum);
+  je([64, 90, 140], baum, fb); ring(20, K.GR[NR - 1], 250 * fb, baum); // erst ab 20 m: kein Baum direkt vor dem Turm
   const nSpiel = baeume.length;
   ring(K.R + 2, K.R + 70, 40 * fb, baum); // Kulisse außerhalb der Spielfläche
   const busch = (x, z) => buesche.push({ x, z, r: .8 + R() * .8, h: 1 + R() * .8, k: R() });
-  je([20, 26, 36], busch, fu); ring(10, K.GR[NR - 1], 60 * fu, busch);
+  je([20, 26, 36], busch, fu); ring(10, K.GR[NR - 1], 40 * fu, busch); // die letzte Zone am Turm war zu kahl
   const fels = (x, z) => felsen.push({ x, z, r: .5 + R() * .7, k: R() });
   ring(11, K.R, 330 * ff, fels);
   if (karteAkt === 'ruinen') { // zerschossene Häuser: Mauerstücke mit Lücken und unterschiedlich hohen Resten
@@ -190,7 +190,7 @@ export class Partie {
     this.sniper = wahl.id; this.letzterSniper = this.sniper; for (const p of alle) p.lose = 0;
     for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: startZone(), fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.minen = []; this.minenGelegt = 0;
-    this.sek = null; this.sek2 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.turmO = null; this.reh = null; this.lichter = []; this.lichtRunde = -1; this.sperrR = 0; this.sperrDa = false; this.finale = false; this.erster = null;
+    this.sek = null; this.sek2 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.turmO = null; this.reh = null; this.lichter = []; this.lichtRunde = -1; this.nass = 0; this.sperrR = 0; this.sperrDa = false; this.finale = false; this.erster = null;
     { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], ruinen: ['klar', 'nebel', 'nebel', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)];
       // der Host kann Wetter und Tageszeit festlegen
       const k = this.karte || 'wald', ww = this.wahlWetter; if (ww === 'klar' || ww === 'nebel') this.wetter = ww; else if (ww === 'niederschlag') this.wetter = k === 'winter' ? 'schneefall' : 'regen'; else if (ww === 'unwetter') this.wetter = k === 'winter' ? 'schneesturm' : k === 'steppe' ? 'sturm' : 'gewitter';
@@ -296,7 +296,7 @@ export class Partie {
     bewege(this.w, p, dx, dz, frei ? minRadius(this.runde, p.zs) : zonenInnen(zone(Math.hypot(p.x, p.z))));
     p.rot = rot; p.h = h;
     const weg = Math.hypot(p.x - ax, p.z - az);
-    if (lauer) { if (weg > .005 && karteAkt !== 'wald' && karteAkt !== 'ruinen') { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // auch während der Suche bleibt in Schnee und Sand eine Furche
+    if (lauer) { if (weg > .005 && ((karteAkt !== 'wald' && karteAkt !== 'ruinen') || this.nass > .3)) { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // auch während der Suche bleibt in Schnee und Sand eine Furche
       if (weg > .02 && this.imBlick(p)) { if (!(p.gesehen > 0)) this.sende(id, { t: 'gesehen' }); p.gesehen = 4; } return; }
     if (flucht) {
       if (h === 2 && weg > .01) { p.weg += weg; if (p.weg > 1.5) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 2, id }); } }
@@ -307,7 +307,7 @@ export class Partie {
     const b = buschBei(this.w, p.x, p.z), bi = b ? b.i : -1;
     if (bi >= 0 && bi !== p.busch) this.laermEreignis(p, 2);
     p.busch = bi;
-    if (!schnell && karteAkt !== 'wald' && karteAkt !== 'ruinen') { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // in Schnee und Sand pflügt jeder Körper eine Furche; als verräterische Spur zählt weiter nur schnelles Kriechen
+    if (!schnell && ((karteAkt !== 'wald' && karteAkt !== 'ruinen') || this.nass > .3)) { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // in Schnee und Sand pflügt jeder Körper eine Furche; als verräterische Spur zählt weiter nur schnelles Kriechen
     if (schnell) {
       p.weg += weg; if (p.weg > (karteAkt !== 'wald' ? .7 : 1.3)) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id }); }
       p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); }
@@ -340,7 +340,7 @@ export class Partie {
   zurLobby() { this.phase = 'lobby'; this.ende = null; for (const p of this.sp.values()) p.zuschauer = false; }
 
   tick(dt) {
-    if (this.phase !== 'lobby' && this.phase !== 'ende') this.rehTick(dt);
+    if (this.phase !== 'lobby' && this.phase !== 'ende') { this.rehTick(dt); if (this.wetter === 'regen' || this.wetter === 'gewitter') this.nass = Math.min(1, (this.nass || 0) + dt / 150); } // im Regen weicht der Boden auf: nach rund zweieinhalb Minuten ist er Schlamm
     const sn = this.sp.get(this.sniper); if (this.phase === 'bewegen' || this.phase === 'sniper') this.pruefeMinen();
     switch (this.phase) {
       case 'spawn': {
@@ -454,7 +454,7 @@ export class Partie {
   bild(fuer) {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
     return {
-      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && this.lichtRunde !== this.runde ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
+      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], na: +(this.nass || 0).toFixed(2), li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && this.lichtRunde !== this.runde ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
       ww: this.wahlWetter || 'zufall', wz: this.wahlZeit || 'zufall', ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
       sp: [...this.sp.values()].map(p => {
         const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, ge: p.gesehen > 0 ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };

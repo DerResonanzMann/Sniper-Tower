@@ -261,12 +261,12 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 @media (max-width:640px){#laden .karte{max-height:56%}#laden .wahl{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
 
 /* Radar des Snipers: groß, mit Werkzeugleiste zum Setzen von Gebiet, Scheinwerfer und Mine */
-#blind{gap:8px;justify-content:center}#blind #kompass,#blind.wahl #kompass{width:min(54vh,86vw);height:min(54vh,86vw);box-shadow:0 0 0 2px #7d8a52,0 0 34px #0008}
+#blind{gap:6px;justify-content:center}#blind #kompass,#blind.wahl #kompass{width:min(68vh,94vw);height:min(68vh,94vw);box-shadow:0 0 0 2px #7d8a52,0 0 34px #0008}
 #blind.wahl #kompass{box-shadow:0 0 0 4px var(--gruen);animation:puls 1s ease-in-out infinite}
 #blindWerkzeug{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #blindWerkzeug button{padding:8px 12px;font-size:13px;background:#0c110a;color:var(--text);border:1px solid var(--rand);clip-path:none;border-radius:0}
 #blindWerkzeug button.an{background:var(--gruen);color:#12180c;border-color:var(--gruen)}
-#blind .zeit{font-size:34px}#blind p{font-size:13px;margin:0}
+#blind .zeit{font-size:26px;line-height:1}#blind p{font-size:12px;margin:0}#blind h2,#blind.wahl h2{font-size:clamp(13px,2vw,18px);margin:0}#blindWahl{font-size:13px;padding:3px 10px}
 @media (max-height:480px){#blind #kompass,#blind.wahl #kompass{width:min(50vh,60vw);height:min(50vh,60vw)}#blind .zeit{font-size:24px}#blind h2{font-size:14px}}
 
 /* ===== Taktisches Lagebild: Graphit, dünne Stahllinien, Eckwinkel, Bernstein als Signalfarbe, Daten in Festbreitenschrift ===== */
@@ -348,7 +348,7 @@ ul.liste li{border-color:var(--linie)}
   <div class="zeit" id="blindZeit"></div>
   <div id="blindWahl" hidden></div>
   <div id="blindWerkzeug" hidden></div>
-  <canvas id="kompass" width="640" height="640"></canvas>
+  <canvas id="kompass" width="840" height="840"></canvas>
   <p id="blindText"></p>
   <h2 id="blindWarn" style="color:var(--rot)" hidden></h2>
 </div>
@@ -424,6 +424,6 @@ ul.liste li{border-color:var(--linie)}
 
 <button id="sprache" class="zweit">EN</button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.34.0"></script>
+<script type="module" src="./spiel.js?v=0.35.0"></script>
 </body>
 </html>

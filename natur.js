@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.34.0';
-import { weissTextur } from './modelle.js?v=0.34.0';
+import { K, hoehe, rng } from './logik.js?v=0.35.0';
+import { weissTextur } from './modelle.js?v=0.35.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -58,7 +58,7 @@ function kroneGeo(typ, seed, sparsam = false) {
 }
 
 // ---- Pflanzen aus Emberfolk (Olivers Bauapp): Tannen, Kiefern, Büsche. Ein Stoff je Texturschicht, Schnee legt sich nach Lage der Flächen darauf
-const EF_NAMEN = [18, 22, 23, 32, 52, 58, 61, 73, 90, 92, 94, 97, 164];
+const EF_NAMEN = [18, 22, 23, 32, 52, 58, 61, 73, 90, 92, 94, 97, 164, 0, 35, 56, 57, 65, 71, 76, 77, 93, 111];
 async function ladeEf(N, winter) {
   const [g, ...tex] = await Promise.all([new Promise((ok, nein) => GL.load('./modelle/ef_pflanzen.glb', ok, undefined, nein)), ...EF_NAMEN.map(n => new Promise((ok, nein) => TL.load('./tex/ef_' + n + '.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; ok(t); }, undefined, nein)))]);
   const T = {}; EF_NAMEN.forEach((n, i) => T[n] = tex[i]); const stoffe = {}, schnee = { value: winter ? 1 : 0 };
@@ -169,6 +169,17 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
     instanzen(t, streu(mobil ? 8 : 26, 14, K.R + 25, 2.2), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .05, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.1 + o.s * .9); }); }
   { const orte = streu(mobil ? 40 : 170, 9, K.R + 25); aeste.forEach((t, vi) => { const g = t.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
     instanzen(t, orte.filter((o, i) => i % aeste.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .02, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.2 + o.s * 1.2); }, false); }); }
+  if (ef) { // weitere Pflanzen und Steine aus Olivers Baukasten: Beerensträucher, Heide, Totholz, Pilze, Klee, Wildblumen, Findlinge, Kiesel
+    const setzen = (name, liste, fn) => { for (const t of ef[name] || []) { const m = instanzen({ geo: t.geo, mat: ef._stoff(t.name, 0, false) }, liste, fn, false); if (m) { m.computeBoundingSphere(); m.frustumCulled = false; } } };
+    const lage = (o, s, tief = .02) => { dummy.position.set(o.x, hoehe(o.x, o.z) - tief, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(s); };
+    const innen = K.GR[K.GR.length - 1], f = mobil ? .4 : 1, fl = (K.R / 92) ** 2;
+    if (!steppe) { setzen('berries', [...streu(Math.round(46 * f), 9, innen, 1), ...streu(Math.round(90 * f * fl), innen, K.R + 10, 1)], o => lage(o, .7 + o.s * .5)); // im Ring am Turm besonders dicht
+      setzen('heather_l', [...streu(Math.round(110 * f), 8, innen), ...streu(Math.round(160 * f * fl), innen, K.R + 10)], o => lage(o, .7 + o.s * .6));
+      setzen('totholz', streu(Math.round(34 * f * fl), 9, K.R + 20, 1.5), o => lage(o, .8 + o.s * .5, .05));
+      if (!winter) { setzen('mush', streu(Math.round(120 * f * fl), 8, K.R), o => lage(o, .7 + o.s * .8)); setzen('klee', [...streu(Math.round(120 * f), 8, innen), ...streu(Math.round(220 * f * fl), innen, K.R)], o => lage(o, .8 + o.s * .7));
+        setzen('wblume0', [...streu(Math.round(70 * f), 8, innen), ...streu(Math.round(110 * f * fl), innen, K.R)], o => lage(o, .8 + o.s * .5)); setzen('wblume1', streu(Math.round(120 * f * fl), 8, K.R), o => lage(o, .7 + o.s * .5)); } }
+    ['rock0', 'rock1', 'rock2'].forEach((n, i) => setzen(n, streu(Math.round((steppe || ruinen ? 26 : 12) * f * fl), 9, K.R + 20, 2).filter((o, j) => j % 3 === i || true).slice(0, 40), o => lage(o, .16 + o.s * .22, .1))); // kleine Findlinge bis etwa kniehoch, ohne Kollision
+    setzen('pebbles', [...streu(Math.round(40 * f), 8, innen), ...streu(Math.round(90 * f * fl), innen, K.R + 10)], o => lage(o, .6 + o.s * .7)); }
   { // Bruchholz und Steine in Gruppen: von Kieseln bis zu kniehohen Brocken, dazwischen Stöcke
     const zentren = streu(mobil ? 70 : 190, 8, K.R + 20), steine = [], stoecke = [];
     for (const c of zentren) { const n = 2 + Math.floor(c.s * 7), gross = c.k > .8; for (let i = 0; i < n; i++) { const a = R() * 6.2832, d = R() * R() * (gross ? 2.6 : 1.6), o = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, k: R(), s: R() }; if (R() < (steppe || ruinen ? .8 : .5)) { o.g = i === 0 && gross ? .3 + R() * .16 : R() < .25 ? .13 + R() * .12 : .035 + R() * .07; steine.push(o); } else stoecke.push(o); } }

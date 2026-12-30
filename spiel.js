@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.34.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.34.0';
-import { ton } from './ton.js?v=0.34.0';
-import { veredle } from './natur.js?v=0.34.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.34.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.35.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.35.0';
+import { ton } from './ton.js?v=0.35.0';
+import { veredle } from './natur.js?v=0.35.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.35.0';
 
-export const VERSION = '0.34.0';
+export const VERSION = '0.35.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -60,6 +60,7 @@ const figuren = new Map();
 const neueFigur = (seed, look) => { if (aktKarte === 'winter') look = Object.assign({}, look || { d: [] }, { f: 'schnee' }); else if (aktKarte === 'steppe' && (!look || !look.f || look.f === 'wald')) look = Object.assign({}, look || { d: [] }, { f: 'trocken' }); return M.bereit ? baueSkinFigur(seed, look) : baueFigur(seed, look); };
 const istSniper = () => !!Z && Z.sniper === ich;
 const meinSp = () => Z ? Z.sp.find(p => p.id === ich) : null;
+const zNr = z => K.GR.length + 2 - z; // angezeigte Zonennummer: 1 = ganz außen, wo die Schleicher starten
 const nameVon = id => { const p = Z && Z.sp.find(q => q.id === id); return p ? p.n : '?'; };
 
 // ---------------------------------------------------------------- Netz
@@ -245,6 +246,7 @@ function pruefeBild(b) { // der Host ist ein fremder Rechner: nichts aus seinem 
   b.ende = b.ende && typeof b.ende === 'object' ? { sieger: b.ende.sieger === 'sniper' ? 'sniper' : 'schleicher', grund: String(b.ende.grund || '').slice(0, 12) } : null;
   for (const k of ['sek', 'sek2']) b[k] = b[k] == null ? null : zahl(b[k], 0, -7, 7); for (const k of ['sr', 'st', 'sz', 'sn2']) b[k] = zahl(b[k], 0, 0, 999);
   b.to = Array.isArray(b.to) ? [zahl(b.to[0], 0, -1, 1), zahl(b.to[1], 0, -1, 1)] : [0, 0]; b.rh = Array.isArray(b.rh) ? [zahl(b.rh[0]), zahl(b.rh[1]), zahl(b.rh[2]), zahl(b.rh[3], 0, 0, 2)] : null;
+  b.na = zahl(b.na, 0, 0, 1);
   b.li = Array.isArray(b.li) ? b.li.slice(0, 3).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1]), m[2] ? 1 : 0]) : []; b.lf = b.lf ? 1 : 0;
   b.mi = Array.isArray(b.mi) ? b.mi.slice(0, 8).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1])]) : [];
   for (const p of b.sp) { if (!p || typeof p !== 'object') return false; p.id = String(p.id).slice(0, 64); p.n = sauberName(p.n);
@@ -266,8 +268,8 @@ function neuesBild(b) {
     let f = figuren.get(p.id); const lk = JSON.stringify(p.k || null);
     if (f && f.lk !== lk) { G.szene.remove(f.fig.grp); f.fig.weg(); f.fig = neueFigur(i * 17 + p.n.length, p.k); f.lk = lk; G.szene.add(f.fig.grp); }
     if (!f) {
-      const farbe = SPIELERFARBEN[i % SPIELERFARBEN.length];
-      f = { fig: neueFigur(i * 17 + p.n.length, p.k), lk, tag: schild(p.n, farbe), saeule: leuchtSaeule(farbe), x: 0, z: 0, rot: 0, h: 0, neu: true };
+      const farbe = SPIELERFARBEN[i % SPIELERFARBEN.length]; 
+      f = { fig: neueFigur(i * 17 + p.n.length, p.k), lk, tag: schild(p.n, farbe), saeule: leuchtSaeule(farbe), farbe, x: 0, z: 0, rot: 0, h: 0, neu: true };
       G.szene.add(f.fig.grp, f.tag, f.saeule); figuren.set(p.id, f);
     }
     f.da = p.x != null; f.lebt = !!p.l; f.auf = !!p.a; f.ge = !!p.ge;
@@ -276,7 +278,7 @@ function neuesBild(b) {
     if (p.l) f.totT = null;
     f.fig.setzeTot(!p.l); f.fig.umrandung((!!p.a && !!p.l && (sn || p.id === ich)) || (!p.l && S.zeit - f.totT < 2.6));
   });
-  for (const [id, f] of figuren) if (!da.has(id)) { G.szene.remove(f.fig.grp, f.tag, f.saeule); f.fig.weg(); figuren.delete(id); }
+  for (const [id, f] of figuren) if (!da.has(id)) { if (f.glimm) G.szene.remove(f.glimm); G.szene.remove(f.fig.grp, f.tag, f.saeule); f.fig.weg(); figuren.delete(id); }
   const me = meinSp();
   if (me && me.x != null && (b.phase === 'bewegen' || (b.phase === 'sniper' && me.a)) && Math.hypot(me.x - S.x, me.z - S.z) > 2.5) { S.x = me.x; S.z = me.z; }
   if (me && b.phase === 'sniper' && !me.a) S.h = 0;
@@ -744,12 +746,12 @@ function zeichneKarte(c, mitSpielern) {
   if (gross) { g.strokeStyle = '#e6eef2aa'; g.lineWidth = 1.5; for (let d = 0; d < 360; d += 10) { const a = d * Math.PI / 180, l = d % 30 === 0 ? w / 46 : w / 90, r0 = K.R * s; g.beginPath(); g.moveTo(m + Math.sin(a) * r0, m - Math.cos(a) * r0); g.lineTo(m + Math.sin(a) * (r0 - l), m - Math.cos(a) * (r0 - l)); g.stroke(); } }
   [Z.sek, Z.sek2].forEach((se, nr) => { if (se == null) return; const a0 = se - K.SEK / 2, a1 = se + K.SEK / 2; g.save(); g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, a0, a1); g.closePath(); g.fillStyle = '#e2452f66'; g.fill(); g.strokeStyle = '#ff6a50'; g.lineWidth = 1.5; g.stroke(); g.clip();
     g.strokeStyle = '#ff8d78cc'; g.lineWidth = gross ? 2 : 1.2; const q = gross ? w / 22 : w / 12, k = q * .22; for (let x = (m % q) - q; x < w + q; x += q) for (let y = (m % q) - q; y < w + q; y += q) { g.beginPath(); g.moveTo(x - k, y - k); g.lineTo(x + k, y + k); g.moveTo(x + k, y - k); g.lineTo(x - k, y + k); g.stroke(); } g.restore(); // Kreuze im überwachten Bereich
-    if (gross) etikett(m + Math.cos(se) * K.R * s * .62 - w / 9, m + Math.sin(se) * K.R * s * .62 - w / 64, W('ÜBERWACHTER BEREICH ', 'WATCHED AREA ') + '0' + (nr + 1), '#ff6a50'); });
+    if (gross) { g.save(); g.translate(m + Math.cos(se) * K.R * s * .6, m + Math.sin(se) * K.R * s * .6); let wi = se; if (Math.cos(wi) < 0) wi += Math.PI; g.rotate(wi); g.font = mono(w / 58); g.textAlign = 'center'; g.textBaseline = 'middle'; const tx = W('ÜBERWACHTER BEREICH ', 'WATCHED AREA ') + '0' + (nr + 1), tw = g.measureText(tx).width + 10; g.fillStyle = 'rgba(40,8,6,.8)'; g.fillRect(-tw / 2, -w / 80, tw, w / 40); g.fillStyle = '#ffb3a4'; g.fillText(tx, 0, 1); g.restore(); } }); // Schrift liegt quer im Keil
   g.fillStyle = '#ff5a3c'; g.fillRect(m - 5, m - 5, 10, 10); g.strokeStyle = '#ff5a3c'; g.lineWidth = 1.5; g.strokeRect(m - 9, m - 9, 18, 18);
   g.fillStyle = '#fff'; g.font = `800 ${Math.round(w / (gross ? 17 : 12))}px "Saira Condensed",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / (gross ? 22 : 16); g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m);
-  if (gross) { g.font = mono(w / 40); g.fillStyle = '#b8c7cecc'; const rl = [K.R, ...K.GR, K.INNEN], n = rl.length - 1; for (let i = 0; i < n; i++) { const rm = (rl[i] + rl[i + 1]) / 2 * s; g.fillText('Z' + (n - i), m + rm * .7071, m - rm * .7071); } g.fillStyle = '#ffd96a'; g.fillText(W('TURM', 'TOWER'), m, m + w / 26); }
-  (Z.li || []).forEach((l, i) => { const px = m + l[0] * s, pz = m + l[1] * s; g.beginPath(); g.moveTo(m, m); g.lineTo(px, pz); g.strokeStyle = '#fff3a055'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(px, pz, 19 * s, 0, 7); g.fillStyle = '#fff3a040'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); if (gross) etikett(px + 8, pz - w / 20, 'SPOTLIGHT 0' + (i + 1) + ' · ' + peilung(l[0], l[1]) + (l[2] ? W(' · FEST', ' · LOCKED') : ''), '#fff3a0'); });
-  (Z.mi || []).forEach((mn, i) => { const px = m + mn[0] * s, pz = m + mn[1] * s, r = gross ? w / 90 : w / 60; g.fillStyle = '#0b0d0e'; g.strokeStyle = '#ffb300'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, pz - r * 1.5); g.lineTo(px + r * 1.5, pz); g.lineTo(px, pz + r * 1.5); g.lineTo(px - r * 1.5, pz); g.closePath(); g.fill(); g.stroke(); if (gross) etikett(px + 8, pz + 4, 'MINE ' + String(i + 1).padStart(2, '0') + ' · ' + peilung(mn[0], mn[1]), '#ffb300'); });
+  if (gross) { g.font = mono(w / 40); g.fillStyle = '#b8c7cecc'; const rl = [K.R, ...K.GR, K.INNEN], n = rl.length - 1; for (let i = 0; i < n; i++) { const rm = (rl[i] + rl[i + 1]) / 2 * s; g.fillText('Z' + (i + 1), m + rm * .7071, m - rm * .7071); } g.fillStyle = '#ffd96a'; g.fillText(W('TURM', 'TOWER'), m, m + w / 26); }
+  (Z.li || []).forEach((l, i) => { if (gross && S.lichtZug === i) return; const px = m + l[0] * s, pz = m + l[1] * s; g.beginPath(); g.moveTo(m, m); g.lineTo(px, pz); g.strokeStyle = '#fff3a055'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(px, pz, 19 * s, 0, 7); g.fillStyle = '#fff3a040'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); if (gross) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = mono(w / 66); g.fillStyle = '#fffbe0'; g.fillText('SPOTLIGHT 0' + (i + 1) + (l[2] ? ' ▪' : ''), px, pz - w / 110); g.font = mono(w / 76); g.fillStyle = '#fff3a0cc'; g.fillText(peilung(l[0], l[1]), px, pz + w / 80); } }); // zwei Zeilen im Lichtkreis
+  (Z.mi || []).forEach((mn, i) => { const px = m + mn[0] * s, pz = m + mn[1] * s, r = gross ? w / 90 : w / 60; g.fillStyle = '#0b0d0e'; g.strokeStyle = '#ffb300'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, pz - r * 1.5); g.lineTo(px + r * 1.5, pz); g.lineTo(px, pz + r * 1.5); g.lineTo(px - r * 1.5, pz); g.closePath(); g.fill(); g.stroke(); if (gross) { g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = mono(w / 70); g.fillStyle = '#ffb300'; g.fillText('MINE ' + String(i + 1).padStart(2, '0'), px + r * 2.2, pz - w / 130); g.font = mono(w / 82); g.fillStyle = '#ffb300bb'; g.fillText(peilung(mn[0], mn[1]), px + r * 2.2, pz + w / 110); g.textAlign = 'center'; } });
   g.textBaseline = 'alphabetic';
   if (!mitSpielern) return;
   const me = meinSp();
@@ -767,6 +769,7 @@ function zeichneKarte(c, mitSpielern) {
 function zeichneKompass() {
   const c = $('kompass'), g = c.getContext('2d'), m = c.width / 2;
   zeichneKarte(c, false);
+  { const sk0 = (m - 8) / K.R, a = (S.zeit * 1.15) % 6.2832 - Math.PI / 2, R0 = K.R * sk0; g.save(); g.beginPath(); g.arc(m, m, R0, 0, 7); g.clip(); for (let i = 0; i < 26; i++) { const a0 = a - i * .034; g.beginPath(); g.moveTo(m, m); g.arc(m, m, R0, a0 - .036, a0); g.closePath(); g.fillStyle = `rgba(120,255,170,${(.17 * (1 - i / 26)).toFixed(3)})`; g.fill(); } g.beginPath(); g.moveTo(m, m); g.lineTo(m + Math.cos(a) * R0, m + Math.sin(a) * R0); g.strokeStyle = 'rgba(160,255,200,.85)'; g.lineWidth = 2; g.stroke(); g.restore(); } // Radarstrahl dreht im Uhrzeigersinn und zieht einen Schweif nach
   if (!nachtBlind()) S.lichtZug = null;
   if (S.lichtVor && nachtBlind() && (S.lichtZug != null || ((werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]) === 'licht'))) { // der Lichtkreis folgt dem Zeiger, bis man klickt
     const sk = (m - 8) / K.R, px = m + S.lichtVor[0] * sk, pz = m + S.lichtVor[1] * sk; g.beginPath(); g.moveTo(m, m); g.lineTo(px, pz); g.strokeStyle = '#fff3a088'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.beginPath(); g.arc(px, pz, 19 * sk, 0, 7); g.fillStyle = '#fff3a030'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
@@ -791,7 +794,7 @@ function hud(modus) {
     else if (Z.sr && Math.hypot(S.x, S.z) > Z.sr) { info = W('ZONE WIRD GESPERRT! Lauf nach innen, noch ', 'ZONE IS LOCKING! Run inwards, ') + Math.ceil(Z.st) + W(' s', ' s left'); if (Math.ceil(Z.st) !== S.sperrPiep) { S.sperrPiep = Math.ceil(Z.st); ton.piep(Z.st < 4 ? 1500 : 900, .08); } }
     else if (Z.sn2 && Math.hypot(S.x, S.z) > Z.sn2) info = W('Hinweis: Diese Zone wird zu Beginn der nächsten Runde gesperrt. Rücke weiter vor!', 'Heads up: this zone locks at the start of the next round. Move further in!');
     else if (S.grenze > 0) info = W('Zonengrenze. Weiter geht es nächste Runde.', 'Zone limit. You can go further next round.');
-    else info = Z.runde === 1 ? W('Such dir ein Versteck in Zone 4.', 'Find a hiding place in zone 4.') : me.zs === 2 ? W('Erreiche die letzte Zone am Turm!', 'Reach the last zone at the tower!') : W('Du darfst bis Zone ', 'You may advance to zone ') + Math.max(1, me.zs - 1) + '.';
+    else info = Z.runde === 1 ? W('Such dir ein Versteck in Zone 1, ganz außen.', 'Find a hiding place in zone 1, the outer ring.') : me.zs === 2 ? W('Erreiche die letzte Zone am Turm!', 'Reach the last zone at the tower!') : W('Du darfst bis Zone ', 'You may advance to zone ') + zNr(Math.max(1, me.zs - 1)) + '.';
     if (lebt) unten = (S.schnell || E.tasten.has('ShiftLeft') ? W('Schnell kriechen: laut und mit Spur', 'Fast crawl: loud and leaves a trail') : W('Langsam kriechen: leise, keine Spur. Büsche knacken trotzdem.', 'Slow crawl: quiet, no trail. Bushes still snap.')) + (TOUCH ? '' : W(' Mausrad: Kamera zoomen.', ' Wheel: zoom camera.'));
   } else if (p === 'sniper') {
     if (!sn && !lebt) unten = TOUCH ? W('Freie Kamera: links fliegen, rechts umsehen, + und − vor und zurück. Gelb ist das Blickfeld des Snipers.', 'Free camera: fly on the left, look on the right, + and − forward and back. Yellow is the sniper\'s field of view.') : W('Freie Kamera: Maus umsehen, WASD fliegen, Leertaste hoch, C runter, Shift schnell. Gelb ist das Blickfeld des Snipers.', 'Free camera: mouse look, WASD fly, Space up, C down, Shift fast. Yellow is the sniper\'s field of view.');
@@ -806,9 +809,9 @@ function hud(modus) {
   const leb = Z.sp.filter(q => q.id !== Z.sniper && !q.zu), n = leb.filter(q => q.l).length;
   $('links').style.whiteSpace = 'pre-line';
   let zonenInfo = '';
-  if (sn && p === 'sniper') { const zz = new Array(K.GR.length + 2).fill(0); for (const q of Z.sp) if (q.l && !q.zu && q.id !== Z.sniper && q.x != null) zz[zone(Math.hypot(q.x, q.z))]++; zonenInfo = '\n' + W('Aufklärung:', 'Recon:') + Array.from({ length: K.GR.length + 1 }, (_, i) => K.GR.length + 1 - i).filter(i => zz[i]).map(i => '\nZone ' + i + ': ' + zz[i]).join(''); }
+  if (sn && p === 'sniper') { const zz = new Array(K.GR.length + 2).fill(0); for (const q of Z.sp) if (q.l && !q.zu && q.id !== Z.sniper && q.x != null) zz[zone(Math.hypot(q.x, q.z))]++; zonenInfo = '\n' + W('Aufklärung:', 'Recon:') + Array.from({ length: K.GR.length + 1 }, (_, i) => K.GR.length + 1 - i).filter(i => zz[i]).map(i => '\nZone ' + zNr(i) + ': ' + zz[i]).join(''); }
   if (!sn && lebt && (p === 'bewegen' || p === 'sniper')) { if (S.zeit - (S.tarnT || 0) > .3) { S.tarnT = S.zeit; S.tarn = deckung(welt, S.x, S.z, S.h === 2 ? 2 : 0) * (S.h === 2 ? .3 : 1); } zonenInfo = '\n' + W('Tarnung: ', 'Cover: ') + Math.round(Math.min(1, S.tarn) * 100) + ' %'; $('links').dataset.tarn = S.tarn > .7 ? 'gut' : S.tarn > .4 ? 'mittel' : 'schlecht'; } else $('links').dataset.tarn = '';
-  txt($('links'), (sn ? 'Sniper' : W('Schleicher', 'Sneaker')) + '\n' + W('Im Spiel: ', 'Alive: ') + n + '/' + leb.length + (lebt && !sn && p !== 'spawn' ? '\nZone ' + zone(Math.hypot(S.x, S.z)) : '') + (me ? '\n' + W('Punkte: ', 'Points: ') + me.pr : '') + zonenInfo);
+  txt($('links'), (sn ? 'Sniper' : W('Schleicher', 'Sneaker')) + '\n' + W('Im Spiel: ', 'Alive: ') + n + '/' + leb.length + (lebt && !sn && p !== 'spawn' ? '\nZone ' + zNr(zone(Math.hypot(S.x, S.z))) : '') + (me ? '\n' + W('Punkte: ', 'Points: ') + me.pr : '') + zonenInfo);
   zeig($('karte'), !sn); if (!sn) zeichneKarte($('karte'), true);
   const blind = sn && (p === 'spawn' || p === 'bewegen'); zeig($('blind'), blind);
   if (blind) {
@@ -897,15 +900,16 @@ function bild(jetzt) {
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich);
+    { const nachtSicht = !!Z && Z.tz === 'nacht' && !istSniper() && Z.phase !== 'lobby' && Z.phase !== 'ende' && f.lebt && sichtbar && !leiche; if (nachtSicht && !f.glimm) { f.glimm = G.glimm(f.farbe || '#ffffff'); G.szene.add(f.glimm); } if (f.glimm) { f.glimm.visible = nachtSicht && id !== ich; f.glimm.position.set(f.x, y + .35, f.z); } if (id === ich) G.setzeEigenlicht(nachtSicht && modus === 'schleicher' ? [f.x, y, f.z] : null, f.farbe || '#ffffff'); }
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : 1.5), f.z); const sk = ueber ? 4.5 * Math.max(.45, S.uZoom || 1) : frei ? 2.9 * (S.fZoom || 70) / 70 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
     if (f.tag.visible && (frei || ueber)) { // überlappen sich zwei Schilder, rückt eines nach oben
       fv.copy(f.tag.position).project(G.kamera); let sx = fv.x * innerWidth / 2, sy = fv.y * innerHeight / 2; fv2.copy(f.tag.position); fv2.y += 1.6 * sk; fv2.project(G.kamera); const hh = Math.max(6, Math.abs(fv2.y * innerHeight / 2 - sy));
       for (let n = 0; n < 5 && belegt.some(b => Math.abs(b[0] - sx) < hh * 2.5 && Math.abs(b[1] - sy) < hh * .85); n++) { f.tag.position.y += 1.6 * sk * .85; sy += hh * .85; } belegt.push([sx, sy]); }
     // Lagemeldung unter dem Namen: Peilung vom Turm, Entfernung, Zone
-    if ((frei || ueber) && darfSehen && f.lebt) { if (S.zeit - (f.lageT || 0) > .5) { f.lageT = S.zeit; const r = Math.hypot(f.x, f.z), peil = (Math.round((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360)) % 360; f.tag.userData.zeile(String(peil).padStart(3, '0') + '° ' + String(Math.round(r)).padStart(3, '0') + ' M Z' + zone(r)); } } else f.tag.userData.zeile('');
+    if ((frei || ueber) && darfSehen && f.lebt) { if (S.zeit - (f.lageT || 0) > .5) { f.lageT = S.zeit; const r = Math.hypot(f.x, f.z), peil = (Math.round((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360)) % 360; f.tag.userData.zeile(String(peil).padStart(3, '0') + '° ' + String(Math.round(r)).padStart(3, '0') + ' M Z' + zNr(zone(r))); } } else f.tag.userData.zeile('');
     f.saeule.scale.set(frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1, 1, frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1);
   }
-  G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt); G.setzeLichter(Z && S.schirm === 'spiel' && Z.phase !== 'lobby' && Z.tz === 'nacht' ? Z.li || [] : []);
+  G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt); G.setzeNass(Z && Z.phase !== 'lobby' ? Z.na || 0 : 0); G.setzeLichter(Z && S.schirm === 'spiel' && Z.phase !== 'lobby' && Z.tz === 'nacht' ? Z.li || [] : []);
   { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
   G.turmSichtbar(true);
   G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); // der Sniper sieht die Zonengrenzen als Linien auf dem Boden statt als schwebende Striche turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');

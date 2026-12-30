@@ -62,18 +62,18 @@ export const ton = {
     else { sinus(t, .32, 690, 670, v * 1.4); sinus(t + .42, .42, 540, 525, v * 1.4); }
   },
   piep(f = 880, d = .09, v = .2) { if (!ac) return; const t = ac.currentTime; sinus(t, d, f, f, v * .8, 'square'); rausch(t + d, .05, 3200, .8, v * .22, 'highpass', 2400); }, // Funkton mit kurzem Rauschen am Ende
-  gong() { if (!ac) return; const t = ac.currentTime; sinus(t, 1.1, 196, 190, .35); sinus(t, .9, 392, 388, .18); sinus(t, .5, 588, 580, .08); },
+  gong() { if (!ac) return; const t = ac.currentTime; sinus(t, .5, 92, 48, .5); rausch(t, .16, 900, .7, .22, 'bandpass', 300); rausch(t + .2, .05, 2600, 3, .14, 'bandpass', 1800); sinus(t + .26, .08, 990, 990, .1, 'square'); }, // Phasenwechsel: dumpfer Schlag wie ein Kesselpauken-Hieb, danach Funkklick
   start() { if (!ac) return; const t = ac.currentTime; rausch(t, .12, 2800, .7, .12, 'highpass', 2000); sinus(t + .1, .09, 1040, 1040, .16, 'square'); sinus(t + .22, .09, 1040, 1040, .16, 'square'); sinus(t + .34, .22, 1390, 1390, .16, 'square'); rausch(t + .56, .1, 2800, .7, .1, 'highpass', 2000); }, // Funkspruch: Rauschen, drei Töne, Rauschen
   schritt(h, boden = 'wald') { if (!ac) return; const t = ac.currentTime, v = h === 2 ? .16 : h === 1 ? .07 : .035; // jeder Boden klingt anders
     if (boden === 'winter') { rausch(t, h === 2 ? .14 : .24, 520, 1.1, v * 1.5, 'bandpass', 300); rausch(t + .03, .1, 2600, 2.2, v * .55, 'bandpass', 1900); } // Schnee: dumpfes Knirschen mit feinem Quietschen
     else if (boden === 'steppe') { rausch(t, h === 2 ? .13 : .26, 3400, .5, v * .8, 'highpass', 2400); rausch(t, .12, 700, .7, v * .5, 'bandpass', 400); } // Sand: weiches Rieseln
     else if (boden === 'ruinen') { rausch(t, .05, 2100, 2.5, v * 1.3, 'bandpass', 1500); rausch(t + .05 + Math.random() * .04, .06, 1500, 2.5, v, 'bandpass', 1100); rausch(t, .16, 500, .8, v * .6, 'bandpass', 300); } // Schutt: Steinchen knirschen
     else { rausch(t, h === 2 ? .11 : .16, h === 2 ? 1800 : 1100, .8, v, 'bandpass', 600); rausch(t + .02, .07, 3800, 1.6, v * .4, 'bandpass', 2600); } }, // Waldboden: Laub raschelt
-  sieg() { if (!ac) return; const t = ac.currentTime;[523, 659, 784, 1047].forEach((f, i) => sinus(t + i * .13, .35, f, f, .2, 'triangle')); },
-  niederlage() { if (!ac) return; const t = ac.currentTime;[392, 330, 262].forEach((f, i) => sinus(t + i * .2, .5, f, f * .97, .2, 'triangle')); },
+  sieg() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 6; i++) rausch(t + i * .055, .04, 2400, 1.2, .16 + i * .02, 'bandpass', 1400); [392, 523, 659, 784].forEach((f, i) => { sinus(t + .36 + i * .14, i === 3 ? .5 : .13, f, f, .2, 'square'); sinus(t + .36 + i * .14, i === 3 ? .5 : .13, f * 1.5, f * 1.5, .07, 'sawtooth'); }); }, // Trommelwirbel und Signalhorn
+  niederlage() { if (!ac) return; const t = ac.currentTime; [294, 247, 196].forEach((f, i) => sinus(t + i * .26, .5, f, f * .96, .2, 'square')); sinus(t + .78, .9, 82, 60, .3); rausch(t + .8, .7, 1800, .6, .08, 'highpass', 1200); }, // Zapfenstreich: drei fallende Horntöne, dann Rauschen
   knack(v = 1) { if (!ac) return; const t = ac.currentTime; rausch(t, .05, 3200, 1.5, .55 * v, 'bandpass', 900); rausch(t + .04, .09, 1500, 1, .3 * v, 'bandpass', 500); },
   raschel(v = 1) { if (!ac) return; rausch(ac.currentTime, .35, 2400, .6, .16 * v, 'bandpass', 1200); },
-  alarm() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 3; i++) { sinus(t + i * .28, .13, 880, 880, .25, 'square'); sinus(t + i * .28 + .14, .13, 660, 660, .25, 'square'); } },
+  alarm() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 3; i++) { sinus(t + i * .34, .26, 420, 620, .22, 'sawtooth'); sinus(t + i * .34, .26, 210, 310, .14, 'square'); } rausch(t, 1.0, 2600, .6, .04, 'highpass', 1800); }, // Sirenenstöße wie ein Stellungsalarm
   treffer() { if (!ac) return; const t = ac.currentTime; sinus(t, .09, 1500, 1100, .3, 'triangle'); sinus(t + .07, .35, 1900, 1750, .22, 'sine'); rausch(t, .18, 300, 1, .5, 'lowpass', 120); },
   klick() { if (!ac) return; const t = ac.currentTime; rausch(t, .028, 2600, 3, .22, 'bandpass', 1800); sinus(t, .045, 190, 120, .16, 'square'); }, // Schalter am Funkgerät: trockenes Klacken
 };
