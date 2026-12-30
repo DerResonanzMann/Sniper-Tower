@@ -259,6 +259,15 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 /* Lobby am PC: links Einsatzbefehle, rechts der Trupp */
 @media (min-width:900px){#lobby .karte{width:min(940px,96vw);display:grid;grid-template-columns:1.15fr 1fr;column-gap:22px;align-content:start}#lobby .karte>*{grid-column:1;min-width:0}#lobby .karte>h2{grid-column:1/-1}#lobby #lListe{grid-column:2;grid-row:2/span 40;align-self:start;grid-template-columns:1fr;margin-top:0}#lobby #lListe li{padding:8px 10px}}
 @media (max-width:640px){#laden .karte{max-height:56%}#laden .wahl{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
+
+/* Radar des Snipers: groß, mit Werkzeugleiste zum Setzen von Gebiet, Scheinwerfer und Mine */
+#blind{gap:8px;justify-content:center}#blind #kompass,#blind.wahl #kompass{width:min(54vh,86vw);height:min(54vh,86vw);box-shadow:0 0 0 2px #7d8a52,0 0 34px #0008}
+#blind.wahl #kompass{box-shadow:0 0 0 4px var(--gruen);animation:puls 1s ease-in-out infinite}
+#blindWerkzeug{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+#blindWerkzeug button{padding:8px 12px;font-size:13px;background:#0c110a;color:var(--text);border:1px solid var(--rand);clip-path:none;border-radius:0}
+#blindWerkzeug button.an{background:var(--gruen);color:#12180c;border-color:var(--gruen)}
+#blind .zeit{font-size:34px}#blind p{font-size:13px;margin:0}
+@media (max-height:480px){#blind #kompass,#blind.wahl #kompass{width:min(50vh,60vw);height:min(50vh,60vw)}#blind .zeit{font-size:24px}#blind h2{font-size:14px}}
 </style>
 </head>
 <body>
@@ -281,7 +290,8 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
   <h2 id="blindTitel"></h2>
   <div class="zeit" id="blindZeit"></div>
   <div id="blindWahl" hidden></div>
-  <canvas id="kompass" width="440" height="440"></canvas>
+  <div id="blindWerkzeug" hidden></div>
+  <canvas id="kompass" width="640" height="640"></canvas>
   <p id="blindText"></p>
   <h2 id="blindWarn" style="color:var(--rot)" hidden></h2>
 </div>
@@ -357,6 +367,6 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 
 <button id="sprache" class="zweit">EN</button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.32.1"></script>
+<script type="module" src="./spiel.js?v=0.33.0"></script>
 </body>
 </html>

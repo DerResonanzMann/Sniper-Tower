@@ -61,9 +61,9 @@ export const ton = {
     else if (art === 2) { let a = t; for (let i = 0; i < 5; i++) { const f = 1700 + Math.random() * 1300, d = .14 + Math.random() * .16; sinus(a, d, f, f * (.8 + Math.random() * .5), v * 1.2); a += d + .04 + Math.random() * .08; } }
     else { sinus(t, .32, 690, 670, v * 1.4); sinus(t + .42, .42, 540, 525, v * 1.4); }
   },
-  piep(f = 880, d = .09, v = .2) { if (ac) sinus(ac.currentTime, d, f, f, v, 'triangle'); },
+  piep(f = 880, d = .09, v = .2) { if (!ac) return; const t = ac.currentTime; sinus(t, d, f, f, v * .8, 'square'); rausch(t + d, .05, 3200, .8, v * .22, 'highpass', 2400); }, // Funkton mit kurzem Rauschen am Ende
   gong() { if (!ac) return; const t = ac.currentTime; sinus(t, 1.1, 196, 190, .35); sinus(t, .9, 392, 388, .18); sinus(t, .5, 588, 580, .08); },
-  start() { if (!ac) return; const t = ac.currentTime; sinus(t, .14, 440, 440, .22, 'triangle'); sinus(t + .15, .25, 660, 660, .22, 'triangle'); },
+  start() { if (!ac) return; const t = ac.currentTime; rausch(t, .12, 2800, .7, .12, 'highpass', 2000); sinus(t + .1, .09, 1040, 1040, .16, 'square'); sinus(t + .22, .09, 1040, 1040, .16, 'square'); sinus(t + .34, .22, 1390, 1390, .16, 'square'); rausch(t + .56, .1, 2800, .7, .1, 'highpass', 2000); }, // Funkspruch: Rauschen, drei Töne, Rauschen
   schritt(h, boden = 'wald') { if (!ac) return; const t = ac.currentTime, v = h === 2 ? .16 : h === 1 ? .07 : .035; // jeder Boden klingt anders
     if (boden === 'winter') { rausch(t, h === 2 ? .14 : .24, 520, 1.1, v * 1.5, 'bandpass', 300); rausch(t + .03, .1, 2600, 2.2, v * .55, 'bandpass', 1900); } // Schnee: dumpfes Knirschen mit feinem Quietschen
     else if (boden === 'steppe') { rausch(t, h === 2 ? .13 : .26, 3400, .5, v * .8, 'highpass', 2400); rausch(t, .12, 700, .7, v * .5, 'bandpass', 400); } // Sand: weiches Rieseln
@@ -75,5 +75,5 @@ export const ton = {
   raschel(v = 1) { if (!ac) return; rausch(ac.currentTime, .35, 2400, .6, .16 * v, 'bandpass', 1200); },
   alarm() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 3; i++) { sinus(t + i * .28, .13, 880, 880, .25, 'square'); sinus(t + i * .28 + .14, .13, 660, 660, .25, 'square'); } },
   treffer() { if (!ac) return; const t = ac.currentTime; sinus(t, .09, 1500, 1100, .3, 'triangle'); sinus(t + .07, .35, 1900, 1750, .22, 'sine'); rausch(t, .18, 300, 1, .5, 'lowpass', 120); },
-  klick() { if (ac) sinus(ac.currentTime, .05, 700, 500, .12, 'triangle'); },
+  klick() { if (!ac) return; const t = ac.currentTime; rausch(t, .028, 2600, 3, .22, 'bandpass', 1800); sinus(t, .045, 190, 120, .16, 'square'); }, // Schalter am Funkgerät: trockenes Klacken
 };
