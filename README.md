@@ -1,10 +1,22 @@
+<img src="icon-192.png" width="96" align="right" alt="Sniper Tower icon">
+
 # Sniper Tower
 
 **Play in your browser: https://derresonanzmann.github.io/Sniper-Tower/**
 
 A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-Version 0.5.0 (prototype)
+Version 0.5.1 (prototype)
+
+![The sniper's view from the tower](bilder/sniper.jpg)
+
+| Through the scope | Crawling in a ghillie suit |
+| --- | --- |
+| ![Scope view at 8x zoom](bilder/scope.jpg) | ![A sneaker hiding in the grass](bilder/sneaker.jpg) |
+
+| Spectating: the sniper's field of view in yellow | The locker |
+| --- | --- |
+| ![Spectator view with the sniper's view cone](bilder/spectator.jpg) | ![Locker with suit colours and decorations](bilder/locker.jpg) |
 
 ## How a match works
 

@@ -203,7 +203,6 @@ export function baueSzene(canvas, welt) {
   { // Militärposten: Tarnnetz, Sandsäcke, Kisten, Antenne, Scheinwerfer, Stacheldrahtzaun
     const RT = rng(55), netzM = [0x3f5a2a, 0x556b2f, 0x6b6a3a, 0x2f4429].map(c => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
     for (let i = 0; i < 46; i++) { const a = RT() * 6.28, rr = RT() * 2.3, m = new THREE.Mesh(new THREE.PlaneGeometry(.5 + RT() * .5, .4 + RT() * .5), netzM[i % 4]); m.position.set(Math.cos(a) * rr, T + 3.4 - rr * .36 + RT() * .08, Math.sin(a) * rr); m.rotation.set(-Math.PI / 2 + (RT() - .5) * .9, 0, RT() * 3); turm.add(m); }
-    for (let i = 0; i < 14; i++) { const a = RT() * 6.28, m = new THREE.Mesh(new THREE.PlaneGeometry(.35, .5 + RT() * .5), netzM[i % 4]); m.position.set(Math.cos(a) * 2.1, T + 2.35 - RT() * .3, Math.sin(a) * 2.1); m.rotation.y = -a + Math.PI / 2; turm.add(m); }
     const sack = new THREE.IcosahedronGeometry(1, 1), sackM = new THREE.MeshLambertMaterial({ color: 0x9a8f68, flatShading: true });
     const saecke = new THREE.InstancedMesh(sack, sackM, 3 * 22); let si = 0;
     for (let lage = 0; lage < 3; lage++) for (let i = 0; i < 22; i++) { const a = (i + lage * .5) / 22 * 6.2832; if (Math.abs(a - 1.57) < .35 && lage < 3) { dummy.scale.set(0, 0, 0); } else dummy.scale.set(.36, .15, .22); dummy.position.set(Math.cos(a) * 2.9, .14 + lage * .27, Math.sin(a) * 2.9); dummy.rotation.set(0, -a + Math.PI / 2, 0); dummy.updateMatrix(); saecke.setMatrixAt(si, dummy.matrix); saecke.setColorAt(si, farbe.setHex(0x9a8f68).multiplyScalar(.8 + RT() * .35)); si++; }
@@ -346,8 +345,8 @@ export function baueFigur(seed, look) {
   streifen(fasernO, 80, 0, 0, .05, .85, .27); streifen(fasernO, 26, 0, 0, .86, 1.12, .17); streifen(fasernO, 18, -.32, -.32, .15, .78, .1); streifen(fasernO, 18, .32, .32, .15, .78, .1);
   const dekoB = [], dekoO = [];
   // Schmuck aus der Karte: ragt aus dem Rücken (liegend nach oben)
-  const ruecken = (n, fn) => { for (let i = 0; i < n; i++) { const x = (R() - .5) * .5, y = -.7 + R() * 1.7; (y < 0 ? dekoB : dekoO).push(fn(x, y < 0 ? y + .8 : y)); } };
-  if (deko.includes('gras')) ruecken(18, (x, y) => { const l = .35 + R() * .35; return { g: blatt, m: M4(x, y, -.14 - l / 2, -Math.PI / 2 + (R() - .5) * .7, 0, R() * 3, .05, l, 1), c: fx(R() < .5 ? 0x8a9a4a : 0x6e8440) }; });
+  const ruecken = (n, fn) => { for (let i = 0; i < n; i++) { const x = (R() - .5) * .5, y = -.7 + R() * 1.7; const t = fn(x, y < 0 ? y + .8 : y); (t.g === blatt ? (y < 0 ? fasernB : fasernO) : (y < 0 ? beine : ober)).push(t); } };
+  if (deko.includes('gras')) ruecken(18, (x, y) => { const l = .35 + R() * .35; return { g: blatt, m: M4(x, y, -.14 - l / 2, -Math.PI / 2 + (R() - .5) * .7, 0, R() * 3, .16, l, 1), c: fx(R() < .5 ? 0x8a9a4a : 0x6e8440) }; });
   if (deko.includes('kiefer')) ruecken(9, (x, y) => ({ g: kegel, m: M4(x, y, -.2, (R() - .5) * 1.2, R() * 6, Math.PI / 2 + (R() - .5), .07, .42, .07), c: fx(0x2f4a2b) }));
   if (deko.includes('farn')) ruecken(8, (x, y) => ({ g: blatt, m: M4(x, y, -.28, -Math.PI / 2 + (R() - .5), R() - .5, R() * 6, .22, .45, 1), c: fx(0x4f7a2f) }));
   if (deko.includes('laub')) ruecken(22, (x, y) => ({ g: blatt, m: M4(x * 1.1, y, -.17 - R() * .08, -Math.PI / 2 + (R() - .5) * 1.4, 0, R() * 6, .13, .13, 1), c: fx(R() < .5 ? 0x8a6a34 : 0xa38a3a) }));

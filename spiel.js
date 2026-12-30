@@ -3,7 +3,7 @@ import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFA
 import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
