@@ -77,6 +77,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const bodenTex = new THREE.CanvasTexture(bt); bodenTex.wrapS = bodenTex.wrapT = THREE.RepeatWrapping; bodenTex.colorSpace = THREE.SRGBColorSpace;
   const boden = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true, map: bodenTex })); boden.receiveShadow = true; szene.add(boden);
   const c1 = new THREE.Color(0x4a6130), c2 = new THREE.Color(0x5b5233), c3 = new THREE.Color(0x7a4a36), c4 = new THREE.Color(0x8a8248), c5 = new THREE.Color(0x30452a);
+  if (KT === 'ruinen') { c1.setHex(0x6a6652); c2.setHex(0x77705c); c4.setHex(0x8a8470); c5.setHex(0x55544a); }
   if (KT === 'steppe') { c1.setHex(0x8a7a3c); c2.setHex(0x9a8848); c4.setHex(0xb09a54); c5.setHex(0x6e6a34); }
   else if (KT === 'winter') { c1.setHex(0xdfe6ee); c2.setHex(0xcfd8e2); c4.setHex(0xe9eef4); c5.setHex(0xb9c6d2); c3.setHex(0xd88a7a); }
   function faerbeBoden(sek) {
@@ -174,17 +175,18 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
 
   // ---- Gras (bei allen gleich, keine Einstellung schaltet es ab)
   const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 }, windU = { value: 1 }, druckU = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) };
-  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.uniforms.uWind = windU; sh.vertexShader = 'uniform float uWind;\nuniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0;\n for (int i = 0; i < 16; i++) { druck = min(druck, mix(1.0, smoothstep(0.35, 1.75, distance(ipos, uDruck[i].xy)), uDruck[i].z)); }\n transformed.y *= mix(0.1, 1.0, druck);\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * uWind * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * uWind * position.y;\n#endif'); };
-  const N1 = 76000, N2 = 16000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2);
+  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.uniforms.uWind = windU; sh.vertexShader = 'uniform float uWind;\nuniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0; vec2 weg = vec2(0.0);\n for (int i = 0; i < 16; i++) { float dd = distance(ipos, uDruck[i].xy); druck = min(druck, mix(1.0, smoothstep(0.3, 1.3, dd), uDruck[i].z)); weg += uDruck[i].z * normalize(ipos - uDruck[i].xy + vec2(0.001)) * (1.0 - smoothstep(0.6, 2.6, dd)); }\n transformed.y *= mix(0.22, 1.0, druck);\n transformed.xz += weg * position.y * (0.55 + 0.12 * sin(uZeit * 9.0 + ipos.x * 3.0));\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * uWind * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * uWind * position.y;\n#endif'); };
+  const N1 = Math.min(125000, Math.round(76000 * (K.R / 92) ** 2)), N2 = 16000, N3 = 11000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2 + N3);
   let gi = 0;
   const setze = (x, z) => {
-    const h = gras(x, z) * (.8 + R() * .4) * .55 * (KT === 'winter' && R() < .55 ? 0 : 1), b = .9 + R() * .8; // Gras niedriger, damit liegende Schleicher herausragen
+    const h = gras(x, z) * (.8 + R() * .4) * .85 * (KT === 'winter' && R() < .74 ? 0 : 1), b = .9 + R() * .8; // Gras niedriger, damit liegende Schleicher herausragen
     dummy.position.set(x, hoehe(x, z) - .03, z); dummy.rotation.set(0, R() * 3.14, 0); dummy.scale.set(b, h, b); dummy.updateMatrix();
     grasM.setMatrixAt(gi, dummy.matrix); const rg = region(x, z), P2 = KT === 'steppe' ? ANZUG_FARBEN.trocken : KT === 'winter' ? ANZUG_FARBEN.schneegras : rg > .38 ? ANZUG_FARBEN.trocken : rg < -.42 ? ANZUG_FARBEN.kiefer : PAL;
     grasM.setColorAt(gi, farbe.setHex(P2[Math.floor(R() * P2.length)]).multiplyScalar((R() < .12 ? 1.2 : 1) * (.8 + R() * .35))); gi++;
   };
   while (gi < N1) { const r = Math.sqrt(9 + R() * ((K.R + 2) ** 2 - 9)), a = R() * 6.2832; setze(r * Math.cos(a), r * Math.sin(a)); }
   while (gi < N1 + N2) { const r = Math.sqrt((K.R + 2) ** 2 + R() * ((K.R + 62) ** 2 - (K.R + 2) ** 2)), a = R() * 6.2832; setze(r * Math.cos(a), r * Math.sin(a)); }
+  { const ri = K.GR[K.GR.length - 1] + 9; while (gi < N1 + N2 + N3) { const r = Math.sqrt(16 + R() * (ri * ri - 16)), a = R() * 6.2832; setze(r * Math.cos(a), r * Math.sin(a)); } } // dichteres Gras rund um die letzte Zone
   grasM.frustumCulled = false; grasM.receiveShadow = true; szene.add(grasM);
 
   // ---- Hochstand und Flagge
@@ -289,7 +291,16 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const spuren = new THREE.InstancedMesh(bGeo, spurMat, 1600); spuren.count = 0; spuren.frustumCulled = false; szene.add(spuren);
   function setzeSpuren(liste) {
     const n = Math.min(liste.length, 1600); rillen.count = 0;
-    if (KT !== 'wald') { for (let i = 0; i < n; i++) { const [x, z, s] = liste[i]; dummy.position.set(x, hoehe(x, z) + .05 + (i % 7) * .002, z); dummy.rotation.set(-Math.PI / 2, 0, i * 1.3); dummy.scale.setScalar(s === 2 ? 1.05 : .8); dummy.updateMatrix(); rillen.setMatrixAt(i, dummy.matrix); } rillen.count = n; rillen.instanceMatrix.needsUpdate = true; if (KT === 'winter') { spuren.count = 0; return; } }
+    if (KT !== 'wald') { // Schnee und Sand: durchgehende Kriechrinne je Spieler
+      const pos = [], col = [], idx = [], je = new Map(), c0 = KT === 'winter' ? [.36, .44, .66] : [.2, .14, .07], c1 = KT === 'winter' ? [.52, .6, .8] : [.3, .22, .12];
+      for (let i = 0; i < n; i++) { const e = liste[i], k = e[3] == null ? 'x' : e[3]; if (!je.has(k)) je.set(k, []); je.get(k).push(e); }
+      for (const pfad of je.values()) for (let i = 0; i < pfad.length; i++) {
+        const a = pfad[Math.max(0, i - 1)], b = pfad[Math.min(pfad.length - 1, i + 1)], p = pfad[i]; let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+        const sprung = i > 0 && Math.hypot(p[0] - pfad[i - 1][0], p[1] - pfad[i - 1][1]) > 3.2, basis = pos.length / 3, w = .46;
+        for (let q = 0; q < 5; q++) { const o = (q - 2) / 2 * w, x = p[0] - dz * o, z = p[1] + dx * o, mitte = q === 2, rand = q === 0 || q === 4; pos.push(x, hoehe(x, z) + .22, z); const c = mitte ? c0 : c1; col.push(c[0], c[1], c[2], rand ? 0 : mitte ? .95 : .75); }
+        if (i > 0 && !sprung) for (let q = 0; q < 4; q++) { const u = basis - 5 + q, v = basis + q; idx.push(u, v, u + 1, u + 1, v, v + 1); }
+      }
+      rinne.geometry.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); rinne.geometry = g; spuren.count = 0; return; }
     for (let i = 0; i < n; i++) {
       const [x, z, s] = liste[i], stark = s === 2;
       dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 2.3 : 1.7, stark ? .42 : .3, stark ? 2.3 : 1.7); dummy.updateMatrix();
@@ -343,8 +354,18 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (wf) { szene.fog.near = Math.min(szene.fog.near, weit ? wf[0] * 6 : wf[0]); szene.fog.far = Math.min(szene.fog.far, weit ? wf[1] * 4.5 : wf[1]); } if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
+  // ---- Ruinen: Mauerstücke aus Ziegel und Putz
+  if (welt.mauern && welt.mauern.length) {
+    const mt = document.createElement('canvas'); mt.width = mt.height = 256; { const x = mt.getContext('2d'), RT = rng(71); x.fillStyle = '#5e574e'; x.fillRect(0, 0, 256, 256);
+      for (let r = 0; r < 16; r++) for (let c2 = 0; c2 < 8; c2++) { const v = 105 + RT() * 60, rot = RT() < .55; x.fillStyle = rot ? `rgb(${v * .78 | 0},${v * .46 | 0},${v * .38 | 0})` : `rgb(${v * .74 | 0},${v * .7 | 0},${v * .64 | 0})`; x.fillRect(c2 * 32 + (r % 2) * 16 - 16 + 1, r * 16 + 1, 30, 14); }
+      for (let i = 0; i < 50; i++) { { const gv = 118 + RT() * 40 | 0; x.fillStyle = `rgba(${gv},${gv - 4},${gv - 12},${.55 + RT() * .4})`; } x.beginPath(); x.ellipse(RT() * 256, RT() * 256, 12 + RT() * 34, 8 + RT() * 22, RT() * 3, 0, 7); x.fill(); }
+      for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(20,18,15,${RT() * .35})`; x.fillRect(RT() * 256, RT() * 256, 1 + RT() * 3, 1 + RT() * 6); } }
+    const mtx = new THREE.CanvasTexture(mt); mtx.colorSpace = THREE.SRGBColorSpace; mtx.wrapS = mtx.wrapT = THREE.RepeatWrapping;
+    const teile = []; for (const m of welt.mauern) { const bx = m.x1 - m.x0, bz = m.z1 - m.z0, g = new THREE.BoxGeometry(bx, m.h + .6, bz), uv = g.attributes.uv, p = g.attributes.position, nn = g.attributes.normal; for (let i = 0; i < uv.count; i++) { const quer = Math.abs(nn.getX(i)) > .5 ? p.getZ(i) : p.getX(i); uv.setXY(i, (quer + (m.x0 + m.z0)) / 2.4, Math.abs(nn.getY(i)) > .5 ? p.getZ(i) / 2.4 : p.getY(i) / 2.4); } g.translate((m.x0 + m.x1) / 2, hoehe((m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2) + m.h / 2 - .3, (m.z0 + m.z1) / 2); teile.push({ g, m: new THREE.Matrix4() }); }
+    const mg = verschmelze(teile.map(t => ({ g: t.g, m: t.m }))); const mauer = new THREE.Mesh(mg, new THREE.MeshLambertMaterial({ map: mtx })); mauer.castShadow = true; mauer.receiveShadow = true; szene.add(mauer);
+  }
   // ---- Kriechspuren in Schnee und Sand: flache, dunklere Mulden
-  const rillen = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 16), new THREE.MeshBasicMaterial({ color: KT === 'winter' ? 0x8d9bb6 : 0x4e3d22, transparent: true, opacity: KT === 'winter' ? .6 : .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 1600); rillen.count = 0; rillen.frustumCulled = false; rillen.renderOrder = 2; szene.add(rillen);
+  const rillen = { count: 0 }, rinne = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); rinne.frustumCulled = false; rinne.renderOrder = 2; szene.add(rinne);
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden
   const schwadenTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
   const schwadenMat = new THREE.MeshBasicMaterial({ map: schwadenTex, color: 0xe8eef2, transparent: true, opacity: .11, depthWrite: false, side: THREE.DoubleSide }), NSW = 170, schwaden = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), schwadenMat, NSW), schwadenGr = new THREE.Group();
@@ -362,7 +383,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   function setzeWetter(w, beiDonner) {
     donnerFn = beiDonner || donnerFn; if (w === wetter && !setzeWetter.neu) return; setzeWetter.neu = false; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); wetter = w;
     regen.visible = w === 'regen' || w === 'gewitter'; flocken.visible = w === 'schneefall' || w === 'schneesturm';
-    wf = { nebel: [3, 62], regen: [30, 240], gewitter: [24, 175], schneefall: [34, 230], schneesturm: [3, 58], sturm: [12, 130] }[w] || null;
+    wf = { nebel: [3, 62], regen: [30, 240], gewitter: [24, 175], schneefall: [34, 230], schneesturm: [3, 58], sturm: [12, 130] }[w] || (KT === 'winter' ? [38, 250] : null); // im Winter liegt immer leichter Dunst in der Luft
     const tf = tagZeit === 'nacht' ? .3 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * d; himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .1 : tagZeit === 'daemmerung' ? .55 : 1);
     sonne.intensity = sonne0 * (w === 'klar' ? 1 : w === 'schneefall' ? .45 : w === 'sturm' ? .5 : .15) * (tagZeit === 'nacht' ? .16 : tagZeit === 'daemmerung' ? .7 : 1);
     sonne.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x9db4ff) : tagZeit === 'daemmerung' ? new THREE.Color(0xff9a55) : sonneFarbe0); hemi.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x6f8cd0) : tagZeit === 'daemmerung' ? new THREE.Color(0xf0c8a8) : hemiFarbe0);
@@ -370,7 +391,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     wetterDunst.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x8f9aa2, gewitter: 0x5d666e, schneefall: 0xdde4ea, schneesturm: 0xe6ebf0, sturm: 0xc9b98a }[w] || 0xbfcbd6);
     if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.14).lerp(new THREE.Color(0x0a1220), .5); else if (tagZeit === 'daemmerung') wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8);
     if (tagZeit !== 'tag' && w === 'klar') { wetterDunst.copy(basisDunst); if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.12).lerp(new THREE.Color(0x0a1220), .5); else wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8); }
-    if (w === 'klar' && tagZeit === 'tag') szene.fog.color.copy(basisDunst); schwadenMat.opacity = w === 'nebel' ? .3 : w === 'klar' ? .11 : .16; if (KT === 'steppe' && w === 'klar') schwadenMat.opacity = .06;
+    if (w === 'klar' && tagZeit === 'tag') szene.fog.color.copy(basisDunst); schwadenMat.opacity = w === 'nebel' ? .3 : w === 'klar' ? .11 : .16; if (KT === 'steppe' && w === 'klar') schwadenMat.opacity = .06; if (KT === 'winter') schwadenMat.opacity = Math.max(.2, schwadenMat.opacity);
   }
   function setzeTageszeit(t) { if (t === tagZeit) return; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); tagZeit = t; setzeWetter.neu = true; setzeWetter(wetter); schwadenMat.color.setHex(t === 'nacht' ? 0x5a6a80 : 0xe8eef2); }
   function wetterTick(dt) {
@@ -385,7 +406,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     akt.geometry.attributes.position.needsUpdate = true;
   }
   const vW = new THREE.Vector3();
-  return { setzeWetter, setzeTageszeit, _n: { schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { setzeWetter, setzeTageszeit, _n: { zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur
@@ -404,7 +425,8 @@ export function faserMaterial() {
   if (faserMat) return faserMat;
   return faserMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true, vertexColors: true, side: THREE.DoubleSide });
 }
-export const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .74, depthWrite: false });
+const fleckTex = (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 6, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.55, 'rgba(255,255,255,.7)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+export const fleckMat = new THREE.MeshBasicMaterial({ color: 0x141a0c, map: fleckTex, transparent: true, opacity: .6, depthWrite: false });
 const figDeko = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const rotMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.BackSide, transparent: true, opacity: .6, depthTest: false, depthWrite: false });
 export function baueFigur(seed, look) {

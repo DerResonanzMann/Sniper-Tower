@@ -228,6 +228,8 @@ body.fx-knapp #blitz{background:radial-gradient(circle,transparent 45%,#00000099
 }
 @media (pointer:coarse) and (max-width:640px) and (orientation:portrait){#oben{top:calc(max(10px,env(safe-area-inset-top)) + 96px)}}
 body.film #hud>*:not(#banner):not(#blitz){display:none!important}
+#lKarten button{flex:1;padding:7px 6px;font-size:13px}#lKarten button small{display:block;font-weight:500;font-size:11px;opacity:.8}
+#laden .wahl button svg{display:block;margin:0 auto 3px;width:34px;height:34px;background:#cfe0d0;border-radius:50%;border:2px solid #000}
 </style>
 </head>
 <body>
@@ -277,8 +279,9 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
     <div class="link" id="lLink"></div>
     <div class="reihe"><button id="lKopie" class="zweit voll"></button><button id="lOeff" class="zweit voll"></button></div>
     <ul class="liste" id="lListe"></ul>
+    <p id="lKartenText" style="margin:8px 0 4px"></p>
+    <div class="reihe" id="lKarten" style="margin-bottom:8px"></div>
     <div class="reihe" id="lHost">
-      <button id="lKarte" class="zweit voll" style="flex-basis:100%"></button>
       <button id="lBotMinus" class="zweit">− Bot</button>
       <button id="lBotPlus" class="zweit">+ Bot</button>
       <button id="lStart" class="voll"></button>
