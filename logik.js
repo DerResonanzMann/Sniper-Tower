@@ -1,7 +1,7 @@
 // Sniper Tower – Welt, Regeln und Bots. Ohne Grafik, läuft auch in Node.
 export const K = {
   R: 92, GR: [71, 50, 29], INNEN: 8, SEK: Math.PI / 4,
-  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 45, T_FINAL: 15, T_SEKWAHL: 9, RUNDEN: Infinity,
+  T_SPAWN: 20, T_MOVE: 20, T_SNIPE: 45, T_FINAL: 15, T_SEKWAHL: 9, RUNDEN: Infinity,
   V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
   P_TREFFER: 5, P_KOPF: 5, P_KNAPP: 5, T_SPERRE: 10, P_ZONE: 2, P_ERSTER: 5,
@@ -342,7 +342,7 @@ export class Partie {
     switch (this.phase) {
       case 'spawn': {
         this.t -= dt;
-        const menschen = this.schleicher().filter(p => !p.bot), kurz = menschen.length ? 4 : 2.5;
+        const menschen = this.schleicher().filter(p => !p.bot), snMensch = sn && !sn.bot, kurz = snMensch ? 10 : menschen.length ? 4 : 2.5; // ein menschlicher Sniper behält Zeit für Minen und Scheinwerfer
         if (this.t > kurz && menschen.every(p => p.spawn)) this.t = kurz;
         if (this.t <= 0) this.zuBewegen();
         break;
@@ -355,7 +355,7 @@ export class Partie {
           this.setzeSektor(this.sniper, l + (this.Z() - .5) * .3);
         }
         const menschen = this.lebende().filter(p => !p.bot);
-        if (menschen.length && menschen.every(p => p.fertig) && this.t > 1.5 && (this.runde < 2 || this.t < K.T_MOVE - K.T_SEKWAHL)) this.t = 1.5;
+        if (menschen.length && menschen.every(p => p.fertig) && this.t > (sn && !sn.bot ? 8 : 1.5) && (!sn || sn.bot) && (this.runde < 2 || this.t < K.T_MOVE - K.T_SEKWAHL)) this.t = 1.5;
         if (this.t <= 0) this.zuSniper();
         break;
       }
