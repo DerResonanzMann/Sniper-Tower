@@ -3,7 +3,7 @@ import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFA
 import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 
-export const VERSION = '0.7.3';
+export const VERSION = '0.8.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -600,6 +600,7 @@ function bild(jetzt) {
   const zeigeBlick = !!Z && S.schirm === 'spiel' && Z.phase === 'sniper' && (modus === 'ueber' || modus === 'frei') && !istSniper();
   G.setzeBlickfeld(zeigeBlick ? S.bw : null, S.bf);
   // Figuren
+  const druck = [];
   const ueber = modus === 'ueber', darfSehen = !istSniper() || (Z && (Z.phase === 'ende' || Z.phase === 'lobby'));
   for (const [id, f] of figuren) {
     const eigen = id === ich && Z && f.lebt && (Z.phase === 'bewegen' || (Z.phase === 'sniper' && f.auf));
@@ -607,11 +608,13 @@ function bild(jetzt) {
     else if (f.da) { const a = Math.min(1, dt * 10); f.x += (f.tx - f.x) * a; f.z += (f.tz - f.z) * a; f.rot += wDiff(f.trot, f.rot) * a; }
     const y = hoehe(f.x, f.z), sichtbar = !!f.da && modus !== 'laden', leiche = !f.lebt && S.zeit - (f.totT ?? -99) > 2.6;
     if (leiche && !f.marker && f.da) f.marker = G.setzeMarker(f.x, f.z);
-    f.fig.grp.visible = sichtbar && !leiche; f.fig.grp.position.set(f.x, y, f.z); f.fig.grp.rotation.y = f.rot; f.fig.haltung(f.h);
+    f.fig.grp.visible = sichtbar && !leiche;
+    if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y, f.z); f.fig.grp.rotation.y = f.rot; f.fig.haltung(f.h);
     f.saeule.visible = sichtbar && ueber && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche || modus === 'frei' ? 2.6 : 1.5), f.z); const sk = ueber ? 4.5 : modus === 'frei' ? 1.5 : .7; f.tag.scale.set(6.4 * sk, .8 * sk, 1);
   }
+  G.setzeDruck(druck); G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15);
   G.turmSichtbar(modus !== 'sniper');
   G.ueber.visible = ueber; G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)

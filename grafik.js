@@ -171,12 +171,12 @@ export function baueSzene(canvas, welt) {
   szene.add(felsen);
 
   // ---- Gras (bei allen gleich, keine Einstellung schaltet es ab)
-  const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 };
-  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.vertexShader = 'uniform float uZeit;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * position.y;\n#endif'); };
+  const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 }, druckU = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) };
+  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.vertexShader = 'uniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0;\n for (int i = 0; i < 16; i++) { druck = min(druck, mix(1.0, smoothstep(0.2, 1.05, distance(ipos, uDruck[i].xy)), uDruck[i].z)); }\n transformed.y *= mix(0.2, 1.0, druck);\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * position.y;\n#endif'); };
   const N1 = 46000, N2 = 15000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2);
   let gi = 0;
   const setze = (x, z) => {
-    const h = gras(x, z) * (1.05 + R() * .5), b = .9 + R() * .8;
+    const h = gras(x, z) * (.8 + R() * .4), b = .9 + R() * .8;
     dummy.position.set(x, hoehe(x, z) - .03, z); dummy.rotation.set(0, R() * 3.14, 0); dummy.scale.set(b, h, b); dummy.updateMatrix();
     grasM.setMatrixAt(gi, dummy.matrix); const rg = region(x, z), P2 = rg > .38 ? ANZUG_FARBEN.trocken : rg < -.42 ? ANZUG_FARBEN.kiefer : PAL;
     grasM.setColorAt(gi, farbe.setHex(P2[Math.floor(R() * P2.length)]).multiplyScalar((R() < .12 ? 1.2 : 1) * (.8 + R() * .35))); gi++;
@@ -218,6 +218,16 @@ export function baueSzene(canvas, welt) {
     for (let i = 0; i <= nP; i++) { const a = i / nP * 6.2832, x = Math.cos(a) * (K.INNEN - .4), z = Math.sin(a) * (K.INNEN - .4), y = hoehe(x, z); if (i < nP) { dummy.position.set(x, y + .75, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); zaun.setMatrixAt(i, dummy.matrix); } drahtPts.forEach((l, k) => l.push(new THREE.Vector3(x, y + .5 + k * .45, z))); }
     turm.add(zaun); for (const l of drahtPts) turm.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(l), new THREE.LineBasicMaterial({ color: 0x2a2a2a })));
   }
+  // Der Schütze im Turm: für Schleicher und Zuschauer sichtbar, dreht sich in Blickrichtung
+  const schuetze = new THREE.Group();
+  { const stoff = new THREE.MeshLambertMaterial({ color: 0x3b4429 }), haut = new THREE.MeshLambertMaterial({ color: 0xb08a6a }), helmM = new THREE.MeshLambertMaterial({ color: 0x2b331d });
+    const t = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; schuetze.add(m); return m; };
+    t(new THREE.CylinderGeometry(.2, .17, .6, 10), stoff, 0, 1.2, 0); t(new THREE.CylinderGeometry(.1, .1, .85, 8), stoff, -.11, .45, 0); t(new THREE.CylinderGeometry(.1, .1, .85, 8), stoff, .11, .45, 0);
+    t(new THREE.SphereGeometry(.13, 12, 10), haut, 0, 1.63, .02); t(new THREE.SphereGeometry(.16, 12, 8, 0, 6.3, 0, 1.7), helmM, 0, 1.67, 0);
+    t(new THREE.CylinderGeometry(.06, .055, .5, 8), stoff, -.2, 1.33, .22, Math.PI / 2.3); t(new THREE.CylinderGeometry(.06, .055, .5, 8), stoff, .2, 1.33, .22, Math.PI / 2.3);
+    const w = baueWaffe(null); w.rotation.y = Math.PI; w.position.set(.05, 1.44, .5); w.scale.setScalar(1.15); schuetze.add(w);
+    schuetze.position.y = T + .08; turm.add(schuetze); }
+  function setzeSchuetze(w) { schuetze.rotation.y = Math.atan2(Math.cos(w), Math.sin(w)); }
   szene.add(turm);
 
   // ---- Übersicht: Zonenringe, Sektor, Pfähle
@@ -311,7 +321,8 @@ export function baueSzene(canvas, welt) {
   let durchAlt = false;
   function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
-  return { renderer, szene, kamera, ueber, nebel, pixel, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
+  return { renderer, szene, kamera, ueber, nebel, pixel, setzeDruck, setzeSchuetze, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur
@@ -328,6 +339,7 @@ function faserMaterial() {
   if (faserMat) return faserMat;
   return faserMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true, vertexColors: true, side: THREE.DoubleSide });
 }
+const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .42, depthWrite: false });
 const figDeko = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const rotMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.BackSide, transparent: true, opacity: .6, depthTest: false, depthWrite: false });
 export function baueFigur(seed, look) {
@@ -354,12 +366,14 @@ export function baueFigur(seed, look) {
   const extra = []; if (dekoB.length) { const m = new THREE.Mesh(verschmelze(dekoB), dekoMat); k.add(m); extra.push(m.geometry); } if (dekoO.length) { const m = new THREE.Mesh(verschmelze(dekoO), dekoMat); og.add(m); extra.push(m.geometry); }
   const rb = new THREE.Mesh(gb, rotMat), ro = new THREE.Mesh(go, rotMat); rb.scale.setScalar(1.12); ro.scale.setScalar(1.12); rb.renderOrder = ro.renderOrder = 8; rb.visible = ro.visible = false;
   og.add(mo, ro, fo); og.position.y = .8; k.add(mb, rb, fb, og); grp.add(k);
+  const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck);
   let aktuell = -1, tot = false;
   function haltung(h) {
     h = h === 2 ? 2 : 0; if (h === aktuell) return; aktuell = h;
     k.rotation.set(0, 0, 0); k.position.set(0, 0, 0);
     if (tot) { k.rotation.set(Math.PI / 2, 0, .6); k.position.set(0, .2, -.9); }
     else if (h === 0) { k.rotation.x = Math.PI / 2; k.position.set(0, .2, -.9); }
+    fleck.scale.set(h === 0 || tot ? .55 : .4, h === 0 || tot ? 1.15 : .4, 1);
   }
   haltung(0);
   return { grp, haltung, setzeTot(v) { if (tot !== v) { tot = v; const a = aktuell; aktuell = -1; haltung(a); } }, umrandung(v) { rb.visible = ro.visible = v; }, weg() { gb.dispose(); go.dispose(); gfb.dispose(); gfo.dispose(); extra.forEach(e => e.dispose()); } };
