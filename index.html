@@ -93,6 +93,9 @@ tr.ich td{color:var(--gruen)}
 #laden .wahl button.an{background:var(--gruen);color:#12180c}
 #laden .wahl button small{display:block;font-weight:500;font-size:11px;opacity:.75}
 #kompass{touch-action:none;cursor:pointer}
+#vListe li{align-items:center}
+#vListe li button{padding:8px 12px;font-size:14px}
+#vListe li span small{display:block}
 @media (max-width:640px){#laden{align-items:flex-end}#laden .karte{width:100%;max-height:52%}}
 #blind{background:#050805;flex-direction:column;gap:10px;text-align:center}
 #blind h2{font-size:24px}
@@ -158,6 +161,7 @@ tr.ich td{color:var(--gruen)}
     <input id="name" maxlength="22" autocomplete="off">
     <input id="code" maxlength="8" autocomplete="off" style="font-size:14px;padding:9px 14px;margin-top:0;text-transform:uppercase">
     <button id="spielen" class="gross"></button>
+    <div class="reihe" style="margin-top:8px"><button id="mServer" class="zweit voll"></button></div>
     <div class="reihe" style="margin-top:8px"><button id="mSpind" class="zweit voll"></button><button id="mWaffe" class="zweit voll"></button></div>
     <p id="mPunkte"></p>
     <p id="mStatus"></p>
@@ -170,7 +174,7 @@ tr.ich td{color:var(--gruen)}
     <h2 id="lTitel"></h2>
     <p id="lText"></p>
     <div class="link" id="lLink"></div>
-    <div class="reihe"><button id="lKopie" class="zweit voll"></button></div>
+    <div class="reihe"><button id="lKopie" class="zweit voll"></button><button id="lOeff" class="zweit voll"></button></div>
     <ul class="liste" id="lListe"></ul>
     <div class="reihe" id="lHost">
       <button id="lBotMinus" class="zweit">− Bot</button>
@@ -192,6 +196,15 @@ tr.ich td{color:var(--gruen)}
       <button id="eWeiter" class="voll"></button>
     </div>
     <p id="eWarte"></p>
+  </div>
+</div>
+
+<div id="server" class="schicht" hidden>
+  <div class="karte">
+    <h2 id="vTitel"></h2>
+    <p id="vText"></p>
+    <ul class="liste" id="vListe"></ul>
+    <div class="reihe"><button id="vZurueck" class="zweit">←</button><button id="vNeu" class="zweit voll"></button><button id="vEigen" class="voll"></button></div>
   </div>
 </div>
 

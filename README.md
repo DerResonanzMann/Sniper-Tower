@@ -6,7 +6,7 @@
 
 A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-Version 0.6.0 (prototype)
+Version 0.7.0 (prototype)
 
 ![The sniper's view from the tower](bilder/sniper.jpg)
 
@@ -76,3 +76,5 @@ Plain JavaScript modules, no build step.
 Run locally with any static server, for example `python3 -m http.server`. `node test/sim.mjs` simulates full matches with bots.
 
 Online play connects players directly through PeerJS. The player who opens the lobby is the host and has to stay in the game.
+
+The **server browser** lists public lobbies. Hosts announce their lobby in a small Supabase table (`st_lobbys`) through three database functions; the table itself is not directly readable or writable.

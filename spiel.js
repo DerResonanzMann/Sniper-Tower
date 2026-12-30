@@ -3,7 +3,7 @@ import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFA
 import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -87,6 +87,7 @@ function hostTick() {
     empfang(partie.bild('h')); for (const [id, c] of netz.conns) sicher(c, partie.bild(id));
     if (partie.phase === 'sniper' && partie.spuren.length !== hostSpuren) { hostSpuren = partie.spuren.length; vomHost(null, { t: 'spuren', l: partie.spuren.map(s => [+s.x.toFixed(1), +s.z.toFixed(1), s.s]) }); }
     if (partie.phase === 'bewegen') hostSpuren = -1;
+    meldeLobby(false);
   }
 }
 let hostSpuren = -1;
@@ -128,6 +129,41 @@ function clientStart(code) {
     });
     p.on('error', e => { txt($('mStatus'), e.type === 'peer-unavailable' ? W('Diese Lobby gibt es nicht mehr.', 'This lobby no longer exists.') : W('Keine Verbindung möglich.', 'Could not connect.')); $('spielen').disabled = false; });
   } catch (e) { txt($('mStatus'), W('Keine Verbindung möglich.', 'Could not connect.')); $('spielen').disabled = false; }
+}
+
+// ---------------------------------------------------------------- Server-Browser (Liste offener Lobbys in Supabase)
+const SB = { url: 'https://pxnzlkidhyzblzkdudyg.supabase.co', key: 'sb_publishable_VRULPgvD8pu1psvNrG_RZg_ZtNbbCX3' };
+async function rpc(fn, args, bleib) {
+  const r = await fetch(SB.url + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!bleib, headers: { apikey: SB.key, Authorization: 'Bearer ' + SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
+  if (!r.ok) throw new Error('rpc ' + r.status);
+  return r.status === 204 ? null : r.json();
+}
+netz.geheim = Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+netz.oeffentlich = speicher.get('st_oeffentlich') !== '0'; netz.gemeldet = false; netz.meldeFehler = false;
+let meldeStand = '';
+function meldeLobby(sofort) {
+  if (!istHost || BC || !netz.online || !partie) return;
+  if (!netz.oeffentlich) { if (netz.gemeldet) { netz.gemeldet = false; rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }).catch(() => { }); } return; }
+  const menschen = [...partie.sp.values()].filter(p => !p.bot).length, status = partie.phase === 'lobby' ? 'lobby' : 'spiel', stand = menschen + status;
+  if (!sofort && stand === meldeStand && S.zeit - (netz.meldeT || 0) < 14) return;
+  meldeStand = stand; netz.meldeT = S.zeit;
+  rpc('st_lobby_melden', { p_code: netz.code, p_geheim: netz.geheim, p_name: spielerName, p_spieler: menschen, p_status: status, p_version: VERSION }).then(() => { netz.gemeldet = true; netz.meldeFehler = false; }).catch(() => { netz.meldeFehler = true; });
+}
+addEventListener('pagehide', () => { if (netz.gemeldet) rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }, true).catch(() => { }); });
+let serverTakt = null;
+async function serverNeu() {
+  txt($('vTitel'), W('Server-Browser', 'Server browser')); txt($('vNeu'), W('Aktualisieren', 'Refresh')); txt($('vEigen'), W('Eigene Lobby öffnen', 'Open my own lobby'));
+  try {
+    const l = await rpc('st_lobbys_liste');
+    txt($('vText'), l.length ? W('Offene Lobbys. Die Liste aktualisiert sich von selbst.', 'Open lobbies. The list refreshes by itself.') : W('Gerade ist keine Lobby offen. Öffne selbst eine, dann erscheint sie hier bei den anderen.', 'No lobby is open right now. Open one yourself and it shows up here for the others.'));
+    const html = l.map(x => { const voll = x.spieler >= x.plaetze, alt = x.version !== VERSION; return `<li><span>${esc(x.name)}<small>${x.spieler}/${x.plaetze} ${W('Spieler', 'players')} · ${x.status === 'lobby' ? W('wartet in der Lobby', 'waiting in lobby') : W('Einsatz läuft, du schaust erst zu', 'match running, you spectate first')}${alt ? ' · ' + W('andere Version, bitte Seite neu laden', 'different version, please reload') : ''}</small></span><button data-c="${esc(x.code)}" ${voll || alt ? 'disabled' : ''}>${voll ? W('Voll', 'Full') : W('Beitreten', 'Join')}</button></li>`; }).join('');
+    if ($('vListe')._h !== html) { $('vListe')._h = html; $('vListe').innerHTML = html; }
+  } catch (e) { txt($('vText'), W('Die Lobby-Liste ist hier nicht erreichbar. Auf der GitHub-Seite des Spiels funktioniert sie.', 'The lobby list cannot be reached here. It works on the game\'s GitHub page.')); $('vListe').innerHTML = ''; $('vListe')._h = ''; }
+}
+function serverAuf() { schirm('server'); serverNeu(); clearInterval(serverTakt); serverTakt = setInterval(() => { if (S.schirm === 'server') serverNeu(); else clearInterval(serverTakt); }, 4000); }
+function starte(code) {
+  ton.an(); spielerName = ($('name').value.trim() || W('Spieler', 'Player')).slice(0, 22); speicher.set('st_name', spielerName); $('spielen').disabled = true;
+  if (code) { schirm('menue'); clientStart(code); } else hostStart();
 }
 
 // ---------------------------------------------------------------- Empfang
@@ -203,7 +239,7 @@ function phaseWechsel(alt) {
 // ---------------------------------------------------------------- Oberfläche
 function schirm(n) {
   S.schirm = n;
-  for (const id of ['menue', 'lobby', 'ende', 'laden']) zeig($(id), n === id);
+  for (const id of ['menue', 'lobby', 'ende', 'laden', 'server']) zeig($(id), n === id);
   zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue' || n === 'lobby');
   if (n !== 'spiel') { zeig($('blind'), false); G.setzeFlare(0, 1); if (document.pointerLockElement) document.exitPointerLock(); }
   if (n === 'menue') txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte);
@@ -214,6 +250,7 @@ function texte() {
   txt($('mUnter'), W('Ein Schütze im Turm. Alle anderen kriechen im Ghillie-Suit durch den Wald. Wer gesehen wird, ist raus.', 'One shooter in the tower. Everyone else crawls through the forest in a ghillie suit. Get spotted and you are out.'));
   $('name').placeholder = W('Dein Name', 'Your name'); $('code').placeholder = W('Lobby-Code (nur zum Beitreten)', 'Lobby code (only to join)');
   txt($('spielen'), $('code').value.trim() ? W('Beitreten', 'Join') : W('Spielen', 'Play'));
+  txt($('mServer'), W('Server-Browser', 'Server browser'));
   for (const id of ['mSpind', 'lSpind']) txt($(id), W('Spind', 'Locker'));
   for (const id of ['mWaffe', 'lWaffe']) txt($(id), W('Waffentisch', 'Weapon table'));
   txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte);
@@ -233,6 +270,7 @@ function lobbyNeu() {
   const html = Z.sp.map(p => `<li><span>${esc(p.n)}${p.id === ich ? W(' (du)', ' (you)') : ''}</span><small>${p.b ? 'Bot' : W('Spieler', 'Player')} · ${p.p} ${W('Punkte', 'pts')}</small></li>`).join('');
   if ($('lListe')._h !== html) { $('lListe')._h = html; $('lListe').innerHTML = html; }
   zeig($('lHost'), istHost); zeig($('lWarte'), !istHost); txt($('lWarte'), W('Warte auf den Host …', 'Waiting for the host …'));
+  zeig($('lOeff'), istHost && netz.online && !BC); txt($('lOeff'), netz.oeffentlich ? W('Öffentlich: an', 'Public: on') : W('Öffentlich: aus', 'Public: off')); $('lOeff').classList.toggle('an', netz.oeffentlich);
   $('lStart').disabled = Z.sp.length < 2;
 }
 function endeNeu() {
@@ -574,11 +612,13 @@ function bild(jetzt) {
 // ---------------------------------------------------------------- Start
 $('name').value = speicher.get('st_name') || ''; $('code').value = (param.get('r') || '').toUpperCase(); $('code').oninput = () => texte();
 $('sprache').onclick = () => { sprache = sprache === 'de' ? 'en' : 'de'; speicher.set('st_sprache', sprache); texte(); };
-$('spielen').onclick = () => {
-  ton.an(); spielerName = ($('name').value.trim() || W('Spieler', 'Player')).slice(0, 22); speicher.set('st_name', spielerName); $('spielen').disabled = true;
-  const r = ($('code').value || param.get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (r) clientStart(r); else hostStart();
-};
+$('spielen').onclick = () => starte(($('code').value || param.get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+$('mServer').onclick = () => { ton.an(); ton.klick(); serverAuf(); };
+$('vZurueck').onclick = () => { ton.klick(); schirm('menue'); };
+$('vNeu').onclick = () => { ton.klick(); serverNeu(); };
+$('vEigen').onclick = () => starte('');
+$('vListe').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.c) starte(b.dataset.c); });
+$('lOeff').onclick = () => { netz.oeffentlich = !netz.oeffentlich; speicher.set('st_oeffentlich', netz.oeffentlich ? '1' : '0'); ton.klick(); meldeLobby(true); lobbyNeu(); };
 for (const id of ['mSpind', 'lSpind']) $(id).onclick = () => { ton.an(); ladenAuf('anzug'); };
 for (const id of ['mWaffe', 'lWaffe']) $(id).onclick = () => { ton.an(); ladenAuf('waffe'); };
 $('sZurueck').onclick = () => { ton.klick(); schirm(Z && Z.phase === 'lobby' ? 'lobby' : S.zurueck === 'lobby' ? 'lobby' : 'menue'); };
