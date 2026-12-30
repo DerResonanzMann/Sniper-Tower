@@ -172,7 +172,7 @@ export function baueSzene(canvas, welt) {
 
   // ---- Gras (bei allen gleich, keine Einstellung schaltet es ab)
   const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 }, druckU = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) };
-  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.vertexShader = 'uniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0;\n for (int i = 0; i < 16; i++) { druck = min(druck, mix(1.0, smoothstep(0.2, 1.05, distance(ipos, uDruck[i].xy)), uDruck[i].z)); }\n transformed.y *= mix(0.2, 1.0, druck);\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * position.y;\n#endif'); };
+  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.vertexShader = 'uniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0;\n for (int i = 0; i < 16; i++) { druck = min(druck, mix(1.0, smoothstep(0.35, 1.75, distance(ipos, uDruck[i].xy)), uDruck[i].z)); }\n transformed.y *= mix(0.1, 1.0, druck);\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * position.y;\n#endif'); };
   const N1 = 46000, N2 = 15000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2);
   let gi = 0;
   const setze = (x, z) => {
@@ -279,8 +279,8 @@ export function baueSzene(canvas, welt) {
     const n = Math.min(liste.length, 1600);
     for (let i = 0; i < n; i++) {
       const [x, z, s] = liste[i], stark = s === 2;
-      dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 1.8 : 1.3, stark ? .42 : .3, stark ? 1.8 : 1.3); dummy.updateMatrix();
-      spuren.setMatrixAt(i, dummy.matrix); spuren.setColorAt(i, farbe.setHex(stark ? 0xd9d38a : 0xa9b072));
+      dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 2.3 : 1.7, stark ? .42 : .3, stark ? 2.3 : 1.7); dummy.updateMatrix();
+      spuren.setMatrixAt(i, dummy.matrix); spuren.setColorAt(i, farbe.setHex(stark ? 0xe9e2a0 : 0xc4c888));
     }
     spuren.count = n; spuren.instanceMatrix.needsUpdate = true; if (spuren.instanceColor) spuren.instanceColor.needsUpdate = true;
   }
@@ -347,7 +347,7 @@ export function faserMaterial() {
   if (faserMat) return faserMat;
   return faserMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true, vertexColors: true, side: THREE.DoubleSide });
 }
-export const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .42, depthWrite: false });
+export const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .62, depthWrite: false });
 const figDeko = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const rotMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.BackSide, transparent: true, opacity: .6, depthTest: false, depthWrite: false });
 export function baueFigur(seed, look) {
