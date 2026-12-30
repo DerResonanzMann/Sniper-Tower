@@ -58,18 +58,18 @@ function kroneGeo(typ, seed, sparsam = false) {
 }
 
 // ---- Pflanzen aus Emberfolk (Olivers Bauapp): Tannen, Kiefern, Büsche. Ein Stoff je Texturschicht, Schnee legt sich nach Lage der Flächen darauf
-const EF_NAMEN = [23, 32, 35, 52, 58, 61, 73, 90, 92, 93, 94, 97];
+const EF_NAMEN = [18, 22, 23, 32, 52, 58, 61, 73, 90, 92, 94, 97, 164];
 async function ladeEf(N, winter) {
   const [g, ...tex] = await Promise.all([new Promise((ok, nein) => GL.load('./modelle/ef_pflanzen.glb', ok, undefined, nein)), ...EF_NAMEN.map(n => new Promise((ok, nein) => TL.load('./tex/ef_' + n + '.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; ok(t); }, undefined, nein)))]);
   const T = {}; EF_NAMEN.forEach((n, i) => T[n] = tex[i]); const stoffe = {}, schnee = { value: winter ? 1 : 0 };
   const RAUSCH = 'float efH(vec3 i){return fract(sin(dot(i,vec3(12.9,78.2,37.7)))*43758.5);}\nfloat efR(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(efH(i),efH(i+vec3(1,0,0)),f.x),mix(efH(i+vec3(0,1,0)),efH(i+vec3(1,1,0)),f.x),f.y),mix(mix(efH(i+vec3(0,0,1)),efH(i+vec3(1,0,1)),f.x),mix(efH(i+vec3(0,1,1)),efH(i+vec3(1,1,1)),f.x),f.y),f.z);}\n';
   const stoff = (name, schnitt = 0) => { const sk = name + '|' + schnitt; if (stoffe[sk]) return stoffe[sk]; const [, la, art] = name.split('_'), blatt = art === '1';
-    const m = new THREE.MeshLambertMaterial({ map: T[la] || null, vertexColors: true, side: THREE.DoubleSide }); if (blatt) { m.alphaTest = .38; m.alphaToCoverage = true; m.color.setRGB(1.02, 1.0, .86); }
+    const m = new THREE.MeshLambertMaterial({ map: T[la] || null, vertexColors: true, side: THREE.DoubleSide }); if (blatt) { m.alphaTest = .38; m.alphaToCoverage = true; m.color.setRGB(.7, .76, .6); }
     m.customProgramCacheKey = () => 'ef' + art + (schnitt ? 's' : ''); m.onBeforeCompile = sh => { sh.uniforms.uZeit = N.zeitU; sh.uniforms.uWind = N.windU; sh.uniforms.uSchnee = schnee; sh.uniforms.uWolke = N.wolkeU;
       sh.vertexShader = 'uniform float uZeit;\nuniform float uWind;\nvarying vec3 vEfN;\nvarying vec3 vEfP;\nvarying float vEfY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vEfY = position.y;\n#ifdef USE_INSTANCING\n vEfY = position.y * length(instanceMatrix[1].xyz);\n { vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float hh = max(0.0, position.y), bw = hh * hh * 0.0015 * uWind;\n transformed.x += sin(uZeit * 1.1 + ip.x * .31 + ip.y * .17) * bw' + (blatt ? ' + sin(uZeit * 3.1 + position.x * 5.0 + position.y * 3.0 + ip.x) * 0.014 * uWind' : '') + ';\n transformed.z += cos(uZeit * .9 + ip.x * .23) * bw * .8' + (blatt ? ' + cos(uZeit * 2.7 + position.z * 5.0 + ip.y) * 0.012 * uWind' : '') + ';\n vEfN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal); vEfP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; }\n#else\n vEfN = normalize(mat3(modelMatrix) * normal); vEfP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
       sh.fragmentShader = 'uniform float uSchnee;\nuniform float uZeit;\nuniform float uWolke;\nvarying vec3 vEfN;\nvarying vec3 vEfP;\nvarying float vEfY;\n' + RAUSCH + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + (schnitt ? ' if (vEfY < ' + schnitt.toFixed(2) + ') discard;\n' : '') + ' if (uSchnee > .02) { vec3 on_ = normalize(vEfN); float lum = dot(diffuseColor.rgb, vec3(.3, .5, .2)), r = efR(vEfP * vec3(5., 4., 5.)) * .65 + efR(vEfP * 13.) * .35;\n float sn = ' + (blatt ? '.88 * smoothstep(.5, .92, on_.y * .42 + min(lum * 3.4, .42) + (efR(vEfP * vec3(9., 7., 9.)) - .5) * .75 + (efR(vEfP * 31.) - .5) * .5 + .3)' : 'smoothstep(.35, .7, on_.y + (r - .5) * .3)') + ';\n diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.7, .77, .88), vec3(.92, .94, .98), r * .5 + .5 * on_.y), clamp(sn * uSchnee, 0., 1.)); }\n { vec2 wp = vEfP.xz * .011 + vec2(uZeit * .004, uZeit * .0025); float wk = efR(vec3(wp, 0.)) * .6 + efR(vec3(wp * 2.3 + 5.0, 0.)) * .4; diffuseColor.rgb *= 1.0 - .3 * uWolke * smoothstep(.48, .68, wk); }'); if (blatt) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
     return stoffe[sk] = m; };
-  const P = {}; g.scene.traverse(o => { if (!o.isMesh) return; const n = o.parent && o.parent.isGroup && o.parent.name && o.parent !== g.scene ? o.parent.name : o.name.replace(/_\d+$/, ''); const bl = o.material.name.endsWith('_1'); (P[n] = P[n] || []).push({ geo: o.geometry, mat: stoff(o.material.name), hoch: bl && (n.startsWith('fir') || n.startsWith('pine')) ? stoff(o.material.name, 7.5) : null, blatt: bl }); });
+  const P = {}; g.scene.traverse(o => { if (!o.isMesh) return; const n = o.parent && o.parent.isGroup && o.parent.name && o.parent !== g.scene ? o.parent.name : o.name.replace(/_\d+$/, ''); const bl = o.material.name.endsWith('_1'); (P[n] = P[n] || []).push({ geo: o.geometry, mat: stoff(o.material.name), hoch: bl && /^(fir|pine|oak|birch|maple)/.test(n) ? stoff(o.material.name, 7.5) : null, blatt: bl }); });
   return P;
 }
 
@@ -89,7 +89,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   // ---- Himmel: echtes Panorama (nur die obere Hälfte ist gespeichert), Sonne passend zum Sonnenlicht gedreht
   himmelT.wrapS = THREE.RepeatWrapping; himmelT.wrapT = THREE.ClampToEdgeWrapping; himmelT.repeat.set(1, 2048 / 1100); himmelT.offset.set(0, 1 - 2048 / 1100); himmelT.anisotropy = 1;
   N.himmel.material = new THREE.MeshBasicMaterial({ map: himmelT, side: THREE.BackSide, fog: false, depthWrite: false }); N.himmel.rotation.y = -1.129;
-  const dunst = new THREE.Color(winter ? 0xdde4ea : steppe ? 0xd6cfb4 : ruinen ? 0xb4b6b2 : 0xbfcbd6); szene.fog.color.copy(dunst); if (szene.background && szene.background.isColor) szene.background.copy(dunst);
+  const dunst = new THREE.Color(winter ? 0xdfe6ec : steppe ? 0xd6cfb4 : ruinen ? 0xb4b6b2 : 0xb6c8d4); szene.fog.color.copy(dunst); if (szene.background && szene.background.isColor) szene.background.copy(dunst);
 
   // ---- Waldboden und Rinde
   N.boden.material = mobil ? new THREE.MeshLambertMaterial({ map: bodenD, vertexColors: true }) : new THREE.MeshStandardMaterial({ map: bodenD, normalMap: bodenN, normalScale: new THREE.Vector2(1.3, 1.3), vertexColors: true, roughness: 1, metalness: 0 });
@@ -114,10 +114,13 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   welt.baeume.forEach((b, i) => { const key = (i < welt.nSpiel ? 'i' : 'a') + (istKiefer(b) ? 'k' : 't') + (i % VAR); if (!gruppen.has(key)) gruppen.set(key, []); gruppen.get(key).push([b, i]); });
   if (ef) { // Bäume aus Emberfolk: innen fein, Kulisse grob; Stamm und Krone in einem Modell
     N.staemme.visible = false;
-    for (const [key, liste] of gruppen) { const innen = key[0] === 'i', kie = key[1] === 'k', teileEf = ef[(kie ? 'pine' : 'fir') + key[2] + (innen && !mobil ? '_n' : '_g')] || [];
-      for (const t of teileEf) { const mesh = new THREE.InstancedMesh(t.geo, innen && t.hoch ? t.hoch : t.mat, liste.length); // im Spielfeld sind die Tannen unten ausgeastet, damit man zwischen den Stämmen hindurchsieht
-        liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), s = b.h / 6.6 * (kie ? .98 : 1.04), br = s * (.82 + RB() * .3); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(br, s, br); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
-          const hell = .62 + RB() * .2; farbe.setRGB(hell * (steppe ? 1.2 : 1), hell, hell * (steppe ? .8 : 1)); mesh.setColorAt(n, farbe); });
+    const artVon = b => { if (b.k > .74) return 'pine'; const q = (b.k * 7.31) % 1; return q < .13 ? 'oak' : q < .22 ? 'birch' : q < .32 ? 'maple' : 'fir'; }; // Mischwald wie in Emberfolk
+    const grp = new Map(), fein = !mobil && welt.nSpiel < 520; welt.baeume.forEach((b, i) => { const innen = i < welt.nSpiel, key = artVon(b) + (i % 3) + (innen && fein ? '_n' : '_g') + '|' + (innen ? 1 : 0); if (!grp.has(key)) grp.set(key, []); grp.get(key).push([b, i]); });
+    for (const [key, liste] of grp) { const [name, inn] = key.split('|'), innen = inn === '1', laub = /^(oak|birch|maple)/.test(name);
+      for (const t of (ef[name] || [])) { if (winter && laub && t.blatt) continue; // Laubbäume stehen im Winter kahl
+        const mesh = new THREE.InstancedMesh(t.geo, innen && t.hoch ? t.hoch : t.mat, liste.length); // im Spielfeld sind die Kronen unten ausgeastet, damit man zwischen den Stämmen hindurchsieht
+        liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), s = b.h / 6.8 * (laub ? .86 : 1), br = s * (.82 + RB() * .3); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(br, s, br); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
+          const hell = .6 + RB() * .22, warm = laub ? RB() : 0; farbe.setRGB(hell * (steppe ? 1.2 : 1 + warm * .18), hell, hell * (steppe ? .8 : 1 - warm * .25)); mesh.setColorAt(n, farbe); });
         mesh.castShadow = innen; mesh.receiveShadow = false; mesh.frustumCulled = false; (innen && t.blatt ? N.kronen : szene).add(mesh); } }
   } else
   for (const [key, liste] of gruppen) {
@@ -134,7 +137,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   if (ef) { // Büsche: junge Tannen und Laubsträucher aus Emberfolk
     for (let vi = 0; vi < 3; vi++) { const l = welt.buesche.filter((b, i) => i % 3 === vi), jung = vi < 2;
       for (const t of (ef[jung ? 'fir' + vi + '_g' : 'bush_l'] || [])) { const m = new THREE.InstancedMesh(t.geo, t.mat, l.length);
-        l.forEach((b, n) => { const RB = rng(Math.round(b.x * 31 + b.z * 17) + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .04, b.z); dummy.rotation.set(0, b.k * 40, 0); if (jung) dummy.scale.set(b.r * .62, b.h * 1.25 / 6.6 * 1.6, b.r * .62); else dummy.scale.set(b.r * 1.15, b.h * .8, b.r * 1.15); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); const hell = .68 + RB() * .2; farbe.setRGB(hell, hell, hell); m.setColorAt(n, farbe); });
+        l.forEach((b, n) => { const RB = rng(Math.round(b.x * 31 + b.z * 17) + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .04, b.z); dummy.rotation.set(0, b.k * 40, 0); if (jung) dummy.scale.setScalar(.25 + b.r * .11 + (b.h - 1) * .05); else dummy.scale.set(b.r * 1.15, b.h * .8, b.r * 1.15); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); const hell = .68 + RB() * .2; farbe.setRGB(hell, hell, hell); m.setColorAt(n, farbe); });
         m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); } }
   } else
   { const mB = lebendig(mTA.clone(), true), geoB = [kroneGeo('busch', 301), kroneGeo('busch', 302), kroneGeo('busch', 303)];
@@ -170,7 +173,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   N.grasMat.map = winter ? weissTextur(grasT, .55) : grasT; N.grasMat.alphaTest = .3; N.grasMat.needsUpdate = true;
   { const c = N.grasM.instanceColor.array; for (let i = 0; i < c.length; i += 3) { const mx = Math.max(c[i], c[i + 1], c[i + 2], .001), f = .62; c[i] = (c[i] / mx * f + (1 - f)) * 1.25; c[i + 1] = (c[i + 1] / mx * f + (1 - f)) * 1.25; c[i + 2] = (c[i + 2] / mx * f + (1 - f)) * (winter ? 1.3 : 1.1); } N.grasM.instanceColor.needsUpdate = true; }
 
-  G.renderer.toneMappingExposure = winter ? 1.22 : 1.42;
+  G.renderer.toneMappingExposure = winter ? 1.16 : 1.22;
   if (winter) { N.sonne.color.setHex(0xfff0dc); G.setzeWetter.neu = true; G.setzeWetter('klar'); } // kaltes, weiches Winterlicht und Dunst von Anfang an
   G.renderer.shadowMap.needsUpdate = true;
   return true;
