@@ -3,7 +3,7 @@ import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFA
 import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.7.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -15,7 +15,11 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const TOUCH = matchMedia('(pointer:coarse)').matches;
 
 const welt = baueWelt(7);
-const G = baueSzene($('c'), welt);
+let G;
+try { G = baueSzene($('c'), welt); } catch (e) {
+  document.body.insertAdjacentHTML('beforeend', '<div class="schicht" style="z-index:9;background:#12160d"><div class="karte"><h2>Sniper Tower</h2><p>' + W('Dieser Browser kann die 3D-Grafik nicht starten (WebGL fehlt oder ist abgeschaltet). Probier einen aktuellen Browser wie Chrome, Edge, Firefox oder Safari.', 'This browser cannot start the 3D graphics (WebGL is missing or switched off). Try a current browser such as Chrome, Edge, Firefox or Safari.') + '</p></div></div>');
+  throw e;
+}
 
 // ---------------------------------------------------------------- Profil, Spind, Waffentisch
 const LADEN = {
@@ -145,8 +149,9 @@ function meldeLobby(sofort) {
   if (!istHost || BC || !netz.online || !partie) return;
   if (!netz.oeffentlich) { if (netz.gemeldet) { netz.gemeldet = false; rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }).catch(() => { }); } return; }
   const menschen = [...partie.sp.values()].filter(p => !p.bot).length, status = partie.phase === 'lobby' ? 'lobby' : 'spiel', stand = menschen + status;
-  if (!sofort && stand === meldeStand && S.zeit - (netz.meldeT || 0) < 14) return;
-  meldeStand = stand; netz.meldeT = S.zeit;
+  const jetzt = performance.now(); // nicht S.zeit: die steht still, wenn der Tab im Hintergrund ist
+  if (!sofort && stand === meldeStand && jetzt - (netz.meldeT || -1e9) < 14000) return;
+  meldeStand = stand; netz.meldeT = jetzt;
   rpc('st_lobby_melden', { p_code: netz.code, p_geheim: netz.geheim, p_name: spielerName, p_spieler: menschen, p_status: status, p_version: VERSION }).then(() => { netz.gemeldet = true; netz.meldeFehler = false; }).catch(() => { netz.meldeFehler = true; });
 }
 addEventListener('pagehide', () => { if (netz.gemeldet) rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }, true).catch(() => { }); });
