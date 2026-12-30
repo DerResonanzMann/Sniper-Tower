@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.35.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.35.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -567,7 +567,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
   function setzeTageszeit(t) { if (t === tagZeit) return; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); tagZeit = t; setzeWetter.neu = true; setzeWetter(wetter); schwadenMat.color.setHex(t === 'nacht' ? 0x5a6a80 : 0xe8eef2); }
   setzeWetter.neu = true; setzeWetter('klar'); // Dunst, Wolkenschleier und Winterflocken gelten auch gleich zu Beginn bei klarem Wetter
   function wetterTick(dt) {
-    schwadenGr.rotation.y += dt * .0035 * windU.value; driftTick(); renderer.toneMappingExposure = (renderer.belichtungBasis || 1.08) * (tagZeit === 'nacht' ? (KT === 'winter' ? .42 : .9) : 1); // nachts wird das ganze Bild dunkler belichtet, Schnee strahlt sonst zu hell
+    schwadenGr.rotation.y += dt * .0035 * windU.value; driftTick(); { const weit = szene.fog.near >= 300, nf = tagZeit === 'nacht' ? (KT === 'winter' ? .42 : .9) : 1; renderer.toneMappingExposure = (renderer.belichtungBasis || 1.08) * (weit ? Math.max(nf, tagZeit === 'nacht' ? .8 : 1) * (wetter === 'klar' ? 1 : 1.25) * (tagZeit === 'daemmerung' ? 1.3 : 1) : nf); } // in der Übersicht (Startpunktwahl, Zuschauer) wird heller belichtet, damit man die Lage erkennt // nachts wird das ganze Bild dunkler belichtet, Schnee strahlt sonst zu hell
     if (wetter !== 'klar' || tagZeit !== 'tag') { szene.fog.color.copy(wetterDunst); if (szene.background && szene.background.isColor) szene.background.copy(wetterDunst); }
     if (himmel.material.color) himmel.material.color.setScalar(himmelF + blitz * .8);
     if (wetter === 'gewitter') { blitzT -= dt; if (blitzT <= 0) { blitzT = 5 + Math.random() * 10; blitz = 1; if (donnerFn) donnerFn(); } }

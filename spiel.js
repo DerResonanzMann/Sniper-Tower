@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.35.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.35.0';
-import { ton } from './ton.js?v=0.35.0';
-import { veredle } from './natur.js?v=0.35.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.35.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.35.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.35.1';
+import { ton } from './ton.js?v=0.35.1';
+import { veredle } from './natur.js?v=0.35.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.35.1';
 
-export const VERSION = '0.35.0';
+export const VERSION = '0.35.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -686,6 +686,13 @@ function kamModus() {
   return 'schleicher';
 }
 const FOV = [55, 20, 7.5];
+// Wer durch Schlamm, Schnee oder Sand kriecht, wird davon nach und nach eingefärbt (jeder Rechner zählt das für die Figuren, die er sieht)
+const SCHMUTZ = { schlamm: new THREE.Color(.3, .21, .13), winter: new THREE.Color(1.55, 1.6, 1.68), steppe: new THREE.Color(1.15, .98, .7), wald: new THREE.Color(.5, .42, .3) };
+function schmutzTick(f, weg) { if (!Z || Z.phase === 'spawn' || Z.phase === 'lobby') { if (f.schmutz) { f.schmutz = 0; f.schmutzAlt = -1; } else return; }
+  const nass = Z ? Z.na || 0 : 0, art = nass > .15 ? 'schlamm' : aktKarte === 'winter' ? 'winter' : aktKarte === 'steppe' ? 'steppe' : 'wald', rate = art === 'schlamm' ? .035 * (.4 + nass) : art === 'winter' ? .022 : art === 'steppe' ? .016 : .006;
+  if (weg > 0 && f.lebt && f.h !== 2) { f.schmutz = Math.min(1, (f.schmutz || 0) + weg * rate); f.schmutzArt = art; }
+  const st = Math.round((f.schmutz || 0) * 40) / 40; if (st === f.schmutzAlt && f.schmutzFig === f.fig) return; f.schmutzAlt = st; if (f.schmutzFig !== f.fig) { f.schmutzFig = f.fig; f.schmutzMat = []; f.fig.grp.traverse(o => { if (o.isMesh && o.material && o.material.color) f.schmutzMat.push([o.material, o.material.color.clone()]); }); }
+  const ziel = SCHMUTZ[f.schmutzArt || art], k = st * (f.schmutzArt === 'schlamm' ? .72 : .5); for (const [m, c0] of f.schmutzMat) m.color.copy(c0).lerp(ziel, k); }
 function visierTick(modus) {
   const visierProbe = modus === 'laden' && S.laden === 'waffe' && !!S.visierProbe; zeig($('visier'), modus === 'sniper' || visierProbe);
   { const v = $('visier'), ziel = visierProbe ? document.body : $('hud'); if (v.parentNode !== ziel) { if (visierProbe) document.body.insertBefore(v, $('laden')); else ziel.insertBefore(v, ziel.firstChild); } } // im Waffentisch liegt das Zielfernrohr über dem Bild, obwohl die Spielanzeige aus ist
@@ -797,7 +804,7 @@ function hud(modus) {
     else info = Z.runde === 1 ? W('Such dir ein Versteck in Zone 1, ganz außen.', 'Find a hiding place in zone 1, the outer ring.') : me.zs === 2 ? W('Erreiche die letzte Zone am Turm!', 'Reach the last zone at the tower!') : W('Du darfst bis Zone ', 'You may advance to zone ') + zNr(Math.max(1, me.zs - 1)) + '.';
     if (lebt) unten = (S.schnell || E.tasten.has('ShiftLeft') ? W('Schnell kriechen: laut und mit Spur', 'Fast crawl: loud and leaves a trail') : W('Langsam kriechen: leise, keine Spur. Büsche knacken trotzdem.', 'Slow crawl: quiet, no trail. Bushes still snap.')) + (TOUCH ? '' : W(' Mausrad: Kamera zoomen.', ' Wheel: zoom camera.'));
   } else if (p === 'sniper') {
-    if (!sn && !lebt) unten = TOUCH ? W('Freie Kamera: links fliegen, rechts umsehen, + und − vor und zurück. Gelb ist das Blickfeld des Snipers.', 'Free camera: fly on the left, look on the right, + and − forward and back. Yellow is the sniper\'s field of view.') : W('Freie Kamera: Maus umsehen, WASD fliegen, Leertaste hoch, C runter, Shift schnell. Gelb ist das Blickfeld des Snipers.', 'Free camera: mouse look, WASD fly, Space up, C down, Shift fast. Yellow is the sniper\'s field of view.');
+    if (!sn && !lebt) unten = TOUCH ? W('Lageansicht: ein Finger verschiebt, zwei Finger zoomen und drehen. Gelb ist das Blickfeld des Snipers.', 'Overview: one finger pans, two fingers zoom and rotate. Yellow is the sniper\'s field of view.') : W('Lageansicht: WASD verschieben, Maus drehen, Mausrad zoomen. Gelb ist das Blickfeld des Snipers.', 'Overview: WASD to pan, mouse to rotate, wheel to zoom. Yellow is the sniper\'s field of view.');
     titel = (Z.fin ? W('FINALE · ', 'FINAL · ') : '') + (sn ? W('Finde die Schleicher', 'Find the sneakers') : lebt ? (me.a ? W('AUFGEKLÄRT: Sprinte raus!', 'EXPOSED: sprint out!') : (me.ge ? W('AUFGEDECKT: Still liegen!', 'SPOTTED: hold still!') : W('Kriechen erlaubt, aber nicht in seinem Blick', 'You may crawl, but not while he looks your way'))) : W('Der Sniper sucht', 'The sniper is searching'));
     info = (sn ? W('Schüsse: ', 'Shots: ') + Z.schuesse : W('Sniper hat noch ', 'Sniper has ') + Z.schuesse + W(' Schuss', ' shots left')) + ' · ' + W('Runde ', 'Round ') + Z.runde;
     if (!sn && lebt && S.flare > .45) info = W('Das Zielfernrohr blitzt: Er schaut in deine Richtung. Nicht bewegen!', 'The scope is glinting: he is looking your way. Do not move!');
@@ -897,7 +904,7 @@ function bild(jetzt) {
     if (leiche && !f.marker && f.da) f.marker = G.setzeMarker(f.x, f.z);
     f.fig.grp.visible = sichtbar && !leiche;
     if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y, f.z); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? -f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.h);
-    { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
+    { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; schmutzTick(f, Math.min(vv, 8) * dt); if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich);
     { const nachtSicht = !!Z && Z.tz === 'nacht' && !istSniper() && Z.phase !== 'lobby' && Z.phase !== 'ende' && f.lebt && sichtbar && !leiche; if (nachtSicht && !f.glimm) { f.glimm = G.glimm(f.farbe || '#ffffff'); G.szene.add(f.glimm); } if (f.glimm) { f.glimm.visible = nachtSicht && id !== ich; f.glimm.position.set(f.x, y + .35, f.z); } if (id === ich) G.setzeEigenlicht(nachtSicht && modus === 'schleicher' ? [f.x, y, f.z] : null, f.farbe || '#ffffff'); }
@@ -912,7 +919,7 @@ function bild(jetzt) {
   G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt); G.setzeNass(Z && Z.phase !== 'lobby' ? Z.na || 0 : 0); G.setzeLichter(Z && S.schirm === 'spiel' && Z.phase !== 'lobby' && Z.tz === 'nacht' ? Z.li || [] : []);
   { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
   G.turmSichtbar(true);
-  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); // der Sniper sieht die Zonengrenzen als Linien auf dem Boden statt als schwebende Striche turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
+  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   kamera(dt, modus); visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
