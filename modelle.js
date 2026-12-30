@@ -106,7 +106,7 @@ export function baueSkinFigur(seed, look) {
       beinL.rotation.x += -s * .95 * w; beinR.rotation.x += s * .95 * w; knieL.rotation.x += Math.max(0, -s) * 1.1 * w + .15 * w; knieR.rotation.x += Math.max(0, s) * 1.1 * w + .15 * w;
       armL.rotation.x += s * .8 * w; armR.rotation.x += -s * .8 * w; huefte.rotation.x += .18 * w;
     }
-    const lg = h0 === 0 || tot; fleck.scale.set(lg ? .7 : .4, lg ? 1.35 : .4, 1); ring.position.y = lg ? .5 : 1.9; ring.rotation.z += dt * 2;
+    const lg = h0 === 0 || tot; fleck.scale.set(lg ? 1.05 : .45, lg ? 1.7 : .45, 1); ring.position.y = lg ? .5 : 1.9; ring.rotation.z += dt * 2;
   }
   animiere(0, 0);
   return { grp, animiere, haltung(h) { h0 = h === 2 ? 2 : 0; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };

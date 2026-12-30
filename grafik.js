@@ -176,7 +176,7 @@ export function baueSzene(canvas, welt) {
   const N1 = 46000, N2 = 15000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2);
   let gi = 0;
   const setze = (x, z) => {
-    const h = gras(x, z) * (.8 + R() * .4), b = .9 + R() * .8;
+    const h = gras(x, z) * (.8 + R() * .4) * .55, b = .9 + R() * .8; // Gras niedriger, damit liegende Schleicher herausragen
     dummy.position.set(x, hoehe(x, z) - .03, z); dummy.rotation.set(0, R() * 3.14, 0); dummy.scale.set(b, h, b); dummy.updateMatrix();
     grasM.setMatrixAt(gi, dummy.matrix); const rg = region(x, z), P2 = rg > .38 ? ANZUG_FARBEN.trocken : rg < -.42 ? ANZUG_FARBEN.kiefer : PAL;
     grasM.setColorAt(gi, farbe.setHex(P2[Math.floor(R() * P2.length)]).multiplyScalar((R() < .12 ? 1.2 : 1) * (.8 + R() * .35))); gi++;
@@ -247,10 +247,10 @@ export function baueSzene(canvas, welt) {
   const richtSchilder = [];
   function setzeRichtungen(namen) { // [N, NO, O, SO, S, SW, W, NW]
     for (const s of richtSchilder) { ueber.remove(s); s.material.map.dispose(); s.material.dispose(); } richtSchilder.length = 0;
-    for (const r of [K.GR[K.GR.length - 1]]) for (let i = 0; i < 8; i++) { // nur am Ring der letzten Zone vor dem Turm
+    for (const r of [(K.R + K.GR[0]) / 2]) for (let i = 0; i < 8; i++) { // mitten in der äußersten Zone, in der die Schleicher starten
       const haupt = i % 2 === 0;
       const a = i * Math.PI / 4, x = Math.sin(a) * r, z = -Math.cos(a) * r, s = schild(namen[i], haupt ? '#f6efc6' : '#cfc79a');
-      const g = r * (haupt ? .5 : .36); s.scale.set(g, g / 8, 1); s.material.opacity = .8; s.position.set(x, hoehe(x, z) + 1.2 + g / 16, z); ueber.add(s); richtSchilder.push(s);
+      const g = r * (haupt ? .34 : .24); s.scale.set(g, g / 8, 1); s.material.opacity = .8; s.position.set(x, hoehe(x, z) + 1.2 + g / 16, z); ueber.add(s); richtSchilder.push(s);
     }
   }
   const keilMat = new THREE.MeshBasicMaterial({ color: 0xe2452f, transparent: true, opacity: .42, depthTest: false, side: THREE.DoubleSide });
@@ -357,7 +357,7 @@ export function faserMaterial() {
   if (faserMat) return faserMat;
   return faserMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true, vertexColors: true, side: THREE.DoubleSide });
 }
-export const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .62, depthWrite: false });
+export const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .74, depthWrite: false });
 const figDeko = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const rotMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.BackSide, transparent: true, opacity: .6, depthTest: false, depthWrite: false });
 export function baueFigur(seed, look) {
