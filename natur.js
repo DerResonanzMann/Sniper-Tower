@@ -23,33 +23,34 @@ async function teile(url, norm = 'radius') {
 }
 function pflanzenMat(m) { m.side = THREE.DoubleSide; m.transparent = false; m.alphaTest = .4; m.alphaToCoverage = true; m.roughness = 1; m.metalness = 0; return m; }
 
-// Baumkrone aus Zweigkarten. Atlas: linke Hälfte Zweig von der Seite (Stamm unten), rechte Hälfte Astkranz von oben.
-function kroneGeo(typ, seed) {
-  const R = rng(seed), pos = [], uv = [], nor = [], idx = [], H = 15, KR = 3.3;
-  const v = new THREE.Vector3(), e = new THREE.Euler(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3();
-  function karte(mat, u0, u1, nx, ny, nz) { // Einheitskarte: x -.5..+.5, y 0..1 (Fuß bei y = 0)
+// Baumkrone aus Zweigkarten. Atlas: linke Hälfte Zweig von der Seite (Stamm unten), rechte Hälfte Astkranz von oben (Mitte dicht).
+// Jede Karte hat Vorder- und Rückseite mit derselben Normalen (nach außen und oben), damit kein Baum schwarz wird.
+function kroneGeo(typ, seed, sparsam = false) {
+  const R = rng(seed), pos = [], uv = [], nor = [], idx = [], H = 15, KR = 3.3, v = new THREE.Vector3(), s = new THREE.Vector3();
+  function ecke(x, y, z, u, w) { pos.push(x, y, z); uv.push(u, w); const l = Math.hypot(x, z) || 1; nor.push(x / l * .75, .66, z / l * .75); }
+  function karte(mat, u0, u1) { // Einheitskarte: x -.5..+.5, y 0..1 (Fuß bei y = 0)
     const b = pos.length / 3;
-    for (const [x, y, u, w] of [[-.5, 0, u0, 0], [.5, 0, u1, 0], [.5, 1, u1, 1], [-.5, 1, u0, 1]]) { v.set(x, y, 0).applyMatrix4(mat); pos.push(v.x, v.y, v.z); uv.push(u, w); const l = Math.hypot(v.x, v.z) || 1; nor.push(v.x / l * .55 + nx, .8 + ny, v.z / l * .55 + nz); }
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    for (const [x, y, u, w] of [[-.5, 0, u0, 0], [.5, 0, u1, 0], [.5, 1, u1, 1], [-.5, 1, u0, 1]]) { v.set(x, y, 0).applyMatrix4(mat); ecke(v.x, v.y, v.z, u, w); }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2);
   }
-  const tanne = typ === 'tanne', busch = typ === 'busch', stufen = busch ? 5 : tanne ? 22 : 11, y0 = busch ? .12 : tanne ? .4 : .58;
+  function kern(yA, yB, rA, rB, seiten = 8) { // dichter Kern, damit man nicht durch die Krone sieht
+    const b = pos.length / 3;
+    for (let i = 0; i <= seiten; i++) { const a = i / seiten * 6.2832, c = Math.cos(a), sn = Math.sin(a), u = .64 + (i % 2) * .22; ecke(c * rA, yA, sn * rA, u, .36); ecke(c * rB, yB, sn * rB, u, .64); }
+    for (let i = 0; i < seiten; i++) { const o = b + i * 2; idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o, o + 2, o + 1, o + 2, o + 3, o + 1); }
+  }
+  const tanne = typ === 'tanne', busch = typ === 'busch', stufen = busch ? 5 : tanne ? (sparsam ? 12 : 20) : (sparsam ? 6 : 9), y0 = busch ? .1 : tanne ? .4 : .6, y1 = busch ? .9 : .95, proStufe = sparsam ? 6 : 8;
+  const radius = u => busch ? KR * Math.sin(Math.PI * (.3 + u * .6)) : tanne ? KR * (1 - u * .9) : KR * 1.05 * Math.sin(Math.PI * (.25 + u * .65));
   for (let t = 0; t < stufen; t++) {
-    const u = t / (stufen - 1), y = H * (y0 + u * (.97 - y0)), r = busch ? KR * Math.sin(Math.PI * (.3 + u * .62)) * (.85 + R() * .3) : tanne ? KR * Math.pow(1 - u * .93, .8) * (.85 + R() * .3) : KR * 1.05 * Math.sin(Math.PI * (.22 + u * .7)) * (.8 + R() * .35);
-    // Astkranz von oben, leicht geneigt
-    e.set(-Math.PI / 2 + (R() - .5) * .25, R() * 6.28, (R() - .5) * .25, 'YXZ'); q.setFromEuler(e); s.set(r * 2.25, r * 2.25, 1); v.set(0, y, 0);
-    m.compose(v, q, s); m.multiply(new THREE.Matrix4().makeTranslation(0, -.5, 0)); karte(m, .5, 1, 0, 0, 0);
-    // einzelne Äste, die nach außen hängen
-    const n = busch ? 7 : tanne ? 7 : 6, a0 = R() * 6.28;
-    for (let k = 0; k < n; k++) {
-      const a = a0 + k / n * 6.2832 + (R() - .5) * .5, hang = busch ? -.5 + R() * .5 : tanne ? .18 + (1 - u) * .32 + R() * .15 : -.1 + R() * .4, l = r * (1.05 + R() * .3), roll = (R() - .5) * 1.5;
-      // Karte liegt: lokale y-Achse zeigt nach außen und leicht nach unten, um die eigene Achse verdreht
+    const u = t / (stufen - 1), y = H * (y0 + u * (y1 - y0)), r = radius(u) * (.88 + R() * .24), a0 = R() * 6.28;
+    for (let k = 0; k < proStufe; k++) {
+      const a = a0 + k / proStufe * 6.2832 + (R() - .5) * .4, hang = busch ? -.55 + R() * .5 : tanne ? .28 - u * .5 + (R() - .5) * .2 : -.3 + R() * .45, l = r * (1.08 + R() * .25), roll = (R() - .5) * 1.1;
       const mm = new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeRotationZ(-(Math.PI / 2 + hang))).multiply(new THREE.Matrix4().makeRotationY(roll));
-      mm.scale(s.set(l * .78, l, 1)); mm.setPosition(Math.cos(a) * .12, y + (R() - .5) * .25, Math.sin(a) * .12); karte(mm, 0, .5, 0, 0, 0);
+      mm.scale(s.set(l * .82, l, 1)); mm.setPosition(Math.cos(a) * .1, y + (R() - .5) * .3, Math.sin(a) * .1); karte(mm, 0, .5);
     }
   }
-  // Wipfel: zwei gekreuzte aufrechte Karten
-  if (busch) for (let k = 0; k < 6; k++) { const mm = new THREE.Matrix4().makeRotationY(k * Math.PI / 6 + .4); mm.scale(s.set(KR * 1.9, H * 1.05, 1)); mm.setPosition(0, 0, 0); karte(mm, 0, .5, 0, .3, 0); }
-  else for (let k = 0; k < 2; k++) { const mm = new THREE.Matrix4().makeRotationY(k * Math.PI / 2 + .4); mm.scale(s.set(H * .16, H * .2, 1)); mm.setPosition(0, H * .82, 0); karte(mm, 0, .5, 0, .3, 0); }
+  if (busch) { kern(H * .05, H * .8, KR * .55, KR * .12); for (let k = 0; k < 6; k++) { const mm = new THREE.Matrix4().makeRotationY(k * Math.PI / 6 + .4); mm.scale(s.set(KR * 1.9, H * 1.05, 1)); karte(mm, 0, .5); } }
+  else { if (tanne) kern(H * y0, H * .93, KR * .5, KR * .05); else kern(H * .62, H * .95, KR * .55, KR * .3);
+    for (let k = 0; k < 3; k++) { const mm = new THREE.Matrix4().makeRotationY(k * Math.PI / 3 + .4); mm.scale(s.set(H * .15, H * .19, 1)); mm.setPosition(0, H * .83, 0); karte(mm, 0, .5); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.normalizeNormals();
   g.scale(1 / KR, 1 / H, 1 / KR); g.computeBoundingSphere(); return g;
 }
@@ -77,18 +78,18 @@ export async function veredle(G, welt, mobil = false) {
   N.staemme.instanceColor.needsUpdate = true;
 
   // ---- Baumkronen aus fotorealen Zweigkarten
-  const kronenMat = (vorlage, map) => { vorlage.map = map; vorlage.alphaTest = .42; vorlage.needsUpdate = true; return vorlage; };
+  const kronenMat = (vorlage, map) => { vorlage.map = map; vorlage.alphaTest = .42; vorlage.side = THREE.FrontSide; vorlage.needsUpdate = true; return vorlage; };
   const mTI = kronenMat(N.nadelInnen, tanneT), mKI = kronenMat(N.laubInnen, kieferT), mTA = mTI.clone(), mKA = mKI.clone(); mTA.transparent = mKA.transparent = false; mTA.opacity = mKA.opacity = 1; mTA.depthWrite = mKA.depthWrite = true;
   N.nadelMat.map = fernT; N.nadelMat.needsUpdate = true; // ferner Wald (Kulisse)
   for (const o of [N.innen.nadel, N.innen.laub, N.aussen.nadel, N.aussen.laub]) o.visible = false;
-  const VAR = 3, geoT = [], geoK = []; for (let i = 0; i < VAR; i++) { geoT.push(kroneGeo('tanne', 100 + i)); geoK.push(kroneGeo('kiefer', 200 + i)); }
+  const VAR = 3, geoT = [], geoK = []; for (let i = 0; i < VAR; i++) { geoT.push(kroneGeo('tanne', 100 + i, mobil)); geoK.push(kroneGeo('kiefer', 200 + i, mobil)); }
   const gruppen = new Map();
   welt.baeume.forEach((b, i) => { const key = (i < welt.nSpiel ? 'i' : 'a') + (istKiefer(b) ? 'k' : 't') + (i % VAR); if (!gruppen.has(key)) gruppen.set(key, []); gruppen.get(key).push([b, i]); });
   for (const [key, liste] of gruppen) {
     const innen = key[0] === 'i', kie = key[1] === 'k', geo = (kie ? geoK : geoT)[+key[2]], mesh = new THREE.InstancedMesh(geo, innen ? (kie ? mKI : mTI) : (kie ? mKA : mTA), liste.length);
     liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), y = hoehe(b.x, b.z), kr = (kie ? 3.1 : 2.9) + RB() * 1.3;
       dummy.position.set(b.x, y, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(kr, b.h * (kie ? .98 : 1.08), kr); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
-      mesh.setColorAt(n, farbe.setRGB(.82 + RB() * .22, .9 + RB() * .2, .78 + RB() * .2).multiplyScalar(kie ? 1.25 : 1.15)); });
+      mesh.setColorAt(n, farbe.setRGB(.66 + RB() * .2, .84 + RB() * .2, .66 + RB() * .2).multiplyScalar((kie ? 1.02 : .92) * (.82 + RB() * .3))); });
     mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; (innen ? N.kronen : szene).add(mesh);
   }
 
