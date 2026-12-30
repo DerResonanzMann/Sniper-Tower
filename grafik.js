@@ -80,7 +80,10 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   if (KT === 'ruinen') { c1.setHex(0x6a6652); c2.setHex(0x77705c); c4.setHex(0x8a8470); c5.setHex(0x55544a); }
   if (KT === 'steppe') { c1.setHex(0x8a7a3c); c2.setHex(0x9a8848); c4.setHex(0xb09a54); c5.setHex(0x6e6a34); }
   else if (KT === 'winter') { c1.setHex(0xdfe6ee); c2.setHex(0xcfd8e2); c4.setHex(0xe9eef4); c5.setHex(0xb9c6d2); c3.setHex(0xd88a7a); }
+  let decke = null;
+  function bodenFarbe(x, z) { const n = .5 + .5 * Math.sin(x * .09 + Math.sin(z * .05) * 3) * Math.cos(z * .08), rg = region(x, z); farbe.copy(c1).lerp(c2, .1 + n * .35); if (rg > .38) farbe.lerp(c4, .55); else if (rg < -.42) farbe.lerp(c5, .6); farbe.multiplyScalar(.88 + .2 * Math.sin(x * .06 + z * .045)); return farbe; }
   function faerbeBoden(sek) {
+    if (decke) decke.visible = sek == null;
     for (let i = 0; i < bp.length; i += 3) {
       const x = bp[i], z = bp[i + 2], n = .5 + .5 * Math.sin(x * .09 + Math.sin(z * .05) * 3) * Math.cos(z * .08);
       { const rg = region(x, z); farbe.copy(c1).lerp(c2, .1 + n * .35); if (rg > .38) farbe.lerp(c4, .55); else if (rg < -.42) farbe.lerp(c5, .6); const rr0 = Math.hypot(x, z); if (rr0 > RMAX) farbe.lerp(c5, Math.min(.85, (rr0 - RMAX) / 120)); } farbe.multiplyScalar(.88 + .2 * Math.sin(x * .06 + z * .045));
@@ -294,7 +297,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     // Spurkarte neu malen: gepresster Boden als weiche Linien je Spieler. Der Bodenshader dunkelt dort ab und kippt die Normalen, so wirkt die Rinne plastisch und wird richtig beleuchtet.
     { const f = SPG / (2 * SPR), je = new Map(); spurX.filter = 'none'; spurX.globalCompositeOperation = 'source-over'; spurX.fillStyle = '#000'; spurX.fillRect(0, 0, SPG, SPG); spurX.lineCap = spurX.lineJoin = 'round';
       for (let i = 0; i < n; i++) { const e = liste[i], k = e[3] == null ? 'x' : e[3]; if (!je.has(k)) je.set(k, []); je.get(k).push(e); }
-      for (const [breite, alpha, blur] of [[1.5, .4, 2.5], [.7, .95, .8]]) { try { spurX.filter = `blur(${blur}px)`; } catch (e) { } spurX.strokeStyle = `rgba(255,255,255,${alpha})`; spurX.lineWidth = Math.max(1.6, breite * f);
+      for (const [breite, alpha, blur] of [[1.5, .4, 2.5], [.7, .95, .8]]) { try { spurX.filter = `blur(${blur * SPG / 1024}px)`; } catch (e) { } spurX.strokeStyle = `rgba(255,255,255,${alpha})`; spurX.lineWidth = Math.max(1.6, breite * f);
         for (const pfad of je.values()) { spurX.beginPath(); for (let i = 0; i < pfad.length; i++) { const px = (pfad[i][0] + SPR) * f, pz = (pfad[i][1] + SPR) * f, sprung = i === 0 || Math.hypot(pfad[i][0] - pfad[i - 1][0], pfad[i][1] - pfad[i - 1][1]) > 3.2; if (sprung) { spurX.moveTo(px, pz); spurX.lineTo(px + .01, pz); } else spurX.lineTo(px, pz); } spurX.stroke(); } }
       spurX.filter = 'none'; spurTex.needsUpdate = true; if (KT !== 'wald') { spuren.count = 0; return; } }
     for (let i = 0; i < n; i++) {
@@ -329,7 +332,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   }
   function raeumeMarker() { for (const m of marker) szene.remove(m); marker.length = 0; }
   function tickEffekte(dt) {
-    zeitU.value += dt * (.6 + windU.value * .4); himmel.position.copy(kamera.position); wetterTick(dt);
+    zeitU.value += dt * (.6 + windU.value * .4); himmel.position.copy(kamera.position); wetterTick(dt); deckeTick(dt);
     if (schuetzeTick && schuetze.visible && turm.visible) schuetzeTick(dt);
     rueck *= Math.exp(-dt * 7); if (!schuetze.userData.film) schuetze.rotation.x = -rueck * .14; schuetze.position.y = K.TURM + .08 + Math.sin(zeitU.value * 1.3) * .008;
     for (let i = effekte.length - 1; i >= 0; i--) {
@@ -361,15 +364,30 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     const mg = verschmelze(teile.map(t => ({ g: t.g, m: t.m }))); const mauer = new THREE.Mesh(mg, new THREE.MeshLambertMaterial({ map: mtx })); mauer.castShadow = true; mauer.receiveShadow = true; szene.add(mauer);
   }
   // ---- Kriechspuren in Schnee und Sand: flache, dunklere Mulden
-  const SPG = 1024, SPR = K.R + 4, spurC = document.createElement('canvas'); spurC.width = spurC.height = SPG; const spurX = spurC.getContext('2d', { willReadFrequently: false }); spurX.fillStyle = '#000'; spurX.fillRect(0, 0, SPG, SPG);
+  const grob = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
+  const DH = KT === 'winter' ? .16 : KT === 'steppe' ? .07 : 0, DN = grob ? 128 : 256, DZ = grob ? .36 : .18, DR = DN * DZ / 2, deckeU = { value: new THREE.Vector2(DH, DR) };
+  const SPG = DH && !grob ? 2048 : 1024, SPR = K.R + 4, spurC = document.createElement('canvas'); spurC.width = spurC.height = SPG; const spurX = spurC.getContext('2d', { willReadFrequently: false }); spurX.fillStyle = '#000'; spurX.fillRect(0, 0, SPG, SPG);
   const spurTex = new THREE.CanvasTexture(spurC); spurTex.flipY = false; spurTex.generateMipmaps = false; spurTex.minFilter = THREE.LinearFilter; spurTex.magFilter = THREE.LinearFilter;
   const spurU = { value: spurTex }, spurM = { value: new THREE.Vector3(1 / (2 * SPR), KT === 'winter' ? .62 : .5, KT === 'winter' ? 2.6 : 2) }, spurF = { value: KT === 'winter' ? new THREE.Color(.6, .68, .9) : KT === 'steppe' ? new THREE.Color(.62, .5, .36) : new THREE.Color(.5, .42, .34) };
-  function spurShader(mat) { mat.onBeforeCompile = sh => { sh.uniforms.uSpur = spurU; sh.uniforms.uSpurM = spurM; sh.uniforms.uSpurF = spurF;
-    sh.vertexShader = 'varying vec2 vSpurXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSpurXZ = position.xz;');
-    sh.fragmentShader = 'uniform sampler2D uSpur;\nuniform vec3 uSpurM;\nuniform vec3 uSpurF;\nvarying vec2 vSpurXZ;\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\n vec2 suv = vSpurXZ * uSpurM.x + .5; float sd = texture2D(uSpur, suv).r; diffuseColor.rgb *= mix(vec3(1.0), uSpurF, sd * uSpurM.y);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float se = 1.4 / 1024.0; float sgx = texture2D(uSpur, suv + vec2(se, 0.0)).r - texture2D(uSpur, suv - vec2(se, 0.0)).r; float sgz = texture2D(uSpur, suv + vec2(0.0, se)).r - texture2D(uSpur, suv - vec2(0.0, se)).r; normal = normalize(normal + (viewMatrix * vec4(sgx, 0.0, sgz, 0.0)).xyz * uSpurM.z); }'); }; mat.needsUpdate = true; return mat; }
+  // Bodenshader: Spurkarte dunkelt ab und kippt die Normalen. Als Decke (feines Gitter) wird der Schnee/Sand zusätzlich wirklich eingedrückt, mit Wulst am Rand und Verwehungen.
+  function spurShader(mat, alsDecke = false) { mat.customProgramCacheKey = () => alsDecke ? 'decke' : 'spur'; mat.onBeforeCompile = sh => { sh.uniforms.uSpur = spurU; sh.uniforms.uSpurM = spurM; sh.uniforms.uSpurF = spurF; sh.uniforms.uDecke = deckeU; sh.uniforms.uDruck = druckU;
+    sh.vertexShader = 'varying vec2 vSpurXZ;\nvarying float vKante;\nuniform sampler2D uSpur;\nuniform vec3 uSpurM;\nuniform vec2 uDecke;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSpurXZ = (modelMatrix * vec4(position, 1.0)).xz; vKante = 1.0;' + (alsDecke ? '\n { float sd = texture2D(uSpur, vSpurXZ * uSpurM.x + .5).r; float dr = 0.0; for (int i = 0; i < 16; i++) dr = max(dr, uDruck[i].z * (1.0 - smoothstep(0.45, 1.15, distance(vSpurXZ, uDruck[i].xy))));\n float tief = max(smoothstep(0.45, 0.9, sd), dr); float wulst = smoothstep(0.08, 0.3, sd) * (1.0 - smoothstep(0.4, 0.7, sd)) * (1.0 - dr);\n float ma = max(abs(position.x), abs(position.z)); float kh = 1.0 - smoothstep(uDecke.y * 0.72, uDecke.y * 0.9, ma); vKante = 1.0 - smoothstep(uDecke.y * 0.88, uDecke.y * 0.99, ma);\n float wehe = sin(vSpurXZ.x * 0.9 + sin(vSpurXZ.y * 0.6) * 1.7) * sin(vSpurXZ.y * 1.1 + 2.0) * 0.035 + sin(vSpurXZ.x * 3.1 + vSpurXZ.y * 2.3) * 0.01;\n transformed.y += 0.02 + kh * (uDecke.x * (1.0 - tief * 0.93) + wulst * uDecke.x * 0.32 + wehe * uDecke.x * 6.0); }' : ''));
+    sh.fragmentShader = 'uniform sampler2D uSpur;\nuniform vec3 uSpurM;\nuniform vec3 uSpurF;\nuniform vec2 uDecke;\nvarying vec2 vSpurXZ;\nvarying float vKante;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n vec2 suv = vSpurXZ * uSpurM.x + .5; float sd = texture2D(uSpur, suv).r; diffuseColor.rgb *= mix(vec3(1.0), uSpurF, sd * uSpurM.y); diffuseColor.a *= vKante;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float se = 1.4 / ' + SPG + '.0; float sgx = texture2D(uSpur, suv + vec2(se, 0.0)).r - texture2D(uSpur, suv - vec2(se, 0.0)).r; float sgz = texture2D(uSpur, suv + vec2(0.0, se)).r - texture2D(uSpur, suv - vec2(0.0, se)).r; vec2 gk = vec2(sgx, sgz) * uSpurM.z;' + (alsDecke ? '\n float wa = vSpurXZ.x * 0.9 + sin(vSpurXZ.y * 0.6) * 1.7, wb = vSpurXZ.y * 1.1 + 2.0, wc = cos(vSpurXZ.x * 3.1 + vSpurXZ.y * 2.3) * 0.01; gk -= uDecke.x * 6.0 * vec2(cos(wa) * 0.9 * sin(wb) * 0.035 + wc * 3.1, (cos(wa) * cos(vSpurXZ.y * 0.6) * 1.02 * sin(wb) + sin(wa) * cos(wb) * 1.1) * 0.035 + wc * 2.3);' : '') + '\n normal = normalize(normal + (viewMatrix * vec4(gk.x, 0.0, gk.y, 0.0)).xyz); }'); }; mat.needsUpdate = true; return mat; }
   spurShader(boden.material);
+  const deckeV = new THREE.Vector3(); let deckeX = 1e9, deckeZ = 1e9, deckeT = 0;
+  function deckeNeu() { if (!DH) return; if (!decke) { const g = new THREE.PlaneGeometry(DR * 2, DR * 2, DN, DN); g.rotateX(-Math.PI / 2); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)); decke = new THREE.Mesh(g, boden.material); decke.receiveShadow = true; decke.frustumCulled = false; decke.renderOrder = -1; szene.add(decke); }
+    const m = boden.material.clone(); m.transparent = true; decke.material = spurShader(m, true); deckeX = 1e9; }
+  function deckeTick(dt) { if (!decke || !decke.visible) return; deckeT -= dt; kamera.getWorldDirection(deckeV); let x = kamera.position.x, z = kamera.position.z; const hk = kamera.position.y - hoehe(x, z);
+    if (hk > 3 && deckeV.y < -.04) { const t = Math.min(150, hk / -deckeV.y); x += deckeV.x * t; z += deckeV.z * t; } else { x += deckeV.x * DR * .5; z += deckeV.z * DR * .5; }
+    { const r = Math.hypot(x, z), mx = K.R + 12; if (r > mx) { x *= mx / r; z *= mx / r; } }
+    const S = DZ * 20, sx = Math.round(x / S) * S, sz = Math.round(z / S) * S; if ((sx === deckeX && sz === deckeZ) || (deckeT > 0 && deckeX < 1e8)) return; deckeX = sx; deckeZ = sz; deckeT = .12; decke.position.set(sx, 0, sz); decke.updateMatrixWorld();
+    const g = decke.geometry, p = g.attributes.position.array, c = g.attributes.color.array, u = g.attributes.uv.array, nn = g.attributes.normal.array, W = DN + 1;
+    for (let i = 0, j = 0; i < p.length; i += 3, j += 2) { const wx = p[i] + sx, wz = p[i + 2] + sz; p[i + 1] = hoehe(wx, wz); u[j] = wx / 7; u[j + 1] = wz / 7; bodenFarbe(wx, wz); c[i] = farbe.r; c[i + 1] = farbe.g; c[i + 2] = farbe.b; }
+    for (let zz = 0; zz < W; zz++) for (let xx = 0; xx < W; xx++) { const i = (zz * W + xx) * 3, xa = xx > 0 ? i - 3 : i, xb = xx < DN ? i + 3 : i, za = zz > 0 ? i - W * 3 : i, zb = zz < DN ? i + W * 3 : i, ax = (p[xb + 1] - p[xa + 1]) / (p[xb] - p[xa]), az = (p[zb + 1] - p[za + 1]) / (p[zb + 2] - p[za + 2]), l = 1 / Math.hypot(ax, 1, az); nn[i] = -ax * l; nn[i + 1] = l; nn[i + 2] = -az * l; }
+    g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.uv.needsUpdate = g.attributes.normal.needsUpdate = true; }
+  deckeNeu();
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden
   const schwadenTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
   const schwadenMat = new THREE.MeshBasicMaterial({ map: schwadenTex, color: 0xe8eef2, transparent: true, opacity: .11, depthWrite: false, side: THREE.DoubleSide }), NSW = 170, schwaden = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), schwadenMat, NSW), schwadenGr = new THREE.Group();
@@ -410,7 +428,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     akt.geometry.attributes.position.needsUpdate = true;
   }
   const vW = new THREE.Vector3();
-  return { setzeWetter, setzeTageszeit, _n: { spurShader, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { setzeWetter, setzeTageszeit, _n: { spurShader, deckeNeu, deckeTick, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur

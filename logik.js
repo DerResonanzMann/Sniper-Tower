@@ -4,7 +4,7 @@ export const K = {
   T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 45, T_FINAL: 15, T_SEKWAHL: 7, RUNDEN: Infinity,
   V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
-  P_TREFFER: 5, P_ZONE: 2, P_ERSTER: 5,
+  P_TREFFER: 5, P_KOPF: 5, P_ZONE: 2, P_ERSTER: 5,
 };
 export const HOEHE = [0.4, 1.1, 1.8]; // 0 liegen, 2 stehen (nur aufgeklärt)
 
@@ -43,7 +43,7 @@ export const minRadius = (runde, zs) => runde <= 1 ? K.GR[0] : zonenInnen(zs - 1
 const G = 6, key = (cx, cz) => (cx + 512) * 1024 + (cz + 512);
 export function baueWelt(seed = 7, karte = 'wald') {
   karteAkt = KARTEN.includes(karte) ? karte : 'wald';
-  const R = rng(seed), baeume = [], buesche = [], felsen = [], fb = karteAkt === 'steppe' ? 9 : karteAkt === 'winter' ? 1.15 : karteAkt === 'ruinen' ? 4.5 : 1, fu = karteAkt === 'steppe' ? .85 : karteAkt === 'winter' ? .8 : karteAkt === 'ruinen' ? 1.5 : 1, ff = karteAkt === 'steppe' ? .22 : karteAkt === 'ruinen' ? .3 : 1, mauern = [];
+  const R = rng(seed), baeume = [], buesche = [], felsen = [], fb = karteAkt === 'steppe' ? 9 : karteAkt === 'winter' ? 1.15 : karteAkt === 'ruinen' ? 4.5 : 1, fu = karteAkt === 'steppe' ? .85 : karteAkt === 'winter' ? .42 : karteAkt === 'ruinen' ? 1.5 : 1, ff = karteAkt === 'steppe' ? .22 : karteAkt === 'ruinen' ? .3 : 1, mauern = [];
   const ring = (r0, r1, dichte, fn) => {
     const n = Math.round(Math.PI * (r1 * r1 - r0 * r0) / dichte);
     for (let i = 0; i < n; i++) { const r = Math.sqrt(r0 * r0 + R() * (r1 * r1 - r0 * r0)), a = R() * 6.2832; fn(r * Math.cos(a), r * Math.sin(a)); }
@@ -95,11 +95,11 @@ export function trifftSpieler(p, x, y, z) {
     const fx = Math.sin(p.rot), fz = Math.cos(p.rot);
     const t = klemme((x - p.x) * fx + (z - p.z) * fz, -1, 1);
     const dx = x - (p.x + fx * t), dz = z - (p.z + fz * t);
-    return dx * dx + dz * dz < .55 * .55;
+    return dx * dx + dz * dz < .55 * .55 ? (t > .58 ? 2 : 1) : false; // 2 = Kopf (vorderes Ende des liegenden Körpers)
   }
   if (y > by + HOEHE[p.h] + .05) return false;
   const dx = x - p.x, dz = z - p.z;
-  return dx * dx + dz * dz < .42 * .42;
+  return dx * dx + dz * dz < .42 * .42 ? (y > by + HOEHE[p.h] - .3 ? 2 : 1) : false;
 }
 
 // Strahl durch die Welt. Büsche und Gras halten keine Kugel auf.
@@ -109,7 +109,7 @@ export function strahl(w, o, d, max, spieler) {
   for (let s = .5; s < max; s += st) {
     const x = o[0] + d[0] * s, y = o[1] + d[1] * s, z = o[2] + d[2] * s;
     if (y < hoehe(x, z)) return { typ: 'boden', s, p: [x, y, z] };
-    if (spieler && s > 3) for (const p of spieler) if (p.lebt && trifftSpieler(p, x, y, z)) return { typ: 'spieler', id: p.id, s, p: [x, y, z] };
+    if (spieler && s > 3) for (const p of spieler) { const tr = p.lebt && trifftSpieler(p, x, y, z); if (tr) return { typ: 'spieler', id: p.id, s, p: [x, y, z], kopf: tr === 2 }; }
     if (y < 22) {
       const cx = Math.floor(x / G), cz = Math.floor(z / G);
       if (cx !== lcx || cz !== lcz) { lcx = cx; lcz = cz; zellen = []; nachbarn(w, x, z, c => zellen.push(c)); }
@@ -284,7 +284,7 @@ export class Partie {
     const b = buschBei(this.w, p.x, p.z), bi = b ? b.i : -1;
     if (bi >= 0 && bi !== p.busch) this.laermEreignis(p, 2);
     p.busch = bi;
-    if (!schnell) { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // in Schnee und Sand hinterlässt auch langsames Kriechen eine Spur
+    // langsames Kriechen hinterlässt keine Spur, nur schnelles
     if (schnell) {
       p.weg += weg; if (p.weg > (karteAkt !== 'wald' ? .7 : 1.3)) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id }); }
       p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); }
@@ -299,12 +299,12 @@ export class Partie {
     if (this.phase !== 'sniper' || id !== this.sniper || this.schuesse <= 0) return;
     const L = Math.hypot(d[0], d[1], d[2]); if (!(L > 0)) return;
     const o = turmAuge(), t = strahl(this.w, o, [d[0] / L, d[1] / L, d[2] / L], 160, this.lebende());
-    this.feuer(t.p, t.typ === 'spieler' ? t.id : null);
+    this.feuer(t.p, t.typ === 'spieler' ? t.id : null, !!t.kopf);
   }
-  feuer(p, opfer) {
+  feuer(p, opfer, kopf = false) {
     this.schuesse--;
-    if (opfer) { const q = this.sp.get(opfer); q.lebt = false; q.auf = false; this.punkt(this.sp.get(this.sniper), K.P_TREFFER); }
-    this.sende(null, { t: 'schuss', p, treffer: opfer, rest: this.schuesse });
+    if (opfer) { const q = this.sp.get(opfer); q.lebt = false; q.auf = false; this.punkt(this.sp.get(this.sniper), K.P_TREFFER + (kopf ? K.P_KOPF : 0)); }
+    this.sende(null, { t: 'schuss', p, treffer: opfer, kopf: opfer && kopf ? 1 : 0, rest: this.schuesse });
     if (!opfer && p) for (const q of this.lebende()) if (q.bot && Math.hypot(q.x - p[0], q.z - p[2]) < 3.5 && this.Z() < .6) this.rolle(q.id, this.Z() < .5 ? -1 : 1); // Bots weichen nach einem knappen Fehlschuss aus
     if (!this.lebende().length || this.schuesse <= 0) this.t = Math.min(this.t, 2.5);
   }
@@ -345,7 +345,7 @@ export class Partie {
         while (this.plan.length && this.schuesse > 0 && dauer - this.t >= this.plan[0].nach) {
           const s = this.plan.shift(), q = this.sp.get(s.id); if (!q || !q.lebt) continue;
           const y = hoehe(q.x, q.z) + HOEHE[q.h] * .5;
-          if (s.trifft) this.feuer([q.x, y, q.z], q.id);
+          if (s.trifft) this.feuer([q.x, y, q.z], q.id, this.Z() < .2);
           else { const a = this.Z() * 6.2832, r = .9 + this.Z() * 1.6, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; this.feuer([x, hoehe(x, z), z], null); }
         }
         if (this.t <= 0) {

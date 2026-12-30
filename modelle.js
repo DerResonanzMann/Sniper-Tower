@@ -33,8 +33,8 @@ export async function ladeModelle() {
   M.clips = { stehen: fig.animations[0], vor: ortsfest(vor.animations[0]), ruhe: ortsfest(ruhe.animations[0]), tod: ortsfest(tod.animations[0]), ziel: ortsfest(ziel.animations[0]) };
   M.bereit = true;
   // echte Äste und Blätter für den Anzug-Schmuck (werden nachgeladen)
-  const einheit = g => { const o = []; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (m.isMesh) o.push(m); }); o.sort((a, b) => a.geometry.attributes.position.count - b.geometry.attributes.position.count); const m = o[0], geo = m.geometry.clone(); geo.applyMatrix4(m.matrixWorld); geo.computeBoundingBox(); const bb = geo.boundingBox, gr = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z); const f = 1 / Math.max(gr.x, gr.y, gr.z); geo.scale(f, f, f); const mat = m.material; mat.side = THREE.DoubleSide; mat.alphaTest = mat.map && mat.transparent ? .4 : mat.alphaTest; mat.transparent = false; mat.normalMap = null; mat.roughness = 1; mat.metalness = 0; return { geo, mat }; };
-  Promise.all([lade('./modelle/n_aeste.glb'), lade('./modelle/n_busch.glb')]).then(([a, bu]) => { M.deko = { aeste: einheit(a), laub: einheit(bu) }; if (M.beiDeko) M.beiDeko(); }).catch(() => { });
+  const einheit = (g, nr = 0) => { const o = []; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (m.isMesh) o.push(m); }); o.sort((a, b) => a.geometry.attributes.position.count - b.geometry.attributes.position.count); const m = o[Math.min(nr, o.length - 1)], geo = m.geometry.clone(); geo.applyMatrix4(m.matrixWorld); geo.computeBoundingBox(); const bb = geo.boundingBox, gr = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z); const f = 1 / Math.max(gr.x, gr.y, gr.z); geo.scale(f, f, f); const mat = m.material; mat.side = THREE.DoubleSide; mat.alphaTest = mat.map && mat.transparent ? .4 : mat.alphaTest; mat.transparent = false; mat.normalMap = null; mat.roughness = 1; mat.metalness = 0; return { geo, mat }; };
+  Promise.all([lade('./modelle/n_aeste.glb'), lade('./modelle/n_busch.glb')]).then(([a, bu]) => { M.deko = { aeste: einheit(a), aesteAlle: [einheit(a, 0), einheit(a, 1), einheit(a, 2)], laub: einheit(bu) }; { const mt = M.deko.aeste.mat; mt.color.setRGB(1.25, 1.2, 1.1); new THREE.TextureLoader().load('./tex/aeste_n.webp', t => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; mt.normalMap = t; mt.normalScale = new THREE.Vector2(1.6, 1.6); mt.needsUpdate = true; }); } if (M.beiDeko) M.beiDeko(); }).catch(() => { });
 }
 export async function ladeWaffe(id) {
   if (!WAFFEN[id]) id = 'l118a1';
@@ -52,12 +52,12 @@ export function baueWaffenModell(cfg) {
   if (id === 'alligator' && (!cfg.t || cfg.t === 'schwarz')) cfg = Object.assign({}, cfg, { t: 'oliv' }); // Oliv ist die Standardtarnung der Snipex Alligator
   const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz';
   quelle.traverse(o => { if (!o.isMesh) return; o.castShadow = false; const m = o.material = o.material.clone(); m.metalness = .2; m.roughness = .75; const hell = m.color.r * .3 + m.color.g * .6 + m.color.b * .1;
-    if (hell > .5) m.color.setHex(0x30353a); // helles Zielfernrohr dunkel färben
-    else if (hatTarn && hell > .028 && (cfg.t === 'wald' || cfg.t === 'sand')) { m.map = tarnMuster(cfg.t === 'wald' ? 'fleck' : 'wueste'); m.color.setRGB(1, 1, 1); o.geometry = musterUV(o.geometry, 55 / (WAFFEN[id].laenge / gr.x * 100)); }
+    if (hell > .5) m.color.setHex(0x24282c); // helles Zielfernrohr dunkel färben
+    else if (hatTarn && hell > .028 && (cfg.t === 'wald' || cfg.t === 'sand' || cfg.t === 'oliv')) { m.map = tarnMuster(cfg.t === 'wald' ? 'fleck' : cfg.t === 'sand' ? 'wueste' : 'oliv'); m.color.setRGB(1, 1, 1); o.geometry = musterUV(o.geometry, 55 / (WAFFEN[id].laenge / gr.x * 100)); }
     else if (hatTarn && hell > .028) m.color.setHex(tarn[0]); else if (hatTarn && (cfg.t === 'gold' || cfg.t === 'geschenk')) m.color.setHex(cfg.t === 'geschenk' ? tarn[0] : tarn[1]);
-    else m.color.multiplyScalar(3.2);
-    if (!m.map && Math.max(m.color.r, m.color.g, m.color.b) < .1) m.color.setRGB(.1, .105, .115);
-    m.emissive.copy(m.color).multiplyScalar(.3); if (m.map) m.emissiveMap = m.map; });
+    else m.color.multiplyScalar(2.4);
+    if (!m.map && Math.max(m.color.r, m.color.g, m.color.b) < .05) m.color.setRGB(.05, .053, .058);
+    m.emissive.copy(m.color).multiplyScalar(.1); if (m.map) m.emissiveMap = m.map; });
   quelle.position.set(-(box.min.x + gr.x * .36), -(box.min.y + gr.y * .42), -(box.min.z + box.max.z) / 2);
   const dreh = new THREE.Group(); dreh.add(quelle); dreh.scale.setScalar(s); dreh.rotation.y = Math.PI / 2; g.add(dreh);
   const vorn = gr.x * .64 * s, laufY = gr.y * .12 * s, dunkel = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .6 });
@@ -87,13 +87,27 @@ function dekoMat(art, schnee) { const key = art + (schnee ? 's' : ''); if (dekoT
   dekoLader.load(art === 'kiefer' ? './tex/tanne_a_s.webp' : './tex/gras.webp', t => { t.colorSpace = THREE.SRGBColorSpace; m.map = schnee ? weissTextur(t, .6) : t; m.needsUpdate = true; }); return dekoTex[key] = m; }
 // Tarnmuster für Waffen: Flecktarn (Wald) und US-Wüstentarn mit sechs Farben, 1982–1995 (Sand)
 const musterCache = {};
-function tarnMuster(art) {
-  if (musterCache[art]) return musterCache[art]; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), R = rng(art === 'fleck' ? 41 : 43);
-  const fleck = (farbe, n, g0, g1) => { x.fillStyle = farbe; for (let i = 0; i < n; i++) { const px = R() * 256, py = R() * 256, g = g0 + R() * (g1 - g0); for (const ox of [0, 256, -256]) for (const oy of [0, 256, -256]) { x.beginPath(); x.ellipse(px + ox, py + oy, g, g * (.5 + R() * .6), R() * 3.14, 0, 7); x.fill(); } } };
-  if (art === 'fleck') { x.fillStyle = '#6a7442'; x.fillRect(0, 0, 256, 256); fleck('#3d5230', 260, 3, 9); fleck('#6b3f2a', 150, 2.5, 7); fleck('#8d9360', 120, 2, 6); fleck('#181b14', 170, 1.5, 5); fleck('#3d5230', 160, 1.5, 4); }
-  else { x.fillStyle = '#c9b48c'; x.fillRect(0, 0, 256, 256); fleck('#dccdaa', 26, 18, 44); fleck('#8a6a48', 22, 12, 34); fleck('#a5855c', 16, 10, 26);
-    for (let i = 0; i < 70; i++) { const px = R() * 256, py = R() * 256, g = 2.2 + R() * 2.4; x.fillStyle = '#17130f'; x.beginPath(); x.ellipse(px, py, g, g * .75, R() * 3, 0, 7); x.fill(); x.fillStyle = '#f1e9d6'; x.beginPath(); x.ellipse(px + g * .7, py + g * .5, g * .6, g * .45, R() * 3, 0, 7); x.fill(); } }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return musterCache[art] = t;
+export function tarnMuster(art) {
+  if (musterCache[art]) return musterCache[art]; const G = 512, c = document.createElement('canvas'); c.width = c.height = G; const x = c.getContext('2d'), R = rng(art === 'fleck' ? 41 : art === 'wueste' ? 43 : 47);
+  const rund = fn => { for (const ox of [0, G, -G]) for (const oy of [0, G, -G]) fn(ox, oy); }; // kachelbar: alles auch über die Ränder zeichnen
+  const klecks = (px, py, g, streck, dreh) => rund((ox, oy) => { x.beginPath(); x.ellipse(px + ox, py + oy, g, g * streck, dreh, 0, 7); x.fill(); });
+  if (art === 'fleck') { // Flecktarn: fünf Farben, kleine runde Punkte, die sich zu Flecken ballen und an den Rändern ausfransen
+    x.fillStyle = '#5f6b3c'; x.fillRect(0, 0, G, G);
+    const haufen = (farbe, n, kern, streu, punkte) => { x.fillStyle = farbe; for (let i = 0; i < n; i++) { const cx = R() * G, cy = R() * G, dreh = R() * 3.14, lang = 1.3 + R() * 1.4; klecks(cx, cy, kern * (.6 + R() * .7), .55 + R() * .35, dreh);
+      for (let j = 0; j < punkte; j++) { const a = R() * 6.283, d = Math.sqrt(R()) * streu, ux = Math.cos(a) * d * lang, uy = Math.sin(a) * d, px = cx + ux * Math.cos(dreh) - uy * Math.sin(dreh), py = cy + ux * Math.sin(dreh) + uy * Math.cos(dreh); klecks(px, py, 2.2 + R() * 4.2 * (1 - d / streu * .6), .7 + R() * .3, R() * 3); } } };
+    haufen('#2f4526', 46, 15, 30, 26); haufen('#7a3d26', 30, 11, 24, 20); haufen('#8e9662', 34, 10, 26, 24); haufen('#14170f', 40, 7, 18, 16); haufen('#2f4526', 30, 5, 16, 14); haufen('#5f6b3c', 26, 4, 14, 12);
+  } else if (art === 'wueste') { // US-Wüstentarn mit sechs Farben (1982–1995): breite wellige Bahnen in zwei Brauntönen und Hellsand, darüber schwarze Kiesel mit weißem Rand
+    x.fillStyle = '#c4a97a'; x.fillRect(0, 0, G, G);
+    const bahn = (farbe, n, dick) => { x.strokeStyle = farbe; x.lineCap = 'round'; x.lineJoin = 'round'; for (let i = 0; i < n; i++) { const y0 = R() * G, ph = R() * 6.28, am = 18 + R() * 34, la = 2 + Math.floor(R() * 2), x0 = R() * G, len = G * (.45 + R() * .5); rund((ox, oy) => { for (let k = 0; k < 2; k++) { x.lineWidth = dick * (k ? .55 : 1) * (.7 + R() * .1); x.beginPath(); for (let u = 0; u <= 1.001; u += .04) { const px = x0 + u * len + ox, py = y0 + Math.sin(u * 6.283 * la * .5 + ph) * am + (k ? dick * .5 * Math.sin(u * 9 + ph) : 0) + oy; u ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); } }); } };
+    bahn('#dccba2', 7, 54); bahn('#8c6a45', 7, 46); bahn('#6b4c31', 6, 26); bahn('#dccba2', 4, 22);
+    for (let i = 0; i < 34; i++) { const cx = R() * G, cy = R() * G, n = 2 + Math.floor(R() * 5); for (let j = 0; j < n; j++) { const px = cx + (R() - .5) * 46, py = cy + (R() - .5) * 46, g = 2.6 + R() * 3.4, dr = R() * 3, st = .6 + R() * .3; x.fillStyle = '#efe6cf'; klecks(px + g * .45, py + g * .4, g * 1.05, st, dr); x.fillStyle = '#18130e'; klecks(px, py, g, st, dr); } }
+  } else { // Oliv: von Hand gesprühter Anstrich mit weichen dunklen und hellen Wolken und Streifen
+    x.fillStyle = '#4b5333'; x.fillRect(0, 0, G, G); try { x.filter = 'blur(9px)'; } catch (e) { }
+    for (const [farbe, n] of [['rgba(38,44,26,.75)', 26], ['rgba(104,108,66,.6)', 20], ['rgba(70,58,38,.55)', 14]]) { x.fillStyle = farbe; for (let i = 0; i < n; i++) klecks(R() * G, R() * G, 16 + R() * 30, .25 + R() * .3, .5 + (R() - .5) * .7); }
+    x.filter = 'none';
+  }
+  { const d = x.getImageData(0, 0, G, G), p = d.data; for (let i = 0; i < p.length; i += 4) { const n = (R() - .5) * 16; p[i] += n; p[i + 1] += n; p[i + 2] += n; } x.putImageData(d, 0, 0); } // feines Stoffkorn
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return musterCache[art] = t;
 }
 function musterUV(geo, k) { const g = geo.clone(), p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) + p.getZ(i) * .6) * k; uv[i * 2 + 1] = (p.getY(i) - p.getZ(i) * .6) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; }
 const KNOCHEN = [ // Name, Länge in Metern, Radius, Anzahl Fasern
@@ -132,7 +146,7 @@ export function baueSkinFigur(seed, look) {
     if (teile.length) { const geo = verschmelze(teile); geos.push(geo); b.add(new THREE.Mesh(geo, faserMaterial())); }
     if (/^Spine2/.test(name)) { const fest = [];
       if (false) for (let i = 0; i < 7; i++) fest.push({ g: kegel, m: basis.clone().multiply(M4((R() - .5) * .4 * u, (R() - .6) * .4 * u, -(rad + .08) * u, (R() - .5) * 1.2, R() * 6, Math.PI / 2 + (R() - .5), .07 * u, .42 * u, .07 * u)), c: fx(0x2f4a2b) });
-      if (deko.includes('aeste') && M.deko && M.deko.aeste) { for (let i = 0; i < 3; i++) { const d = M.deko.aeste, me = new THREE.Mesh(d.geo, d.mat); me.position.copy(new THREE.Vector3((R() - .5) * .3 * u, (R() - .5) * .35 * u, -(rad + .06) * u).applyMatrix4(basis)); me.rotation.set(R() * 6, R() * 6, R() * 6); me.scale.setScalar((.4 + R() * .2) * u); b.add(me); } }
+      if (deko.includes('aeste') && M.deko && M.deko.aeste) { for (let i = 0; i < 5; i++) { const d = M.deko.aesteAlle[i % 3], me = new THREE.Mesh(d.geo, M.deko.aeste.mat); me.castShadow = true; me.position.copy(new THREE.Vector3((R() - .5) * .34 * u, (R() - .5) * .4 * u, -(rad + .05) * u).applyMatrix4(basis)); me.rotation.set((R() - .5) * .9, R() * 6.28, (R() - .5) * .9); me.scale.setScalar((.5 + R() * .3) * u); b.add(me); } }
       else if (deko.includes('aeste')) for (let i = 0; i < 6; i++) fest.push({ g: stab, m: basis.clone().multiply(M4((R() - .5) * .4 * u, (R() - .6) * .4 * u, -(rad + .08) * u, (R() - .5) * .8, R() * 6, Math.PI / 2 + (R() - .5) * .8, .03 * u, (.5 + R() * .3) * u, .03 * u)), c: fx(0x5b4a3a) });
       if (fest.length) { const gf = verschmelze(fest); geos.push(gf); b.add(new THREE.Mesh(gf, new THREE.MeshLambertMaterial({ vertexColors: true }))); } }
   }

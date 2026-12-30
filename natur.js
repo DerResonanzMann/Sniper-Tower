@@ -77,7 +77,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   // ---- Waldboden und Rinde
   N.boden.material = mobil ? new THREE.MeshLambertMaterial({ map: bodenD, vertexColors: true }) : new THREE.MeshStandardMaterial({ map: bodenD, normalMap: bodenN, normalScale: new THREE.Vector2(1.3, 1.3), vertexColors: true, roughness: 1, metalness: 0 });
   if (winter) { N.boden.material.map = null; N.boden.material.color.setRGB(1.12, 1.14, 1.18); N.boden.material.needsUpdate = true; } else if (steppe) N.boden.material.color.setRGB(2.5, 2.3, 1.7); else if (ruinen) N.boden.material.color.setRGB(1.9, 1.85, 1.8); else N.boden.material.color.setRGB(2.3, 2.2, 1.9);
-  N.spurShader(N.boden.material);
+  N.spurShader(N.boden.material); N.deckeNeu();
   N.stammMat.map = rindeD; N.stammMat.needsUpdate = true;
   const istKiefer = b => b.k > .74;
   welt.baeume.forEach((b, i) => { const RB = rng(i * 11 + 5); N.staemme.setColorAt(i, farbe.setHex(istKiefer(b) ? 0xd9c4b0 : 0xb8aa9c).multiplyScalar(.78 + RB() * .3)); });

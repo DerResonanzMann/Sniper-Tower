@@ -5,7 +5,7 @@ import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -208,7 +208,7 @@ function empfang(m) {
       { const wk = (Z.sp.find(q => q.id === Z.sniper) || {}).wk || { w: 'l118a1', m: 'std' }; ton.schuss(sn ? 0 : d / 340, nah, wk.w, wk.m === 'daempfer'); }
       if (!sn && Math.hypot(m.p[0] - S.x, m.p[2] - S.z) < 12) ton.einschlag(d / 340 * .6);
       if (m.treffer) { G.trefferEffekt(m.p); ton.treffer(); const f = figuren.get(m.treffer); if (f) f.totT = S.zeit; if (sn) { const v = $('visier'); v.classList.remove('treffer'); void v.offsetWidth; v.classList.add('treffer'); } }
-      if (m.treffer && sn) { fx('treffer'); banner(W('TREFFER', 'HIT'), nameVon(m.treffer)); }
+      if (m.treffer && sn) { fx('treffer'); banner(m.kopf ? W('KOPFSCHUSS +5', 'HEADSHOT +5') : W('TREFFER', 'HIT'), nameVon(m.treffer)); }
       if (m.treffer === ich) { fx('tod'); banner(W('GETROFFEN', 'YOU ARE HIT'), W('Du bist raus', 'You are out')); }
       if (m.treffer === ich) hinweis(W('Du wurdest getroffen!', 'You were hit!'), 4);
       else if (m.treffer) hinweis(sn ? W('TREFFER! ', 'HIT! ') + nameVon(m.treffer) + W(' ist raus. +5 Punkte', ' is out. +5 points') : nameVon(m.treffer) + W(' wurde getroffen.', ' was hit.'), 3.5);
@@ -250,7 +250,8 @@ function phaseWechsel(alt) {
   const p = Z.phase, me = meinSp();
   knopfKey = '';
   if (p === 'lobby') { if (S.schirm !== 'laden') schirm('lobby'); else S.zurueck = 'lobby'; G.setzeSektor(null); G.setzeSpuren([]); return; }
-  if (p === 'ende') { const e = Z.ende || {}; if (alt && alt !== 'lobby' && (e.grund === 'erreicht' || e.grund === 'alle') && schuetzenModell) { filmStart(e.grund === 'erreicht' ? 'schleicher' : 'sniper'); setTimeout(() => { if (Z && Z.phase === 'ende') { schirm('ende'); endeNeu(); } }, 5200); } else { schirm('ende'); endeNeu(); } return; }
+  schuetzeAngleichen();
+  if (p === 'ende') { const e = Z.ende || {}; if (alt && alt !== 'lobby' && (e.grund === 'erreicht' || e.grund === 'alle') && schuetzenModell) { filmStart(e.grund === 'erreicht' ? 'schleicher' : 'sniper'); setTimeout(() => { if (Z && Z.phase === 'ende') { schirm('ende'); endeNeu(); } }, 6900); } else { schirm('ende'); endeNeu(); } return; }
   schirm('spiel');
   if (p === 'spawn') { S.fInit = false; G.raeumeMarker(); for (const f of figuren.values()) { f.marker = null; f.totT = null; } G.setzeSektor(null); G.setzeSpuren([]); S.laerm = []; S.warn = false; S.schnell = false; ton.start(); }
   if (p === 'bewegen') {
@@ -386,7 +387,10 @@ $('knoepfe').addEventListener('pointerdown', e => {
   if (a === 'laden') durchladen(); else if (a === 'fertig') fertig(); else if (a === 'wurf') wurf(); else if (a === 'rl') rolle(-1); else if (a === 'rr') rolle(1); else if (a === 'zoom') zoomWeiter(); else if (a === 'feuer') feuer(); else if (a === 'schnell') { S.schnell = !S.schnell; ton.klick(); } else if (a === 'rein') kamZoom(.75); else if (a === 'raus') kamZoom(1.33);
 });
 // ---------------------------------------------------------------- Siegesfilme am Turm
-let schuetzenModell = null, film = null;
+let schuetzenModell = null, film = null, smKey = '';
+// Der Schütze im Turm trägt die Waffe, die der Sniper am Waffentisch gewählt hat (auch im Siegesfilm)
+function schuetzeAngleichen() { if (!M.bereit || !Z || film) return; const wk = (Z.sp.find(q => q.id === Z.sniper) || {}).wk || { w: 'l118a1', t: 'schwarz', m: 'std' }, key = wk.w + '|' + wk.t + '|' + wk.m; if (key === smKey) return; smKey = key;
+  ladeWaffe(wk.w).then(() => { if (film || smKey !== key) { if (film) smKey = ''; return; } const sm = schuetzenModell = baueSchuetzenModell(wk); G.ersetzeSchuetze(sm.grp, sm.tick); }).catch(() => { smKey = ''; }); }
 const fv = new THREE.Vector3(), fv2 = new THREE.Vector3(), weich = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 function filmStart(typ) {
   filmEnde(); const N = G._n, sm = schuetzenModell, sch = N.schuetze; sch.userData.film = true; sch.rotation.set(0, 0, 0); sch.visible = true; G.turmSichtbar(true); sm.grp.visible = true;
@@ -417,24 +421,28 @@ function filmTick(dt) {
     // Magazin raus, Verschluss auf, Patrone fliegt heraus und wird gefangen
     sm.frei = true; const w = sm.waffe, armL = sm.knochen('LeftArm'), unterL = sm.knochen('LeftForeArm');
     const runter = weich((t - .5) / .8) - weich((t - 2.3) / .5), hoch = weich((t - 2.5) / .6);
-    sm.nach = () => { if (armL) { armL.rotation.x += runter * .55; armL.rotation.z += hoch * -.5; } if (unterL) unterL.rotation.x += runter * .5 - hoch * .9; };
-    if (w) { w.position.copy(f.w0); w.quaternion.copy(f.wq); const kipp = weich((t - 1.6) / .3) * .22; w.rotateZ(kipp); w.rotateX(-kipp * .5); }
+    const kopfK = sm.knochen('Head'), ruecken = sm.knochen('Spine1');
+    sm.nach = () => { const h2 = hoch * (1 - sieg); if (armL) { armL.rotation.x += runter * .55; armL.rotation.z += h2 * -.5; } if (unterL) unterL.rotation.x += runter * .5 - h2 * .9; if (ruecken) ruecken.rotation.x -= sieg * .16; if (kopfK) { kopfK.rotation.x -= sieg * .2; kopfK.rotation.y += Math.sin(Math.max(0, t - 4.2) * 1.6) * .35 * weich((t - 4.2) / .5); } };
+    const sieg = weich((t - 3.3) / .8);
+    if (w) { w.position.copy(f.w0); w.quaternion.copy(f.wq); const kipp = (weich((t - 1.6) / .3) - weich((t - 3.1) / .4)) * .22; w.rotateZ(kipp); w.rotateX(-kipp * .5); w.position.y += sieg * .2; w.position.z -= sieg * .12; w.rotateX(-sieg * 1.15); }
     const m0 = fv.copy(f.w0).add(fv2.set(0, -.09, -.02)); f.mag.position.copy(m0); const mt = weich((t - .6) / .9); f.mag.position.x -= mt * .14; f.mag.position.y -= mt * .42; f.mag.rotation.z = mt * .6; if (t > 1.9) f.mag.visible = false;
     if (t > .6) einmal('mag', () => ton.klick()); if (t > 1.7) einmal('bolzen', () => { ton.klick(); ton.piep(900, .04); });
     const pt = (t - 1.9) / .9;
     if (pt > 0) { f.pat.visible = true; const u = Math.min(1, pt), start = fv.copy(f.w0).add(fv2.set(.03, .04, 0)), hl = sm.knochen('LeftHand'); let ziel = fv2.copy(f.w0).add(new THREE.Vector3(-.12, .08, .12)); if (hl) { hl.getWorldPosition(ziel); sm.grp.worldToLocal(ziel); ziel.y += .05; }
       f.pat.position.lerpVectors(start, ziel, u); f.pat.position.y += Math.sin(u * Math.PI) * .38; f.pat.rotation.set(u * 14, 0, u * 9); if (u >= 1) einmal('fang', () => ton.piep(1500, .05)); }
-    k.position.copy(lokal(1.15 - weich(t / 4) * .25, 1.5, 1.35, fv)); k.lookAt(lokal(0, 1.32, .25, fv2)); k.fov = 42; k.updateProjectionMatrix();
+    { const u = weich((t - 2.9) / 3.4), w0 = .7 + u * 1.5, rr = 1.75 + u * 1.5; k.position.copy(lokal(Math.sin(w0) * rr * (1 - weich(t / 3) * .12), 1.5 + u * .55, Math.cos(w0) * rr, fv)); k.lookAt(lokal(0, 1.32 + u * .12, .25 - u * .2, fv2)); k.fov = 42 + u * 10; k.updateProjectionMatrix(); }
   } else {
     // Der erste Schleicher taucht hinter dem Schützen auf und schaltet ihn mit dem Messer aus
     const g = f.fig.grp, ran = weich((t - .3) / 1.5), stich = weich((t - 1.9) / .22) - weich((t - 2.25) / .5) * .7, fall = weich((t - 2.15) / .8);
     g.position.set(.2 - ran * .08, 0, -1.9 + ran * 1.38); g.rotation.y = 0; f.fig.animiere(dt, ran < 1 ? 1.6 : 0);
-    const arm = f.fig.knochen && f.fig.knochen('RightArm'), unter = f.fig.knochen && f.fig.knochen('RightForeArm'); if (arm) { arm.rotation.x += -1.25 * (ran > .7 ? 1 : 0) - stich * .5; arm.rotation.z += stich * .5; } if (unter) unter.rotation.x += -.9 * (ran > .7 ? 1 : 0) + stich * 1.1;
+    const arm = f.fig.knochen && f.fig.knochen('RightArm'), unter = f.fig.knochen && f.fig.knochen('RightForeArm'); const jubel = weich((t - 3.3) / .6), heb = weich((ran - .7) / .3); if (arm) { arm.rotation.x += -1.25 * heb - stich * .5; arm.rotation.z += stich * .5; } if (unter) unter.rotation.x += -.9 * heb * (1 - jubel) + stich * 1.1; { const br = f.fig.knochen && f.fig.knochen('Spine1'); if (br) br.rotation.x -= jubel * .14 - stich * .2; }
+    if (arm && jubel > 0) { // Siegerpose: Messerarm gestreckt nach oben
+      arm.parent.updateWorldMatrix(true, false); const q1 = arm.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), q2 = new THREE.Quaternion().setFromUnitVectors(fv.set(0, 1, 0), fv2.set(.28, 1, .12).normalize()); arm.quaternion.slerp(q1.multiply(q2), jubel); if (unter) unter.quaternion.slerp(q2.identity(), jubel * .85); }
     if (t > 2) einmal('stich', () => { ton.treffer(); fx('treffer'); });
     sm.frei = fall > 0; sm.fig.rotation.x = fall * 1.35; sm.fig.position.y = -fall * .1; sm.fig.position.z = fall * .25; if (sm.waffe && fall > 0) { sm.waffe.position.y -= dt * fall * 2.2; sm.waffe.rotation.x += dt * 2; if (sm.waffe.position.y < .1) sm.waffe.position.y = .1; }
-    k.position.copy(lokal(1.9 - weich(t / 4) * .3, 1.75, -.9, fv)); k.lookAt(lokal(0, 1.15, -.2, fv2)); k.fov = 46; k.updateProjectionMatrix();
+    { const u = weich((t - 2.9) / 1.6), v = weich((t - 4.3) / 2.4); k.position.copy(lokal(1.9 - weich(t / 4) * .3 - u * .5 + v * .6, 1.75 - u * .55 + v * .2, -.9 + u * 3.3 + v * .6, fv)); k.lookAt(lokal(0, 1.15 + u * .15, -.2 - u * .2, fv2)); k.fov = 46 + v * 6; k.updateProjectionMatrix(); }
   }
-  if (!f.test && (t > 5.4 || !Z || Z.phase !== 'ende')) filmEnde();
+  if (!f.test && (t > 7 || !Z || Z.phase !== 'ende')) filmEnde();
 }
 // Andere Karte: Welt und Szene neu aufbauen (Wald, Steppe, Winterwald)
 function baueNeu(k, ringe = 3) {
@@ -444,7 +452,7 @@ function baueNeu(k, ringe = 3) {
   figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = ''; steine.length = 0; wurfHilfe = null; S.wetter = null; S.tagZeit = null;
   G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu();
   veredle(G, welt, TOUCH, k).catch(e => console.warn('Natur-Assets nicht geladen', e));
-  if (M.bereit) { const sm = schuetzenModell = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick); }
+  if (M.bereit) { const sm = schuetzenModell = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick); smKey = ''; }
 }
 // Minen liegen als kleine, erdfarbene Scheiben im Gras: sichtbar, aber leicht zu übersehen
 const minenNetze = []; let minenKey = '';
@@ -457,7 +465,7 @@ function schallTick(dt) { for (let i = schall.length - 1; i >= 0; i--) { const m
 function rolle(d) { if (Z && Z.phase === 'sniper' && !istSniper() && meinSp() && meinSp().l && S.h !== 2) anHost({ t: 'rolle', d }); }
 function hinweisLobby(t) { const e = $('lText'); if (e) { e.textContent = t; } }
 const LADEZEIT = { l118a1: 1.0, m200: 1.15, mrad: 1.15, truvelo: 1.45, alligator: 1.7 };
-function durchladen() { if (!Z || !istSniper() || Z.phase !== 'sniper' || S.geladen !== false || S.ladeT != null || Z.schuesse <= 0) return; S.ladeT = S.zeit; S.zoom = 0; const d = (LADEZEIT[profil.waffe.w] || 1.1) * 1000; ton.klick(); setTimeout(() => ton.piep(700, .03), d * .35); setTimeout(() => ton.klick(), d * .7); knopfKey = ''; }
+function durchladen() { if (!Z || !istSniper() || Z.phase !== 'sniper' || S.geladen !== false || S.ladeT != null || Z.schuesse <= 0) return; S.ladeT = S.zeit; const d = (LADEZEIT[profil.waffe.w] || 1.1) * 1000; ton.klick(); setTimeout(() => ton.piep(700, .03), d * .35); setTimeout(() => ton.klick(), d * .7); knopfKey = ''; }
 const kannWerfen = () => !!(Z && (Z.phase === 'bewegen' || Z.phase === 'sniper') && !istSniper() && meinSp() && meinSp().l && meinSp().st > 0);
 const wurfWeite = () => klemme(11 + (S.pitch + .5) * 26, 6, 24);
 function wurf(gezielt = false) { if (kannWerfen()) anHost(gezielt ? { t: 'wurf', r: S.yaw, w: wurfWeite() } : { t: 'wurf', r: S.rot, w: 16 }); S.zielStein = false; }
@@ -487,7 +495,7 @@ function feuer() {
   if (Z.schuesse <= 0) { hinweis(W('Keine Schüsse mehr in dieser Runde.', 'No shots left this round.'), 1.5); ton.piep(240, .08); return; }
   if (S.zeit - S.feuerT < .55) return;
   if (S.geladen === false) { if (S.ladeT == null) { hinweis(TOUCH ? W('Erst durchladen!', 'Chamber a round first!') : W('Erst durchladen: R drücken', 'Chamber a round first: press R'), 1.6); ton.piep(240, .06); } return; }
-  S.geladen = false; knopfKey = '';
+  S.geladen = false; knopfKey = ''; setTimeout(durchladen, 260); // lädt von selbst nach, das Zielen bleibt dabei erhalten
   S.feuerT = S.zeit; S.kick = 1; G.kamera.getWorldDirection(vTmp); anHost({ t: 'schuss', d: [vTmp.x, vTmp.y, vTmp.z] }); S.pitch += .01;
 }
 const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && (profil.minen || 0) > 0 && (Z.mi || []).length < 3;
@@ -528,7 +536,7 @@ cv.addEventListener('mousedown', e => {
 addEventListener('mouseup', e => { if (e.button === 2 && Z && istSniper() && Z.phase === 'sniper') S.zoom = 0; });
 function blick(dx, dy, touch) {
   const s = (touch ? .0055 : .0023) * G.kamera.fov / 55;
-  S.yaw -= dx * s; S.pitch = klemme(S.pitch - dy * s, -1.45, kamModus() === 'frei' ? 1.2 : .5); S.sx = (S.sx || 0) - dx * .012; S.sy = (S.sy || 0) - dy * .012;
+  S.yaw -= dx * s; S.pitch = klemme(S.pitch - dy * s, -1.45, kamModus() === 'frei' ? 1.2 : .5); S.sx = (S.sx || 0) - dx * .0035; S.sy = (S.sy || 0) - dy * .0035;
 }
 cv.addEventListener('pointerdown', e => {
   ton.an();
@@ -609,7 +617,7 @@ function kamera(dt, modus) {
       gewehr.visible = true; gewehr.position.set(gewehr.userData.modell ? -.78 : -.3, -.02, gewehr.userData.modell ? -2.9 : -1.15); gewehr.rotation.set(.12, S.uYaw, 0); gewehr.scale.setScalar(1);
     }
   } else if (modus === 'ueber') {
-    if (S.schirm !== 'spiel') S.uYaw += dt * .04;
+    if (S.schirm !== 'spiel' && S.schirm !== 'laden') S.uYaw += dt * .04;
     const frei = S.schirm === 'spiel', zm = frei ? S.uZoom : 1, weit = Math.max(1, 1.25 / k.aspect), r = K.R * 1.42 * weit * zm, y = K.R * 1.2 * weit * zm;
     if (!frei || zm > .98) { S.ux *= .9; S.uz *= .9; }
     const tx = frei ? S.ux : 0, tz = frei ? S.uz : 0;
@@ -697,7 +705,7 @@ function hud(modus) {
   txt($('links'), (sn ? 'Sniper' : W('Schleicher', 'Sneaker')) + '\n' + W('Im Spiel: ', 'Alive: ') + n + '/' + leb.length + (lebt && !sn && p !== 'spawn' ? '\nZone ' + zone(Math.hypot(S.x, S.z)) : '') + (me ? '\n' + W('Punkte: ', 'Points: ') + me.pr : '') + zonenInfo);
   zeig($('karte'), !sn); if (!sn) zeichneKarte($('karte'), true);
   zeig($('visier'), modus === 'sniper');
-  if (modus === 'sniper') { const v = $('visier'); v.classList.toggle('nah', S.zoom === 0); for (const el of v.children) if (!el.classList.contains('punkt')) el.style.visibility = S.zoom > 0 ? '' : 'hidden'; zeig(v.querySelector('.punkt'), S.zoom === 0); const r0 = S.zoom === 2 ? 36 : 62; S.sx = (S.sx || 0) * .9; S.sy = (S.sy || 0) * .9; const tempo = Math.min(1, Math.hypot(S.sx, S.sy)); v.style.setProperty('--r0', r0 + 'vmin'); v.style.setProperty('--r', r0 * (1 - tempo * .45) + 'vmin'); v.style.setProperty('--gx', 50 + klemme(S.sx, -1, 1) * 22 + '%'); v.style.setProperty('--gy', 50 + klemme(S.sy, -1, 1) * 22 + '%'); }
+  if (modus === 'sniper') { const v = $('visier'); v.classList.toggle('nah', S.zoom === 0); for (const el of v.children) if (!el.classList.contains('punkt')) el.style.visibility = S.zoom > 0 ? '' : 'hidden'; zeig(v.querySelector('.punkt'), S.zoom === 0); const r0 = S.zoom === 2 ? 36 : 62; S.sx = (S.sx || 0) * .9; S.sy = (S.sy || 0) * .9; const tempo = Math.min(1, Math.hypot(S.sx, S.sy)); v.style.setProperty('--r0', r0 + 'vmin'); v.style.setProperty('--r', r0 * (1 - tempo * .22) + 'vmin'); v.style.setProperty('--gx', 50 + klemme(S.sx, -1, 1) * 12 + '%'); v.style.setProperty('--gy', 50 + klemme(S.sy, -1, 1) * 12 + '%'); }
   const blind = sn && (p === 'spawn' || p === 'bewegen'); zeig($('blind'), blind);
   if (blind) {
     if (document.pointerLockElement) document.exitPointerLock(); // Mauszeiger freigeben, damit man das Gebiet anklicken kann
@@ -782,7 +790,7 @@ function bild(jetzt) {
   G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
-  kamera(dt, modus); steinTick(dt); umgebung(dt); if (film) filmTick(film.fest ? 0 : dt); G.tickEffekte(dt); schallTick(dt); minenZeigen();
+  kamera(dt, modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
   if ($('blind').hidden) G.renderer.render(G.szene, G.kamera);
 }
 
