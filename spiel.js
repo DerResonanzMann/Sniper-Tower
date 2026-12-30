@@ -5,7 +5,7 @@ import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -388,6 +388,16 @@ $('knoepfe').addEventListener('pointerdown', e => {
 });
 // ---------------------------------------------------------------- Siegesfilme am Turm
 let schuetzenModell = null, film = null, smKey = '';
+// Schleicher sehen immer, wo der Turm steht: Marke über der Turmspitze, am Bildrand als Pfeil, mit Entfernung
+const turmMarke = document.createElement('div'); turmMarke.style.cssText = 'position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font:700 11px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#ffd45a;text-shadow:0 0 4px #000,0 0 2px #000;text-align:center;white-space:nowrap;display:none'; document.body.appendChild(turmMarke);
+const tmV = new THREE.Vector3();
+function turmMarkeTick(modus) {
+  const an = modus === 'schleicher' && Z && (Z.phase === 'bewegen' || Z.phase === 'sniper') && !film && S.schirm === 'spiel'; if (!an) { if (turmMarke.style.display !== 'none') turmMarke.style.display = 'none'; return; }
+  const r = $('c').getBoundingClientRect(); tmV.set(0, hoehe(0, 0) + K.TURM + 4.2, 0).project(G.kamera); let x = tmV.x, y = tmV.y; const hinten = tmV.z > 1; if (hinten) { x = -x; y = -1; }
+  const rand = hinten || Math.abs(x) > .9 || y > .78 || y < -.7, cx = Math.max(-.9, Math.min(.9, x)), cy = Math.max(-.7, Math.min(.78, y));
+  turmMarke.style.display = ''; turmMarke.style.left = r.left + (cx * .5 + .5) * r.width + 'px'; turmMarke.style.top = r.top + (-cy * .5 + .5) * r.height + 'px';
+  const pfeil = !rand ? '▼' : x > .9 ? '►' : x < -.9 ? '◄' : y > .78 ? '▲' : '▼', txt2 = W('TURM ', 'TOWER ') + Math.round(Math.hypot(S.x, S.z)) + ' m'; const h = rand && pfeil !== '▼' ? pfeil + ' ' + txt2 : txt2 + '<br>' + pfeil; if (turmMarke._h !== h) { turmMarke._h = h; turmMarke.innerHTML = h; }
+}
 // Der Schütze im Turm trägt die Waffe, die der Sniper am Waffentisch gewählt hat (auch im Siegesfilm)
 function schuetzeAngleichen() { if (!M.bereit || !Z || film) return; const wk = (Z.sp.find(q => q.id === Z.sniper) || {}).wk || { w: 'l118a1', t: 'schwarz', m: 'std' }, key = wk.w + '|' + wk.t + '|' + wk.m; if (key === smKey) return; smKey = key;
   ladeWaffe(wk.w).then(() => { if (film || smKey !== key) { if (film) smKey = ''; return; } const sm = schuetzenModell = baueSchuetzenModell(wk); G.ersetzeSchuetze(sm.grp, sm.tick); }).catch(() => { smKey = ''; }); }
@@ -778,7 +788,7 @@ function bild(jetzt) {
   G.setzeBlickfeld(zeigeBlick ? S.bw : null, S.bf);
   // Figuren
   const druck = [];
-  const ueber = modus === 'ueber', darfSehen = !istSniper() || (Z && (Z.phase === 'ende' || Z.phase === 'lobby'));
+  const ueber = modus === 'ueber', frei = modus === 'frei', darfSehen = !istSniper() || (Z && (Z.phase === 'ende' || Z.phase === 'lobby'));
   for (const [id, f] of figuren) {
     const eigen = id === ich && Z && f.lebt && (Z.phase === 'bewegen' || (Z.phase === 'sniper' && f.auf));
     if (eigen) { f.x = S.x; f.z = S.z; f.rot = S.rot; f.h = S.h; }
@@ -788,13 +798,13 @@ function bild(jetzt) {
     f.fig.grp.visible = sichtbar && !leiche;
     if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y, f.z); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2; f.fig.grp.rotation.z = rt < 1 ? -f.rollD * rt * Math.PI * 2 : 0; if (rt < 1) f.fig.grp.position.y = y + Math.sin(rt * Math.PI) * .12; } f.fig.haltung(f.h);
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; if (sichtbar) f.fig.animiere(dt, f.vs); }
-    f.saeule.visible = sichtbar && ueber && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
+    f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche || modus === 'frei' ? 2.6 : 1.5), f.z); const sk = ueber ? 4.5 : modus === 'frei' ? 1.5 : .7; f.tag.scale.set(6.4 * sk, .8 * sk, 1);
   }
   G.setzeDruck(druck); if (!film) G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden' && modus !== 'sniper');
   G.turmSichtbar(true);
-  G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
+  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : frei ? .45 : .9); turmMarkeTick(modus); // wer raus ist, sieht Zonen und alle Spieler G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   kamera(dt, modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
