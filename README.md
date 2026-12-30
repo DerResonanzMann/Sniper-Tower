@@ -6,7 +6,7 @@
 
 A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-Version 0.5.1 (prototype)
+Version 0.6.0 (prototype)
 
 ![The sniper's view from the tower](bilder/sniper.jpg)
 
@@ -34,7 +34,7 @@ The sniper wins by finding everyone, or when nobody has reached the tower after 
 - **Branches:** crawling through a bush snaps a branch. The blind sniper hears the direction on his compass.
 - **Watched area:** from round 2 the sniper marks a 45° wedge. Anyone still inside when the timer ends is exposed, gets a red outline and may get up and sprint until they are out.
 - **Lens flare:** the scope glints at the tower when the sniper looks your way.
-- **Spectating:** eliminated players see the sniper's field of view and can zoom and move the camera.
+- **Spectating:** eliminated players get a free-fly camera and see the sniper's field of view in yellow.
 
 ## Points
 
@@ -57,6 +57,7 @@ Spend points in the **locker** (suit colours, grass and branches) and at the **w
 | Fire | Left click or Space | RT | Button |
 | Scope zoom | Wheel or Q | LT | Button |
 | Camera zoom | Wheel, + and − | | + and − buttons |
+| Spectator camera | Mouse look, WASD fly, Space up, C down, Shift fast | Sticks | Left half fly, right half look |
 
 ## Languages
 
