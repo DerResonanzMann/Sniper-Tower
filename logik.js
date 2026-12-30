@@ -1,7 +1,7 @@
 // Sniper Tower – Welt, Regeln und Bots. Ohne Grafik, läuft auch in Node.
 export const K = {
   R: 68, GR: [53, 38, 23], INNEN: 8, SEK: Math.PI / 4,
-  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 40, T_FINAL: 15, T_SEKWAHL: 7, RUNDEN: Infinity,
+  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 45, T_FINAL: 15, T_SEKWAHL: 7, RUNDEN: Infinity,
   V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
   P_TREFFER: 5, P_ZONE: 2, P_ERSTER: 5,
@@ -156,10 +156,13 @@ export class Partie {
   start() {
     const alle = [...this.sp.values()]; if (alle.length < 2) return false;
     alle.forEach(p => { p.zuschauer = false; });
-    const wunsch = alle.filter(p => p.ws && !p.bot); // wer Sniper sein möchte, kommt zuerst dran (mehrere wechseln sich ab)
-    let kand = (wunsch.length ? wunsch : alle).filter(p => p.id !== this.letzterSniper); if (!kand.length) kand = wunsch.length ? wunsch : alle;
-    this.sniper = kand[Math.floor(this.Z() * kand.length)].id; this.letzterSniper = this.sniper;
-    for (const p of alle) Object.assign(p, { lebt: true, spawn: false, zs: 4, fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
+    // Allein gegen Bots darf man sich als Sniper festlegen. Mit mehreren Menschen entscheidet das Los: jedes gekaufte Sniper-Los zählt doppelt dazu.
+    const menschen = alle.filter(p => !p.bot), wunsch = menschen.length === 1 && menschen[0].ws ? menschen : [];
+    let kand = wunsch.length ? wunsch : alle.filter(p => p.id !== this.letzterSniper || p.lose > 0); if (!kand.length) kand = alle;
+    let summe = 0; for (const p of kand) summe += 1 + 2 * (p.lose || 0); let wurf = this.Z() * summe, wahl = kand[kand.length - 1];
+    for (const p of kand) { wurf -= 1 + 2 * (p.lose || 0); if (wurf < 0) { wahl = p; break; } }
+    this.sniper = wahl.id; this.letzterSniper = this.sniper; for (const p of alle) p.lose = 0;
+    for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: 4, fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.sek = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.finale = false; this.erster = null;
     this.phase = 'spawn'; this.t = K.T_SPAWN;
     for (const p of this.schleicher()) if (p.bot) this.zufallsSpawn(p);
@@ -213,8 +216,8 @@ export class Partie {
   }
   // Stein werfen: einmal je Runde ein Geräusch an einer anderen Stelle, um den Sniper abzulenken
   wurf(id, rot) {
-    const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || (this.phase !== 'bewegen' && this.phase !== 'sniper') || p.wurf || !isFinite(rot)) return;
-    p.wurf = true; let x = p.x + Math.sin(rot) * 16, z = p.z + Math.cos(rot) * 16; const rr = Math.hypot(x, z); if (rr > K.R - 1) { x *= (K.R - 1) / rr; z *= (K.R - 1) / rr; }
+    const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || (this.phase !== 'bewegen' && this.phase !== 'sniper') || !(p.steine > 0) || !isFinite(rot)) return;
+    p.steine--; let x = p.x + Math.sin(rot) * 16, z = p.z + Math.cos(rot) * 16; const rr = Math.hypot(x, z); if (rr > K.R - 1) { x *= (K.R - 1) / rr; z *= (K.R - 1) / rr; }
     this.laermEreignis({ x, z, id: null }, 2); this.sende(id, { t: 'wurf', x, z });
   }
   // Position eines Schleichers übernehmen (vom Client oder vom Bot)
@@ -302,7 +305,7 @@ export class Partie {
         if (this.t <= 0) {
           const L = this.lebende();
           if (!L.length) return this.schluss('sniper', 'alle');
-          for (const p of L) { const z = zone(Math.hypot(p.x, p.z)), bit = 1 << z; if (!(p.zonen & bit)) { p.zonen |= bit; this.punkt(p, K.P_ZONE); } p.auf = false; p.h = 0; }
+          for (const p of L) { const z = zone(Math.hypot(p.x, p.z)), bit = 1 << z; if (!(p.zonen & bit)) { p.zonen |= bit; this.punkt(p, K.P_ZONE); if (z <= 3) { p.steine = (p.steine || 0) + 1; this.sende(p.id, { t: 'stein' }); } } p.auf = false; p.h = 0; }
           if (L.some(p => zone(Math.hypot(p.x, p.z)) === 1)) return this.schluss('schleicher', 'erreicht');
           if (this.runde >= K.RUNDEN) return this.schluss('sniper', 'zeit');
           this.zuBewegen();
@@ -375,7 +378,7 @@ export class Partie {
       t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, schuesse: this.schuesse, ende: this.ende,
       fin: this.finale ? 1 : 0, erster: this.erster, bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
       sp: [...this.sp.values()].map(p => {
-        const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, k: p.look, ws: p.ws ? 1 : 0 };
+        const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, k: p.look, ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
         if (p.id !== this.sniper && !blind && (this.phase !== 'spawn' || p.spawn)) { o.x = +p.x.toFixed(2); o.z = +p.z.toFixed(2); o.r = +p.rot.toFixed(2); o.h = p.h; }
         return o;
       }),

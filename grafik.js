@@ -290,7 +290,7 @@ export function baueSzene(canvas, welt) {
     for (let i = 0; i < n; i++) {
       const [x, z, s] = liste[i], stark = s === 2;
       dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 2.3 : 1.7, stark ? .42 : .3, stark ? 2.3 : 1.7); dummy.updateMatrix();
-      spuren.setMatrixAt(i, dummy.matrix); spuren.setColorAt(i, farbe.setHex(stark ? 0xe9e2a0 : 0xc4c888));
+      spuren.setMatrixAt(i, dummy.matrix); spuren.setColorAt(i, farbe.setHex(stark ? 0x3a3a22 : 0x4c4c2c));
     }
     spuren.count = n; spuren.instanceMatrix.needsUpdate = true; if (spuren.instanceColor) spuren.instanceColor.needsUpdate = true;
   }
@@ -402,7 +402,7 @@ export function baueFigur(seed, look) {
 }
 
 // ---------------------------------------------------------------- Gewehr
-export const WAFFEN_TARN = { schwarz: [0x26282a, 0x1a1b1c], oliv: [0x4a5234, 0x353b26], wald: [0x3f5a2a, 0x5b4a3a], sand: [0xb09a6a, 0x8a7750], gold: [0xc9a227, 0x8a6d14] };
+export const WAFFEN_TARN = { schwarz: [0x26282a, 0x1a1b1c], oliv: [0x4a5234, 0x353b26], wald: [0x3f5a2a, 0x5b4a3a], sand: [0xb09a6a, 0x8a7750], gold: [0xc9a227, 0x8a6d14], geschenk: [0xc0201c, 0xe6c040] };
 export function baueWaffe(cfg) {
   const g = new THREE.Group(), t = WAFFEN_TARN[cfg && cfg.t] || WAFFEN_TARN.schwarz;
   const m1 = new THREE.MeshLambertMaterial({ color: t[0] }), m2 = new THREE.MeshLambertMaterial({ color: t[1] }), dunkel = new THREE.MeshLambertMaterial({ color: 0x141414 });

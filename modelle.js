@@ -37,7 +37,7 @@ export function baueWaffenModell(cfg) {
   const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz';
   quelle.traverse(o => { if (!o.isMesh) return; o.castShadow = false; const m = o.material = o.material.clone(); m.metalness = .2; m.roughness = .75; const hell = m.color.r * .3 + m.color.g * .6 + m.color.b * .1;
     if (hell > .5) m.color.setHex(0x1c1e20); // helles Zielfernrohr dunkel färben
-    else if (hatTarn && hell > .028) m.color.setHex(tarn[0]); else if (hatTarn && cfg.t === 'gold') m.color.setHex(tarn[1]);
+    else if (hatTarn && hell > .028) m.color.setHex(tarn[0]); else if (hatTarn && (cfg.t === 'gold' || cfg.t === 'geschenk')) m.color.setHex(cfg.t === 'geschenk' ? tarn[0] : tarn[1]);
     else m.color.multiplyScalar(2.2); });
   quelle.position.set(-(box.min.x + gr.x * .36), -(box.min.y + gr.y * .42), -(box.min.z + box.max.z) / 2);
   const dreh = new THREE.Group(); dreh.add(quelle); dreh.scale.setScalar(s); dreh.rotation.y = Math.PI / 2; g.add(dreh);
@@ -46,7 +46,19 @@ export function baueWaffenModell(cfg) {
   else if (cfg.m === 'bremse') { const z = new THREE.Mesh(new THREE.BoxGeometry(.05, .04, .08), dunkel); z.position.set(0, laufY, -vorn - .03); g.add(z); }
   if (cfg.s === 'band') { const b = new THREE.Mesh(new THREE.PlaneGeometry(.03, .2), new THREE.MeshStandardMaterial({ color: 0xc2382a, side: THREE.DoubleSide })); b.position.set(.02, laufY - .1, -vorn * .8); b.rotation.y = .6; g.add(b); }
   else if (cfg.s === 'anhaenger') { const k = new THREE.Mesh(new THREE.IcosahedronGeometry(.018, 1), new THREE.MeshStandardMaterial({ color: 0xe0b83a, metalness: .8, roughness: .3 })); k.position.set(.03, -.08, .28); g.add(k); }
+  else if (cfg.s === 'lichter') { // weihnachtliche Lichterkette um Waffe und Zielfernrohr
+    const farben = [0xff3020, 0x30e040, 0xffd030, 0x3080ff], hinten = gr.x * .36 * s, kugel = new THREE.SphereGeometry(.011, 6, 5), draht = [];
+    const kette = (z0, z1, rad, yy, n) => { for (let i = 0; i <= n; i++) { const t = i / n, a = t * n * .9, p = new THREE.Vector3(Math.cos(a) * rad, yy + Math.sin(a) * rad, z0 + (z1 - z0) * t); draht.push(p); const l = new THREE.Mesh(kugel, new THREE.MeshBasicMaterial({ color: farben[i % 4] })); l.position.copy(p); l.userData.licht = i; g.add(l); } };
+    kette(hinten * .7, -vorn, .034, laufY, Math.round((vorn + hinten) / .05)); kette(.16, -.2, .045, laufY + .095, 9);
+    g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(draht), new THREE.LineBasicMaterial({ color: 0x0c2a12 })));
+  }
   else if (cfg.s === 'kerben') for (let i = 0; i < 5; i++) { const k = new THREE.Mesh(new THREE.BoxGeometry(.004, .04, .008), new THREE.MeshStandardMaterial({ color: 0xe8e2d0 })); k.position.set(.028, -.01, .2 + i * .025); g.add(k); }
+  if (cfg.t === 'geschenk') { // Geschenkpapier: goldene Bänder und eine Schleife
+    const gold = new THREE.MeshStandardMaterial({ color: 0xe6c040, metalness: .6, roughness: .35 }), hinten = gr.x * .36 * s;
+    for (const t of [.1, .3, .5]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.075, .13, .016), gold); b.position.set(0, laufY - .055, hinten - (hinten + vorn) * t); g.add(b); }
+    for (const t of [.7, .9]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, .014), gold); b.position.set(0, laufY, hinten - (hinten + vorn) * t); g.add(b); }
+    for (const sgn of [-1, 1]) { const sch = new THREE.Mesh(new THREE.TorusGeometry(.028, .008, 6, 12), gold); sch.position.set(sgn * .028, laufY + .03, hinten - (hinten + vorn) * .3); sch.rotation.set(0, Math.PI / 2, 0); sch.rotation.z = sgn * .5; g.add(sch); }
+  }
   return g;
 }
 
@@ -91,6 +103,7 @@ export function baueSkinFigur(seed, look) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(.75, .95, 24), rotRing); ring.rotation.x = -Math.PI / 2; ring.position.y = .5; ring.renderOrder = 9; ring.visible = false; grp.add(ring);
   const mixer = new THREE.AnimationMixer(fig), akt = {};
   for (const k of ['ruhe', 'vor', 'tod', 'stehen']) { akt[k] = mixer.clipAction(M.clips[k]); akt[k].play(); akt[k].setEffectiveWeight(0); }
+  akt.ruhe.timeScale = .4; // ruhiges Atmen
   akt.tod.setLoop(THREE.LoopOnce, 1); akt.tod.clampWhenFinished = true;
   mixer.setTime(R() * 3);
   const gew = { ruhe: 1, vor: 0, tod: 0, stehen: 0 }; let h0 = 0, tot = false, warTot = false, phi = 0;
