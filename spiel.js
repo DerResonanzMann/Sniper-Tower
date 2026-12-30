@@ -3,7 +3,7 @@ import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFA
 import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 
-export const VERSION = '0.7.2';
+export const VERSION = '0.7.3';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -385,8 +385,8 @@ cv.addEventListener('pointerdown', e => {
   if (modus === 'schleicher' && E.blick && e.pointerType !== 'mouse' && !E.zwei && e.clientX >= innerWidth * .42) { E.zwei = { id: e.pointerId, d: 0, blick: true }; return; }
   if (e.pointerType === 'mouse') {
     if (e.button === 2) { zoomWeiter(); return; }
-    if (document.pointerLockElement !== cv) { try { const pr = cv.requestPointerLock && cv.requestPointerLock(); if (pr && pr.catch) pr.catch(() => { }); } catch (err) { } E.blick = { id: e.pointerId, x: e.clientX, y: e.clientY, maus: true, weg: 0 }; return; }
     if (e.button === 0) feuer();
+    if (document.pointerLockElement !== cv) { try { const pr = cv.requestPointerLock && cv.requestPointerLock(); if (pr && pr.catch) pr.catch(() => { }); } catch (err) { } E.blick = { id: e.pointerId, x: e.clientX, y: e.clientY, maus: true, weg: 0 }; }
     return;
   }
   if (e.clientX < innerWidth * .42 && !E.joy && (modus === 'schleicher' || modus === 'frei')) { E.joy = { id: e.pointerId, x: e.clientX, y: e.clientY }; const j = $('joy'); j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; zeig(j, true); }
@@ -400,12 +400,12 @@ addEventListener('pointermove', e => {
   if (E.zwei && E.zwei.blick && E.zwei.id === e.pointerId && E.blick) { const d = Math.hypot(e.clientX - E.blick.x, e.clientY - E.blick.y); if (E.zwei.d) kamZoom(E.zwei.d / Math.max(20, d)); E.zwei.d = d; return; }
   if (E.blick && E.blick.id === e.pointerId && document.pointerLockElement !== cv) { const dx = e.clientX - E.blick.x, dy = e.clientY - E.blick.y; E.blick.weg = (E.blick.weg || 0) + Math.abs(dx) + Math.abs(dy); blick(dx, dy, !E.blick.maus); E.blick.x = e.clientX; E.blick.y = e.clientY; }
 });
-document.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) blick(e.movementX, e.movementY, false); });
+document.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) blick(e.movementX, e.movementY, false); else if (!E.blick && !E.zug && e.target === cv && S.schirm === 'spiel') { const m = kamModus(); if (m === 'sniper' || m === 'schleicher' || m === 'frei') blick(e.movementX || 0, e.movementY || 0, false); } });
 const los = e => {
   if (E.zwei && E.zwei.id === e.pointerId) { E.zwei = null; return; }
   if (E.zug && E.zug.id === e.pointerId) { if (E.zug.weg < 10 && S.schirm === 'spiel') tippe(e.clientX, e.clientY); E.zug = null; E.zwei = null; }
   if (E.joy && E.joy.id === e.pointerId) { E.joy = null; E.mx = E.my = 0; zeig($('joy'), false); $('joy').firstElementChild.style.transform = ''; }
-  if (E.blick && E.blick.id === e.pointerId) { if (E.blick.maus && (E.blick.weg || 0) < 6 && document.pointerLockElement !== cv && e.button === 0) feuer(); E.blick = null; }
+  if (E.blick && E.blick.id === e.pointerId) E.blick = null;
 };
 addEventListener('pointerup', los); addEventListener('pointercancel', los);
 function freiBewege(vor, seit, hoch) { const cp = Math.cos(S.pitch), fx = Math.sin(S.yaw), fz = Math.cos(S.yaw); S.fx += fx * cp * vor - fz * seit; S.fz += fz * cp * vor + fx * seit; S.fy += Math.sin(S.pitch) * vor + hoch; const r = Math.hypot(S.fx, S.fz), mx = K.R + 45; if (r > mx) { S.fx *= mx / r; S.fz *= mx / r; } S.fy = klemme(S.fy, hoehe(S.fx, S.fz) + .8, 70); }
@@ -528,7 +528,7 @@ function hud(modus) {
     titel = (Z.fin ? W('FINALE · ', 'FINAL · ') : '') + (sn ? W('Finde die Schleicher', 'Find the sneakers') : lebt ? (me.a ? W('AUFGEKLÄRT: Sprinte raus!', 'EXPOSED: sprint out!') : W('Nicht bewegen!', 'Hold still!')) : W('Der Sniper sucht', 'The sniper is searching'));
     info = (sn ? W('Schüsse: ', 'Shots: ') + Z.schuesse : W('Sniper hat noch ', 'Sniper has ') + Z.schuesse + W(' Schuss', ' shots left')) + ' · ' + W('Runde ', 'Round ') + Z.runde + '/' + K.RUNDEN;
     if (!sn && lebt && S.flare > .45) info = W('Das Zielfernrohr blitzt: Er schaut in deine Richtung.', 'The scope is glinting: he is looking your way.');
-    if (sn && !TOUCH) unten = W('Maus zielen, Linksklick oder Leertaste schießen, Mausrad zoomt.', 'Aim with the mouse, left click or space to fire, wheel zooms.');
+    if (sn && !TOUCH) unten = W('Maus bewegen zum Zielen. Linksklick oder Leertaste schießt immer. Mausrad zoomt.', 'Move the mouse to aim. Left click or space always fires. Wheel zooms.');
   }
   const o = $('oben').children; txt(o[0], titel); txt(o[1], String(zeit)); o[1].classList.toggle('knapp', zeit <= 5); txt(o[2], info);
   txt($('unten'), unten); zeig($('unten'), !!unten);
@@ -612,6 +612,7 @@ function bild(jetzt) {
     f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche || modus === 'frei' ? 2.6 : 1.5), f.z); const sk = ueber ? 4.5 : modus === 'frei' ? 1.5 : .7; f.tag.scale.set(6.4 * sk, .8 * sk, 1);
   }
+  G.turmSichtbar(modus !== 'sniper');
   G.ueber.visible = ueber; G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }

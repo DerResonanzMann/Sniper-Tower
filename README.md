@@ -6,7 +6,7 @@
 
 A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-Version 0.7.2 (prototype)
+Version 0.7.3 (prototype)
 
 ![The sniper's view from the tower](bilder/sniper.jpg)
 
