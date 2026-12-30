@@ -325,6 +325,23 @@ input:focus{border-color:var(--gruen);box-shadow:0 0 0 2px #ffb30033}
 #laden h3{color:var(--leise);border-bottom:1px dashed var(--linie)}
 #sprache{background:#111416;color:var(--text);border:1px solid var(--rand)}
 ul.liste li{border-color:var(--linie)}
+
+/* Lobby: Einstellungen, Verlassen oben rechts, großer Startknopf unten rechts */
+#lobby .karte{position:relative}
+#lRaus{position:absolute;top:12px;right:14px;padding:6px 12px;font-size:12px;z-index:2;border-color:#e5372b88;color:#ffb4ad;box-shadow:inset 3px 0 0 #e5372b}
+#lobby h2:after{display:none}
+#lOpt{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}
+#lOpt .opt{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:4px;background:#111416;border:1px solid var(--linie);padding:3px 4px 3px 8px;font:600 11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--leise);text-transform:uppercase;letter-spacing:.05em}
+#lOpt .opt b{min-width:44px;text-align:center;color:var(--gruen);font-size:13px}
+#lOpt .opt button{padding:2px 9px;font-size:15px;line-height:1.2;min-width:28px;background:#1a1f23;color:var(--text);border:1px solid var(--rand);clip-path:none;letter-spacing:0;box-shadow:none}
+#lStartReihe{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-top:12px;grid-column:1/-1 !important;position:sticky;bottom:-2px;z-index:3;padding:10px 0 4px;background:linear-gradient(#0b0d0f00,#0b0d0fee 30%)}
+#lHost[hidden],#lStartReihe[hidden],#lOpt[hidden]{display:none !important}
+#lHost{display:grid !important;grid-template-columns:1fr 1fr 1.5fr 1.5fr;gap:6px}#lHost button{font-size:11.5px;letter-spacing:.04em;padding:9px 4px;white-space:nowrap;min-width:0;width:auto}
+#lStartInfo{font:600 11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--leise);text-transform:uppercase;letter-spacing:.06em}
+#lStart{font-size:20px;padding:16px 34px;min-width:min(320px,100%)}
+#lListe{max-height:46vh;overflow-y:auto}
+@media (min-width:900px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:60vh}#lobby #lListe li{padding:5px 8px}}
+@media (max-width:640px){#lOpt{grid-template-columns:1fr}#lStart{width:100%}#lStartReihe{flex-direction:column;align-items:stretch}}
 </style>
 </head>
 <body>
@@ -376,16 +393,20 @@ ul.liste li{border-color:var(--linie)}
     <div class="reihe"><button id="lKopie" class="zweit voll"></button><button id="lOeff" class="zweit voll"></button></div>
     <p id="lKartenText" style="margin:8px 0 4px"></p>
     <div class="reihe" id="lKarten" style="margin-bottom:8px"></div>
+    <button id="lRaus" class="zweit"></button>
     <div class="reihe" id="lHost">
       <button id="lBotMinus" class="zweit">− Bot</button>
       <button id="lBotPlus" class="zweit">+ Bot</button>
-      <button id="lStart" class="voll"></button>
+      <button id="lHalb" class="zweit voll"></button>
+      <button id="lVoll" class="zweit voll"></button>
     </div>
+    <div id="lOpt"></div>
     <div class="reihe" style="margin-top:8px"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
     <div class="reihe" id="lHost2" style="margin-top:8px"><button id="lWetter" class="zweit voll"></button><button id="lZeit" class="zweit voll"></button></div>
     <p id="lWarte"></p>
     <div class="reihe" style="margin-top:8px"><button id="lSpind" class="zweit voll"></button><button id="lWaffe" class="zweit voll"></button></div>
     <ul class="liste" id="lListe" style="margin-top:10px"></ul>
+    <div id="lStartReihe"><span id="lStartInfo"></span><button id="lStart"></button></div>
   </div>
 </div>
 
@@ -424,6 +445,6 @@ ul.liste li{border-color:var(--linie)}
 
 <button id="sprache" class="zweit">EN</button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.35.1"></script>
+<script type="module" src="./spiel.js?v=0.36.0"></script>
 </body>
 </html>

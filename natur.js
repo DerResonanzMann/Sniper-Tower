@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.35.1';
-import { weissTextur } from './modelle.js?v=0.35.1';
+import { K, hoehe, rng } from './logik.js?v=0.36.0';
+import { weissTextur } from './modelle.js?v=0.36.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));

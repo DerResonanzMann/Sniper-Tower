@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.35.1';
-import { rng } from './logik.js?v=0.35.1';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.36.0';
+import { rng } from './logik.js?v=0.36.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -114,7 +114,8 @@ export function baueWaffenModell(cfg) {
     for (const z of [-.06, .06]) { const fuss = new THREE.Mesh(new THREE.BoxGeometry(.014, .034, .014), dunkel); fuss.position.set(0, -.02, z); zf.add(fuss); const rg = new THREE.Mesh(new THREE.TorusGeometry(.0145, .004, 6, 14), dunkel); rg.position.set(0, 0, z); zf.add(rg); }
     zf.position.set(sl.cx, yy, .03); g.add(zf); }
   const pendel = (x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); p.userData.pendel = { ax: 0, az: 0, vx: 0, vz: 0, alt: null }; g.add(p); (g.userData.pendel = g.userData.pendel || []).push(p); return p; };
-  { let zf = -.1, luecke = 0; const dick = Math.max(.034, Math.max(mund.b, mund.h) * 1.7); for (let z = -.1; z > zVorn; z -= .02) { const sl = schnitt(z, .012); if (sl && sl.h > dick) { zf = z; luecke = 0; } else if (++luecke > 2) break; } g.userData.schaftVorn = zf; } // vorderes Ende des Vorderschafts: weiter vorn ist nur noch der Lauf
+  { let zf = -.1, luecke = 0; const dick = Math.max(.034, Math.max(mund.b, mund.h) * 1.7); for (let z = -.1; z > zVorn; z -= .02) { const sl = schnitt(z, .012); if (sl && sl.h > dick) { zf = z; luecke = 0; } else if (++luecke > 2) break; } g.userData.schaftVorn = zf; }
+  { const zl = Math.max(zVorn + .1, (g.userData.schaftVorn ?? -.3) - .07), sl = schnitt(zl, .02) || mund, y = (sl.y0 ?? laufY - .02) - .014, kasten = new THREE.Mesh(new THREE.BoxGeometry(.024, .024, .07), dunkel), linse = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .006, 10), new THREE.MeshBasicMaterial({ color: 0xff2a1a })); kasten.position.set(sl.cx ?? 0, y, zl); linse.rotation.x = Math.PI / 2; linse.position.set(sl.cx ?? 0, y, zl - .037); g.add(kasten, linse); g.userData.laser = [sl.cx ?? 0, y, zl - .04]; } /* Ziellaser: kleines Gehäuse unter dem Lauf, von dort geht der rote Strahl aus */ // vorderes Ende des Vorderschafts: weiter vorn ist nur noch der Lauf
   g.userData.unten = z => { const sl = schnitt(z, .03); return sl ? sl.y0 : mund.cy - .03; }; // Unterkante der Waffe an einer Stelle der Längsachse: dort liegt die Stützhand an
   if (cfg.s === 'band') { // rotes Band: um den Lauf geknotet, das lose Ende hängt und schwingt
     const zb = zVorn + (vorn + hintenL) * .16, sl = schnitt(zb, .02) || mund, rot = new THREE.MeshStandardMaterial({ color: 0xc2382a, side: THREE.DoubleSide, roughness: .8 });
@@ -288,6 +289,7 @@ export function baueSkinFigur(seed, look) {
 }
 
 // Der Schütze im Turm: Soldat in Zielhaltung mit seinem Gewehr
+const NEIG = ['x', -1]; // Oberkörper neigt sich mit dem Blick nach oben oder unten
 export function baueSchuetzenModell(waffenCfg) {
   const grp = new THREE.Group(), fig = klone(M.figur); fig.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } }); grp.add(fig);
   const mixer = new THREE.AnimationMixer(fig); mixer.clipAction(M.clips.ziel).play();
@@ -304,8 +306,8 @@ export function baueSchuetzenModell(waffenCfg) {
   }
   mixer.update(0); halte();
   const mRel = new THREE.Matrix4(), mW = new THREE.Matrix4(), mI = new THREE.Matrix4(); let hand = false;
-  const o = { grp, fig, waffe: w, knochen: n => fig.getObjectByName('mixamorig' + n), frei: false, nach: null,
+  const o = { neig: 0, grp, fig, waffe: w, knochen: n => fig.getObjectByName('mixamorig' + n), frei: false, nach: null,
     einhand(an) { if (an && w && hr) { grp.updateMatrixWorld(true); w.updateMatrixWorld(true); mRel.copy(hr.matrixWorld).invert().multiply(w.matrixWorld); } hand = !!an && !!w && !!hr; },
-    tick(dt) { mixer.update(dt); if (o.nach) o.nach(dt); if (hand) { grp.updateMatrixWorld(true); mW.multiplyMatrices(hr.matrixWorld, mRel); mI.copy(grp.matrixWorld).invert().multiply(mW); mI.decompose(w.position, w.quaternion, w.scale); } else if (!o.frei) halte(); } };
+    tick(dt) { mixer.update(dt); if (o.neig && !o.frei && !hand) { const an = (typeof window !== 'undefined' && window.__neig) || NEIG; for (const n of ['Spine', 'Spine1', 'Spine2']) { const k = fig.getObjectByName('mixamorig' + n); if (k) k.rotation[an[0]] += an[1] * o.neig / 3; } } if (o.nach) o.nach(dt); if (hand) { grp.updateMatrixWorld(true); mW.multiplyMatrices(hr.matrixWorld, mRel); mI.copy(grp.matrixWorld).invert().multiply(mW); mI.decompose(w.position, w.quaternion, w.scale); } else if (!o.frei) halte(); } };
   return o;
 }
