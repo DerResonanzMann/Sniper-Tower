@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.31.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.31.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -418,44 +418,52 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
 
   // ---- Halmteppich: dichte einzelne Grashalme rund um den Blickpunkt. Jede Zelle hat einen festen Büschel aus sechs verschieden hohen Halmen; die Lage kommt aus der Weltzelle, darum poppt nichts beim Bewegen
   // Zwei Schichten: fein und dicht rund um den Blickpunkt, dahinter grobe breite Büschel bis weit hinaus, damit das Gras in der Ferne nicht verschwindet
-  const halmSchichten = [];
-  function halmSchicht(hn, hz, halme, breit, streu, innen) { const hr = hn * hz / 2, hu = { value: new THREE.Vector3(0, 0, hr) }; halmSchichten.push({ hu, hz, hr });
+  const halmSchichten = [], halmLoch = { value: new THREE.Vector3(0, 0, 0) }; let halmKacheln = 0, halmAnzahl = 0;
+  function halmSchicht(hn, hz, halme, breit, streu, innen, fest) { const hr = hn * hz / 2, hu = { value: new THREE.Vector3(0, 0, hr) }; halmSchichten.push({ hu, hz, hr, fest });
   { const RH = rng(909 + hn), pos = [], aT = [], aF = [], idx = []; let v0 = 0;
     for (let b = 0; b < halme; b++) { const fz = RH(); const wa = RH() * 6.283, ra = b === 0 ? 0 : (.04 + RH() * .2) * streu, bx = Math.cos(wa) * ra, bz = Math.sin(wa) * ra, hf = b < 2 ? 1.05 + RH() * .25 : .5 + RH() * .6, br = (.0065 + RH() * .006) * breit, qa = RH() * 6.283, qx = Math.cos(qa), qz = Math.sin(qa), neig = .08 + RH() * .3, nx = Math.cos(wa + 1.3) * neig, nz = Math.sin(wa + 1.3) * neig;
       for (let k = 0; k < 3; k++) { const t = k / 2, w = br * (k === 0 ? 1 : .72), cx = bx + nx * t * t * hf, cz = bz + nz * t * t * hf, y = t * hf; if (k < 2) { pos.push(cx - qx * w, y, cz - qz * w, cx + qx * w, y, cz + qz * w); aT.push(t, t); aF.push(fz, fz); } else { pos.push(cx, y, cz); aT.push(1); aF.push(fz); } }
       idx.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2, v0 + 2, v0 + 3, v0 + 4); v0 += 5; } // feine, dünne Halme wie in Emberfolk
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(aT, 1)); g.setAttribute('aF', new THREE.Float32BufferAttribute(aF, 1)); { const n = new Float32Array(pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); } g.setIndex(idx);
-    const ze = new Float32Array(hn * hn * 2); for (let i = 0; i < hn * hn; i++) { ze[i * 2] = (i % hn) - hn / 2; ze[i * 2 + 1] = Math.floor(i / hn) - hn / 2; } g.setAttribute('aZelle', new THREE.InstancedBufferAttribute(ze, 2)); g.instanceCount = hn * hn; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    if (!fest) { const ze = new Float32Array(hn * hn * 2); for (let i = 0; i < hn * hn; i++) { ze[i * 2] = (i % hn) - hn / 2; ze[i * 2 + 1] = Math.floor(i / hn) - hn / 2; } g.setAttribute('aZelle', new THREE.InstancedBufferAttribute(ze, 2)); g.instanceCount = hn * hn; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); }
     const farben = { wald: [[.17, .22, .04], [.62, .66, .19]], steppe: [[.3, .26, .1], [.8, .7, .36]], winter: [[.6, .56, .42], [.9, .86, .72]], ruinen: [[.12, .16, .07], [.46, .5, .24]] }[KT] || [[.13, .18, .04], [.6, .58, .19]];
     const kf = KT === 'steppe' ? 1.35 : KT === 'winter' || KT === 'ruinen' ? .8 : 1, n3 = K.GR.length, dichte = KT === 'winter' ? .2 : KT === 'ruinen' ? .7 : 1;
     const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); mat.customProgramCacheKey = () => 'halm' + hn;
-    mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uZeit: zeitU, uWind: windU, uDruck: druckU, uSpur: spurU, uSpurM: spurM, uHalm: hu, uHalmD: halmDecke, uWolke: wolkeGras, uSekt: sektU });
-      sh.vertexShader = `attribute vec2 aZelle; attribute float aT, aF; uniform float uZeit, uWind; uniform vec3 uDruck[16]; uniform sampler2D uSpur; uniform vec3 uSpurM, uHalm, uSekt; uniform vec4 uHalmD; varying vec3 vHalm; varying vec2 vHalmXZ;
+    mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uZeit: zeitU, uWind: windU, uDruck: druckU, uSpur: spurU, uSpurM: spurM, uHalm: hu, uLoch: halmLoch, uHalmD: halmDecke, uWolke: wolkeGras, uSekt: sektU });
+      sh.vertexShader = `attribute vec2 aZelle; attribute float aT, aF; uniform float uZeit, uWind; uniform vec3 uDruck[16]; uniform sampler2D uSpur; uniform vec3 uSpurM, uHalm, uSekt, uLoch; uniform vec4 uHalmD; varying vec3 vHalm; varying vec2 vHalmXZ;
 float hH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float hN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hH(i),hH(i+vec2(1,0)),f.x),mix(hH(i+vec2(0,1)),hH(i+vec2(1,1)),f.x),f.y);}
 float hBoden(vec2 p){float n=1.1*sin(p.x*.045+1.3)*cos(p.y*.038-.4)+.5*sin(p.x*.1+p.y*.085)+.2*sin(p.x*.21-p.y*.17+2.);return n*smoothstep(5.,26.,length(p));}
 float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p.y*.19+sin(p.x*.09)*2.);float ba=r<${K.GR[n3 - 1].toFixed(1)}?.7:r<${K.GR[n3 - 2].toFixed(1)}?.6:.52;float fl=sin(p.x*.071+1.7)*sin(p.y*.063-.9)+.5*sin(p.x*.031+p.y*.027);return ba*(.6+.7*n)*${kf.toFixed(2)}*(1.+.85*smoothstep(.55,1.,fl));}
 ` + sh.vertexShader.replace('#include <begin_vertex>', `vec2 zelle = aZelle + uHalm.xy; float h1 = hH(zelle), h2 = hH(zelle + 17.3), h3 = hH(zelle + 41.7); vec2 wp = (zelle + vec2(h1, h2)) * ${hz.toFixed(3)};
  float rr = length(wp), gh = hGras(wp) * 1.65 * (.5 + .95 * h3) * (.75 + .5 * hN(wp * .35)); gh *= smoothstep(3.0, 5.0, rr) * (1.0 - smoothstep(${(K.R + 4).toFixed(1)}, ${(K.R + 12).toFixed(1)}, rr)) * step(h2, ${dichte.toFixed(2)} + .5 * hN(wp * .12 + 7.0) * ${(dichte < 1 ? 1 : 0).toFixed(1)});
- { float dm = distance(zelle, uHalm.xy) * ${hz.toFixed(3)}; gh *= (1.0 - smoothstep(uHalm.z * .74, uHalm.z * .97, dm)) * smoothstep(${(innen * .8).toFixed(1)}, ${(innen * 1.02 + .01).toFixed(1)}, dm); }
+ ${fest ? `{ float dm = distance(wp, uLoch.xy); gh *= mix(1.0, smoothstep(${(innen * .8).toFixed(1)}, ${(innen * 1.02 + .01).toFixed(1)}, dm), uLoch.z); }` : `{ float dm = distance(zelle, uHalm.xy) * ${hz.toFixed(3)}; gh *= 1.0 - smoothstep(uHalm.z * .74, uHalm.z * .97, dm); }`}
+ float kd = distance(vec3(wp.x, 0.0, wp.y), cameraPosition);
  float sd = texture2D(uSpur, wp * uSpurM.x + .5).r, platt = smoothstep(.3, .8, sd); vec2 weg = vec2(0.0);
- for (int i = 0; i < 16; i++) { vec2 dd = wp - uDruck[i].xy; float dl = length(dd), f = uDruck[i].z * (1.0 - smoothstep(.35, 1.3, dl)); platt = max(platt, f * .85); weg += f * dd / max(dl, .05); }
- float wa = h1 * 6.283, co = cos(wa), si = sin(wa); vec3 q = position; q.xz = vec2(q.x * co - q.z * si, q.x * si + q.z * co) * (.7 + gh * .8)${innen > 0 ? ' * mix(.42, 1.0, smoothstep(10.0, 42.0, distance(vec3(wp.x, 0.0, wp.y), cameraPosition)))' : ''}; q.y *= gh * mix(1.0, .16, platt);
+ if (kd < 60.0) for (int i = 0; i < 16; i++) { vec2 dd = wp - uDruck[i].xy; float dl = length(dd), f = uDruck[i].z * (1.0 - smoothstep(.35, 1.3, dl)); platt = max(platt, f * .85); weg += f * dd / max(dl, .05); }
+ float wa = h1 * 6.283, co = cos(wa), si = sin(wa); vec3 q = position; q.xz = vec2(q.x * co - q.z * si, q.x * si + q.z * co) * (.7 + gh * .8)${fest ? ' * mix(.42, 1.0, smoothstep(10.0, 42.0, kd)) * mix(1.0, 1.9, smoothstep(55.0, 150.0, kd))' : ''}; q.y *= gh * mix(1.0, .16, platt);
  float bw = aT * aT * gh; q.x += (sin(uZeit * 1.6 + wp.x * .6 + wp.y * .4) * .11 + sin(uZeit * 4.3 + h1 * 30.) * .03) * uWind * bw + weg.x * aT * .22 + platt * (h1 - .5) * aT * .5; q.z += (cos(uZeit * 1.3 + wp.y * .5 + wp.x * .2) * .08 + cos(uZeit * 3.7 + h2 * 30.) * .03) * uWind * bw + weg.y * aT * .22 + platt * (h2 - .5) * aT * .5;
  float gy = hBoden(wp);
  if (uHalmD.z > 0.0) { vec2 dl2 = abs(wp - uHalmD.xy); float kh = 1.0 - smoothstep(uHalmD.w * 0.72, uHalmD.w * 0.9, max(dl2.x, dl2.y)), tief = smoothstep(0.45, 0.9, sd); float wehe = sin(wp.x * 0.9 + sin(wp.y * 0.6) * 1.7) * sin(wp.y * 1.1 + 2.0) * 0.035 + sin(wp.x * 3.1 + wp.y * 2.3) * 0.01; gy += 0.02 + kh * (uHalmD.z * (1.0 - tief * 0.95) + wehe * uHalmD.z * 3.4 * (1.0 - tief)) - .04; }
  vec3 transformed = vec3(wp.x + q.x, gy + q.y - .02, wp.y + q.z);
  { float fl = hN(wp * .09 + 3.0), gelb = smoothstep(.55, .85, hN(wp * .21 + 11.0)); vec3 wu = vec3(${farben[0].join(',')}), sp = vec3(${farben[1].join(',')}); sp = mix(sp, sp * vec3(1.22, 1.02, .55), gelb * .7); sp = mix(sp, sp * vec3(.7, 1.0, .6), smoothstep(.6, .9, hN(wp * .16 + 31.0)) * .5); vHalm = mix(wu, sp, pow(aT, .8)) * (.78 + .44 * h3) * (.85 + .3 * fl) * mix(vec3(.74, 1.08, .62), vec3(1.24, 1.0, .7), aF) * (.84 + .32 * fract(aF * 7.13)); ${KT === 'winter' ? 'vHalm = mix(vHalm, vec3(1.5, 1.52, 1.58), smoothstep(.5, .95, aT + (h1 - .5) * .35) * .85);' : ''} { float wa2 = atan(wp.y, wp.x), d1 = abs(atan(sin(wa2 - uSekt.x), cos(wa2 - uSekt.x))), d2 = abs(atan(sin(wa2 - uSekt.y), cos(wa2 - uSekt.y))), ins = max(step(d1, uSekt.z) * step(-50.0, uSekt.x), step(d2, uSekt.z) * step(-50.0, uSekt.y)) * step(${(K.INNEN - 1).toFixed(1)}, rr) * step(rr, ${(K.R + 1).toFixed(1)}); vHalm = mix(vHalm, vec3(1.25, .2, .12) * (.45 + .7 * aT), ins * .66); } vHalmXZ = wp; }`);
       sh.fragmentShader = 'uniform float uZeit, uWolke; varying vec3 vHalm; varying vec2 vHalmXZ;\nfloat hH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat hN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hH(i),hH(i+vec2(1,0)),f.x),mix(hH(i+vec2(0,1)),hH(i+vec2(1,1)),f.x),f.y);}\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vHalm * .58; { vec2 wp = vHalmXZ * .011 + vec2(uZeit * .004, uZeit * .0025); float wk = hN(wp) * .6 + hN(wp * 2.3 + 5.0) * .4; diffuseColor.rgb *= 1.0 - .3 * uWolke * smoothstep(.48, .68, wk); }').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; // Halme von beiden Seiten gleich beleuchtet
-    const halmNetz = new THREE.Mesh(g, mat); halmNetz.frustumCulled = false; halmNetz.receiveShadow = true; szene.add(halmNetz); } }
+    if (!fest) { const halmNetz = new THREE.Mesh(g, mat); halmNetz.frustumCulled = false; halmNetz.receiveShadow = true; szene.add(halmNetz); }
+    else { // feste Grasdecke über die ganze Karte: in Kacheln geteilt, damit nur gezeichnet wird, was im Bild liegt. Sie hängt nicht an der Blickrichtung, das Gras sieht also überall und immer gleich aus
+      const RA = K.R + 12, KA = Math.max(8, Math.round(30 / hz)), NK = Math.ceil(RA / (KA * hz));
+      for (let ti = -NK; ti < NK; ti++) for (let tj = -NK; tj < NK; tj++) { const ze = [];
+        for (let a = 0; a < KA; a++) for (let b = 0; b < KA; b++) { const ci = ti * KA + a, cj = tj * KA + b, r = Math.hypot((ci + .5) * hz, (cj + .5) * hz); if (r < RA && r > 2.5) ze.push(ci, cj); }
+        if (!ze.length) continue; const gk = new THREE.InstancedBufferGeometry(); for (const n of ['position', 'aT', 'aF', 'normal']) gk.setAttribute(n, g.attributes[n]); gk.setIndex(g.index); gk.setAttribute('aZelle', new THREE.InstancedBufferAttribute(new Float32Array(ze), 2)); gk.instanceCount = ze.length / 2;
+        const mx = (ti + .5) * KA * hz, mz = (tj + .5) * KA * hz; gk.boundingSphere = new THREE.Sphere(new THREE.Vector3(mx, hoehe(mx, mz) + 1, mz), KA * hz * .72 + 4);
+        const netz = new THREE.Mesh(gk, mat); netz.receiveShadow = true; netz.matrixAutoUpdate = false; szene.add(netz); halmKacheln++; halmAnzahl += ze.length / 2; } } } }
   grasM.visible = false; // die alten Kreuzbüschel sind durch die Halmschichten ersetzt
   const HR = grob ? 18 : 20, halmDecke = { value: new THREE.Vector4(0, 0, DH, DR) };
-  if (grob) { halmSchicht(70, .52, 8, 1.2, 1.2, 0); halmSchicht(110, 1.3, 5, 3.4, 3.6, 15); } else { halmSchicht(124, .32, 12, 1, 1, 0); halmSchicht(170, .9, 8, 1.9, 2.7, 16.5); }
+  if (grob) { halmSchicht(70, .52, 8, 1.2, 1.2, 0); halmSchicht(0, 1.3, 5, 3.4, 3.6, 15, true); } else { halmSchicht(124, .32, 12, 1, 1, 0); halmSchicht(0, .9, 8, 1.9, 2.7, 16.5, true); }
   const halmV = new THREE.Vector3();
-  function halmTick() { kamera.getWorldDirection(halmV); let x = kamera.position.x, z = kamera.position.z; const hk = kamera.position.y - hoehe(x, z);
-    if (hk > 3 && halmV.y < -.04) { const t = Math.min(150, hk / -halmV.y); x += halmV.x * t; z += halmV.z * t; } else { x += halmV.x * HR * .6; z += halmV.z * HR * .6; }
-    const f = halmSchichten[0]; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); const mx = f.hu.value.x * f.hz, mz = f.hu.value.y * f.hz;
-    for (let i = 1; i < halmSchichten.length; i++) { const l = halmSchichten[i]; l.hu.value.x = mx / l.hz; l.hu.value.y = mz / l.hz; } // die grobe Schicht hängt genau an der feinen, damit das Loch passt
+  function halmTick() { kamera.getWorldDirection(halmV); let x = kamera.position.x, z = kamera.position.z; const hk = kamera.position.y - hoehe(x, z), f = halmSchichten[0];
+    // Die feinen Halme gibt es nur dicht um einen Spieler am Boden. Vom Turm und aus der Übersicht zeigt allein die feste Grasdecke das Gras, damit beim Umsehen nichts auftaucht oder verschwindet
+    if (hk > 6) { f.hu.value.set(1e5, 1e5, 1); halmLoch.value.z = 0; }
+    else { x += halmV.x * HR * .3; z += halmV.z * HR * .3; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
     if (decke) { halmDecke.value.x = decke.position.x; halmDecke.value.y = decke.position.z; }
   }
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden
@@ -479,7 +487,8 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     regen.visible = w === 'regen' || w === 'gewitter'; flocken.visible = w === 'schneefall' || w === 'schneesturm';
     const leicht = KT === 'winter' && !flocken.visible && !regen.visible; if (leicht) flocken.visible = true; flocken.geometry.setDrawRange(0, leicht ? Math.floor(flocken.geometry.attributes.position.count * (w === 'klar' ? .12 : .3)) : Infinity); // im Winter rieselt immer etwas Schnee
     { const decke = { nebel: .9, regen: .88, gewitter: .94, schneefall: .86, schneesturm: .96, sturm: .88 }[w] || (KT === 'winter' ? .45 : .26), nachtF = tagZeit === 'nacht' ? .16 : tagZeit === 'daemmerung' ? .6 : 1; truebung.visible = decke > 0; truebung.material.opacity = decke; truebung.material.color.setHex({ nebel: 0xc4cace, regen: 0x7c858c, gewitter: 0x4a5058, schneefall: 0xcdd4da, schneesturm: 0xc2c9cf, sturm: KT === 'steppe' ? 0xb89a6a : 0x8a8f90 }[w] || 0xd4dbe0).multiplyScalar(nachtF); wolkeU.value = w === 'klar' && tagZeit !== 'nacht' ? (KT === 'winter' ? .6 : 1) : 0; }
-    wf = { nebel: [3, 62], regen: [30, 240], gewitter: [24, 175], schneefall: [34, 230], schneesturm: [3, 58], sturm: [12, 130] }[w] || (KT === 'winter' ? [18, Math.max(190, K.R * 2.1)] : [16, Math.max(210, K.R * 2.3)]); // auch bei klarem Wetter liegt weicher Dunst in der Ferne // im Winter liegt immer leichter Dunst in der Luft
+    { const g0 = K.GR[0]; wf = { nebel: [6, Math.max(100, g0 * 1.25)], regen: [30, Math.max(240, g0 * 2.4)], gewitter: [24, Math.max(175, g0 * 2)], schneefall: [34, Math.max(230, g0 * 2.3)], schneesturm: [6, Math.max(100, g0 * 1.22)], sturm: [14, Math.max(140, g0 * 1.7)] }[w]; } // die Sicht reicht in jedem Wetter mindestens bis an den Rand der Startzone
+    wf = wf || (KT === 'winter' ? [18, Math.max(190, K.R * 2.1)] : [16, Math.max(210, K.R * 2.3)]); // auch bei klarem Wetter liegt weicher Dunst in der Ferne // im Winter liegt immer leichter Dunst in der Luft
     const tf = tagZeit === 'nacht' ? .46 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * d; himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .17 : tagZeit === 'daemmerung' ? .55 : 1);
     sonne.intensity = sonne0 * (w === 'klar' ? 1 : w === 'schneefall' ? .45 : w === 'sturm' ? .5 : .15) * (tagZeit === 'nacht' ? .3 : tagZeit === 'daemmerung' ? .7 : 1);
     sonne.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x9db4ff) : tagZeit === 'daemmerung' ? new THREE.Color(0xff9a55) : sonneFarbe0); hemi.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x6f8cd0) : tagZeit === 'daemmerung' ? new THREE.Color(0xf0c8a8) : hemiFarbe0);
@@ -487,7 +496,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     wetterDunst.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x8f9aa2, gewitter: 0x5d666e, schneefall: 0xdde4ea, schneesturm: 0xe6ebf0, sturm: 0xc9b98a }[w] || 0xbfcbd6);
     if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.2).lerp(new THREE.Color(0x121c30), .5); else if (tagZeit === 'daemmerung') wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8);
     if (tagZeit !== 'tag' && w === 'klar') { wetterDunst.copy(basisDunst); if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.18).lerp(new THREE.Color(0x121c30), .5); else wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8); }
-    if (w === 'klar' && tagZeit === 'tag') szene.fog.color.copy(basisDunst); schwadenMat.opacity = w === 'nebel' ? .3 : w === 'klar' ? .11 : .16; if (KT === 'steppe' && w === 'klar') schwadenMat.opacity = .06; if (KT === 'winter') schwadenMat.opacity = Math.max(.2, schwadenMat.opacity);
+    if (w === 'klar' && tagZeit === 'tag') szene.fog.color.copy(basisDunst); schwadenMat.opacity = w === 'nebel' ? .2 : w === 'klar' ? .1 : .14; if (KT === 'steppe' && w === 'klar') schwadenMat.opacity = .06; if (KT === 'winter') schwadenMat.opacity = Math.max(.2, schwadenMat.opacity);
   }
   function setzeTageszeit(t) { if (t === tagZeit) return; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); tagZeit = t; setzeWetter.neu = true; setzeWetter(wetter); schwadenMat.color.setHex(t === 'nacht' ? 0x5a6a80 : 0xe8eef2); }
   setzeWetter.neu = true; setzeWetter('klar'); // Dunst, Wolkenschleier und Winterflocken gelten auch gleich zu Beginn bei klarem Wetter

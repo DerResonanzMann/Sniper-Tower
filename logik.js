@@ -1,7 +1,7 @@
 // Sniper Tower – Welt, Regeln und Bots. Ohne Grafik, läuft auch in Node.
 export const K = {
   R: 92, GR: [71, 50, 29], INNEN: 8, SEK: Math.PI / 4,
-  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 45, T_FINAL: 15, T_SEKWAHL: 7, RUNDEN: Infinity,
+  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 45, T_FINAL: 15, T_SEKWAHL: 9, RUNDEN: Infinity,
   V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
   P_TREFFER: 5, P_KOPF: 5, P_KNAPP: 5, T_SPERRE: 10, P_ZONE: 2, P_ERSTER: 5,
@@ -226,7 +226,7 @@ export class Partie {
   setzeSektor(id, w) { // der Sniper darf bis zu zwei Gebiete überwachen
     if (this.phase !== 'bewegen' || id !== this.sniper || this.runde < 2 || (this.sek != null && this.sek2 != null) || !isFinite(w)) return;
     if (this.t < K.T_MOVE - K.T_SEKWAHL - .3) return;
-    const neu = Math.atan2(Math.sin(w), Math.cos(w)); if (this.sek == null) this.sek = neu; else this.sek2 = neu;
+    const neu = Math.atan2(Math.sin(w), Math.cos(w)); if (this.sek == null) this.sek = neu; else { if (Math.abs(wDiff(neu, this.sek)) < K.SEK * .6) { this.sende(id, { t: 'gebietNein' }); return; } this.sek2 = neu; } // das zweite Gebiet darf nicht auf dem ersten liegen (auch doppelte Tipper zählen so nicht als zweite Wahl)
     for (const p of this.lebende()) p.ziel = null;
     this.sende(null, { t: 'gebiet', w: this.sek, w2: this.sek2 });
   }

@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.31.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.31.0';
-import { ton } from './ton.js?v=0.31.0';
-import { veredle } from './natur.js?v=0.31.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.31.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.31.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.31.1';
+import { ton } from './ton.js?v=0.31.1';
+import { veredle } from './natur.js?v=0.31.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.31.1';
 
-export const VERSION = '0.31.0';
+export const VERSION = '0.31.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -193,6 +193,7 @@ function empfang(m) {
     case 'mineOk': profil.minen = Math.max(0, (profil.minen || 0) - 1); sichere(); ton.klick(); break;
     case 'mineNein': ton.piep(240, .12); break;
     case 'mineBumm': { G.trefferEffekt([m.x, hoehe(m.x, m.z) + .3, m.z]); ton.einschlag(0); ton.schuss(0, .6); const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('MINE', 'MINE'), W('Du bist raus', 'You are out')); } else if (sn) { fx('treffer'); banner(W('MINE', 'MINE'), nameVon(m.id) + ' · +3'); } else hinweis(nameVon(m.id) + W(' ist auf eine Mine gekrochen.', ' crawled onto a mine.'), 3.5); break; }
+    case 'gebietNein': hinweis(W('Das zweite Gebiet muss neben dem ersten liegen, nicht darauf. Tipp an eine andere Stelle.', 'The second area must not sit on top of the first. Tap somewhere else.'), 3); break;
     case 'gesehen': ton.alarm(); fx('treffer'); hinweis(W('AUFGEDECKT! Du hast dich im Blick des Snipers bewegt. Still liegen!', 'SPOTTED! You moved while the sniper was looking your way. Hold still!'), 4); break;
     case 'knapp': hinweis(W('KNAPP DANEBEN · +5 Punkte', 'CLOSE CALL · +5 points'), 3); ton.piep(1200, .06); break;
     case 'zoneTot': { const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('ZONE GESPERRT', 'ZONE LOCKED'), W('Du warst nach Ablauf der Zeit noch in der gesperrten Zone', 'You were still inside the locked zone when the timer ran out')); } break; }
@@ -523,11 +524,12 @@ function feuer() {
 }
 const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && (profil.minen || 0) > 0 && (Z.mi || []).length < 6;
 const darfGebiet = () => Z && istSniper() && Z.phase === 'bewegen' && Z.runde >= 2 && (Z.sek == null || Z.sek2 == null) && Z.zeit > K.T_MOVE - K.T_SEKWAHL;
-function waehleGebiet(w) { if (darfGebiet()) { anHost({ t: 'sektor', w }); ton.klick(); } }
+function waehleGebiet(w) { if (darfGebiet()) { S.gebietT = performance.now(); anHost({ t: 'sektor', w }); ton.klick(); } }
 $('kompass').addEventListener('pointermove', e => { if (darfGebiet()) { const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); } });
 $('kompass').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect();
   if (darfMine()) { const f = K.R * 220 / 212 / (r.width / 2); anHost({ t: 'mine', x: (e.clientX - (r.left + r.width / 2)) * f, z: (e.clientY - (r.top + r.height / 2)) * f }); return; }
-  waehleGebiet(Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2))); });
+  S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); waehleGebiet(S.wahlW); e.preventDefault(); });
+$('kompass').addEventListener('pointerup', e => { if (!darfGebiet() || darfMine() || performance.now() - (S.gebietT || 0) < 700) return; const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); waehleGebiet(S.wahlW); }); // auch das Loslassen zählt: auf dem Handy kommt nicht jeder Tipper als Druck an
 
 // ---------------------------------------------------------------- Eingabe
 const E = { tasten: new Set(), joy: null, blick: null, zug: null, mx: 0, my: 0, pad: [] };
@@ -739,7 +741,7 @@ function hud(modus) {
     $('blind').classList.toggle('wahl', wahl);
     txt($('blindTitel'), wahl ? W('Wähle dein überwachtes Gebiet', 'Pick your watched area') : p === 'spawn' ? W('Du bist blind: Die Schleicher wählen ihren Start', 'You are blind: the sneakers pick their start') : W('Du bist blind: Die Schleicher kriechen', 'You are blind: the sneakers are crawling') + ' · ' + W('Runde ', 'Round ') + Z.runde);
     txt($('blindZeit'), String(zeit));
-    txt($('blindWahl'), wahl ? (TOUCH ? W('Tipp jetzt auf den Kompass', 'Tap the compass now') : W('Klick jetzt auf den Kompass', 'Click the compass now')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
+    txt($('blindWahl'), wahl ? (Z.sek == null ? W('Gebiet 1 von 2: ', 'Area 1 of 2: ') : W('Gebiet 2 von 2: ', 'Area 2 of 2: ')) + (TOUCH ? W('Tipp auf den Kompass', 'tap the compass') : W('Klick auf den Kompass', 'click the compass')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
     txt($('blindText'), wahl ? W('Du sperrst bis zu zwei Keile von 45 Grad: nacheinander wählen. Wer am Ende noch darin liegt, wird dir rot markiert.', 'You mark up to two 45 degree wedges, one after the other. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
     if (wahl && !S.wahlAn) ton.alarm(); S.wahlAn = wahl;
     if (!wahl && darfMine()) { txt($('blindText'), W('Klick auf die Karte, um eine Mine zu legen. Vorrat: ', 'Click the map to place a mine. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.')); $('kompass').style.cursor = 'crosshair'; } else $('kompass').style.cursor = '';
