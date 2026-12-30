@@ -5,7 +5,7 @@ import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.28.0';
+export const VERSION = '0.28.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -389,7 +389,7 @@ $('knoepfe').addEventListener('pointerdown', e => {
 // ---------------------------------------------------------------- Siegesfilme am Turm
 let schuetzenModell = null, film = null, smKey = '';
 // Schleicher sehen immer, wo der Turm steht: Marke über der Turmspitze, am Bildrand als Pfeil, mit Entfernung
-const turmMarke = document.createElement('div'); turmMarke.style.cssText = 'position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font:700 11px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#ffd45a;text-shadow:0 0 4px #000,0 0 2px #000;text-align:center;white-space:nowrap;display:none'; document.body.appendChild(turmMarke);
+const turmMarke = document.createElement('div'); turmMarke.style.cssText = 'position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font:700 17px ui-monospace,Menlo,monospace;letter-spacing:.08em;line-height:1.15;color:#ffd45a;background:rgba(0,0,0,.58);border:1px solid rgba(255,212,90,.55);border-radius:3px;padding:5px 10px 3px;text-shadow:0 0 3px #000;text-align:center;white-space:nowrap;display:none'; document.body.appendChild(turmMarke);
 const tmV = new THREE.Vector3();
 function turmMarkeTick(modus) {
   const an = modus === 'schleicher' && Z && (Z.phase === 'bewegen' || Z.phase === 'sniper') && !film && S.schirm === 'spiel'; if (!an) { if (turmMarke.style.display !== 'none') turmMarke.style.display = 'none'; return; }
