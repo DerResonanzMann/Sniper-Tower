@@ -6,7 +6,7 @@
 
 A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-Version 0.12.0 (prototype)
+Version 0.13.0 (prototype)
 
 ![The sniper's view from the tower](bilder/sniper.jpg)
 
@@ -81,5 +81,6 @@ The **server browser** lists public lobbies. Hosts announce their lobby in a sma
 
 ## Assets
 
+- Forest: trees, bushes, grass, ferns, rocks, stumps, logs, ground, bark and sky are built from [Poly Haven](https://polyhaven.com) assets (CC0): Pine Forest collection (fir and pine saplings, grass, fern, rock moss sets, tree stumps, dead tree trunk, dry branches, nettle, shrub), the textures Forest Ground 04 and Pine Bark, and the sky Kloofendal 48d Partly Cloudy (Pure Sky). Reduced and baked for the web.
 - Tower marksman and all animations: [Mixamo](https://www.mixamo.com) (Adobe).
 - Ghillie suit model and the five rifle models (L118A1, CheyTac M200, Barrett MRAD ELR, Truvelo 20 mm, Snipex Alligator): third-party models supplied by the project owner, converted and optimised for the web. Author and licence credits to be added here.

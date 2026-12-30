@@ -187,6 +187,27 @@ th{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#8f9c5e}td
 #blind{cursor:default}#blind h2{white-space:normal;padding:0 12px}#blindWarn{font-size:clamp(15px,2.6vw,22px)!important}
 #blind .zeit{color:var(--gruen);text-shadow:0 0 18px #d9b84a55}
 h1{text-shadow:0 2px 0 #000,0 0 26px #d9b84a33}
+
+/* ---- Trefferfeedback ---- */
+#banner{left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;white-space:nowrap}
+#banner b{display:block;font:400 clamp(44px,9vw,110px)/1 "Saira Stencil One","Saira Condensed",Impact,sans-serif;letter-spacing:.12em;color:#fff;text-shadow:0 0 22px #e2452f,0 4px 0 #000,0 0 3px #000}
+#banner span{display:inline-block;margin-top:6px;font:700 clamp(16px,2.6vw,26px) "Saira Condensed",system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#17190c;background:var(--gruen);padding:3px 16px}
+#banner.an{animation:bann 1.9s cubic-bezier(.2,.9,.3,1) both}
+@keyframes bann{0%{opacity:0;transform:translate(-50%,-50%) scale(2.4)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%) scale(1)}}
+#blitz{inset:0;pointer-events:none;opacity:0}
+body.fx-schuss canvas#c{animation:rueck .28s cubic-bezier(.1,.8,.3,1)}
+body.fx-schuss #blitz{background:radial-gradient(circle at 50% 56%,#fff6d0 0,#ffb84a66 14%,transparent 42%);animation:auf .16s ease-out}
+body.fx-treffer canvas#c{animation:stoss .5s cubic-bezier(.1,.8,.3,1)}
+body.fx-treffer #blitz{background:radial-gradient(circle,transparent 30%,#e2452f55 100%);animation:auf .7s ease-out}
+body.fx-tod canvas#c{animation:wackel .7s linear}
+body.fx-tod #blitz{background:radial-gradient(circle,#b0100055 0,#7a0000cc 100%);animation:auf 1.6s ease-out}
+body.fx-knapp canvas#c{animation:wackel .45s linear}
+body.fx-knapp #blitz{background:radial-gradient(circle,transparent 45%,#00000099 100%);animation:auf .8s ease-out}
+@keyframes auf{0%{opacity:1}100%{opacity:0}}
+@keyframes rueck{0%{transform:translateY(0) scale(1)}18%{transform:translateY(-2.6vh) scale(1.035) rotate(.5deg)}100%{transform:none}}
+@keyframes stoss{0%{transform:scale(1)}15%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes wackel{0%,100%{transform:none}15%{transform:translate(-1.4vw,.9vh) rotate(-.7deg)}30%{transform:translate(1.2vw,-.8vh) rotate(.6deg)}45%{transform:translate(-.9vw,.5vh)}60%{transform:translate(.6vw,-.3vh)}80%{transform:translate(-.3vw,.2vh)}}
+#links[data-tarn=gut]{border-left-color:#7fc45a}#links[data-tarn=mittel]{border-left-color:#d9b84a}#links[data-tarn=schlecht]{border-left-color:#e2452f;box-shadow:0 0 0 1px #000,0 0 14px #e2452f88}
 </style>
 </head>
 <body>
@@ -198,6 +219,8 @@ h1{text-shadow:0 2px 0 #000,0 0 26px #d9b84a33}
   <div id="oben"><div class="phase"></div><div class="zeit"></div><div class="info"></div></div>
   <canvas id="karte" width="264" height="264"></canvas>
   <div id="hinweis" hidden></div>
+  <div id="banner" hidden></div>
+  <div id="blitz"></div>
   <div id="unten" hidden></div>
   <div id="joy" hidden><i></i></div>
   <div id="knoepfe"></div>

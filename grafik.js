@@ -340,7 +340,7 @@ export function baueSzene(canvas, welt) {
   function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
-  return { setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { _n: { szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur

@@ -1,10 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
 import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js';
-import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
+import { K, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
+import { veredle } from './natur.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.12.0';
+export const VERSION = '0.13.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -70,6 +71,7 @@ function hostEmpfang(id, m) {
     case 'look': { const p = partie.sp.get(id); if (p) p.look = saubererLook(m.k); break; }
     case 'wunsch': { const p = partie.sp.get(id); if (p) p.ws = !!m.v; break; }
     case 'sektor': partie.setzeSektor(id, +m.w); break;
+    case 'wurf': partie.wurf(id, +m.r); break;
     case 'spawn': partie.setzeSpawn(id, +m.x, +m.z); break;
     case 'pos': partie.pos(id, +m.x, +m.z, +m.r, m.h, !!m.s); break;
     case 'blick': partie.setzeBlick(id, +m.w, +m.f); break;
@@ -182,18 +184,22 @@ function empfang(m) {
   switch (m.t) {
     case 'bild': neuesBild(m); break;
     case 'spuren': G.setzeSpuren(m.l || []); break;
-    case 'laerm': S.laerm.push({ w: m.w, s: m.s, t: S.zeit }); if (m.s === 2) ton.knack(1); else ton.raschel(1); break;
+    case 'wurf': S.wurf = true; knopfKey = ''; ton.knack(.5); hinweis(W('Stein geworfen. Der Sniper hört dort ein Knacken.', 'Stone thrown. The sniper hears a crack over there.'), 2.5); break;
+    case 'laerm': S.laerm.push({ w: m.w, s: m.s, t: S.zeit, r: m.r }); if (m.s === 2) ton.knack(1); else ton.raschel(1); break;
     case 'knack': if (m.s === 2) { ton.knack(.7); hinweis(W('Ein Ast knackt! Der Sniper hört die Richtung.', 'A branch snaps! The sniper hears the direction.'), 2.2); } else ton.raschel(.6); break;
     case 'gebiet': if (!sn) { G.setzeSektor(m.w); ton.alarm(); hinweis(W('Überwachtes Gebiet! Wer am Ende noch drin ist, wird aufgeklärt.', 'Watched area! Anyone still inside at the end gets exposed.'), 4); } break;
     case 'aufgeklaert': ton.alarm(); hinweis(W('AUFGEKLÄRT! Steh auf und sprinte aus dem Gebiet!', 'EXPOSED! Get up and sprint out of the area!'), 5); break;
     case 'entkommen': S.h = 0; hinweis(W('Entkommen. Du liegst wieder still.', 'Escaped. You are lying still again.'), 2.5); break;
     case 'warnung': S.warn = true; ton.alarm(); hinweis(sn ? W('WARNUNG: Ein Schleicher ist in der letzten Zone!', 'WARNING: a sneaker is in the last zone!') : nameVon(m.id) + W(' ist in der letzten Zone. Der Sniper hat gleich nur 10 Sekunden.', ' is in the last zone. The sniper will only get 10 seconds.'), 4); break;
     case 'schuss': {
-      G.schussEffekt(m.p); G.rueckstoss();
+      G.schussEffekt(m.p); G.rueckstoss(); if (sn) fx('schuss');
+      if (!sn && !m.treffer && Math.hypot(m.p[0] - S.x, m.p[2] - S.z) < 4.5 && meinSp() && meinSp().l) { fx('knapp'); hinweis(W('KNAPP DANEBEN! Der Sniper ahnt, wo du liegst.', 'CLOSE MISS! The sniper suspects where you are.'), 3); }
       const d = sn ? 0 : Math.hypot(S.x, S.z), nah = sn ? 1 : klemme(1 - d / 120, .35, 1);
       ton.schuss(sn ? 0 : d / 340, sn && profil.waffe.m === 'daempfer' ? .45 : nah);
       if (!sn && Math.hypot(m.p[0] - S.x, m.p[2] - S.z) < 12) ton.einschlag(d / 340 * .6);
       if (m.treffer) { G.trefferEffekt(m.p); ton.treffer(); const f = figuren.get(m.treffer); if (f) f.totT = S.zeit; if (sn) { const v = $('visier'); v.classList.remove('treffer'); void v.offsetWidth; v.classList.add('treffer'); } }
+      if (m.treffer && sn) { fx('treffer'); banner(W('TREFFER', 'HIT'), nameVon(m.treffer)); }
+      if (m.treffer === ich) { fx('tod'); banner(W('GETROFFEN', 'YOU ARE HIT'), W('Du bist raus', 'You are out')); }
       if (m.treffer === ich) hinweis(W('Du wurdest getroffen!', 'You were hit!'), 4);
       else if (m.treffer) hinweis(sn ? W('TREFFER! ', 'HIT! ') + nameVon(m.treffer) + W(' ist raus. +5 Punkte', ' is out. +5 points') : nameVon(m.treffer) + W(' wurde getroffen.', ' was hit.'), 3.5);
       else hinweis(sn ? W('Daneben.', 'Missed.') : W('Daneben! Noch ', 'Missed! ') + m.rest + W(' Schuss.', ' shots left.'), 2);
@@ -235,10 +241,11 @@ function phaseWechsel(alt) {
   schirm('spiel');
   if (p === 'spawn') { S.fInit = false; G.raeumeMarker(); for (const f of figuren.values()) { f.marker = null; f.totT = null; } G.setzeSektor(null); G.setzeSpuren([]); S.laerm = []; S.warn = false; S.schnell = false; ton.start(); }
   if (p === 'bewegen') {
-    G.setzeSektor(null); G.setzeSpuren([]); S.fertig = false; S.laerm = []; S.h = 0; ton.start();
+    G.setzeSektor(null); G.setzeSpuren([]); S.fertig = false; S.laerm = []; S.h = 0; S.wurf = false; ton.start();
     if (me && me.x != null) { S.x = me.x; S.z = me.z; S.rot = me.r; if (Z.runde === 1) { S.yaw = Math.atan2(-S.x, -S.z); S.pitch = -.45; } }
   }
   if (p === 'sniper') {
+    if (istSniper()) schallZeigen();
     ton.gong(); S.zoom = 0; if (istSniper() && Z.sek != null) G.setzeSektor(Z.sek);
     if (istSniper() && Z.runde === 1) { S.yaw = 0; S.pitch = -.2; }
     if (Z.fin) hinweis(istSniper() ? W('FINALE: Du hast nur 10 Sekunden!', 'FINAL: you only have 10 seconds!') : W('FINALE: 10 Sekunden überleben!', 'FINAL: survive 10 seconds!'), 4);
@@ -339,11 +346,11 @@ let knopfKey = '';
 function knoepfe() {
   const p = Z.phase, sn = istSniper(), me = meinSp(), lebt = me && me.l && !me.zu;
   const modus = kamModus(), zk = modus === 'frei' || modus === 'schleicher';
-  const key = [p, sn, lebt, S.schnell, S.fertig, S.zoom, sprache, Z.schuesse, zk].join('|');
+  const key = [p, sn, lebt, S.schnell, S.fertig, S.zoom, sprache, Z.schuesse, zk, S.wurf].join('|');
   if (key === knopfKey) return; knopfKey = key;
   let h = '';
   const k = (a, text, klasse = '', taste = '') => `<button data-a="${a}" class="${klasse}">${text}${taste && !TOUCH ? `<small>${taste}</small>` : ''}</button>`;
-  if (p === 'bewegen' && !sn && lebt) h = `<div class="reihe">${k('schnell', W('Schneller kriechen', 'Crawl faster'), S.schnell ? 'an' : '', 'Shift')}</div><div class="reihe">${k('fertig', S.fertig ? W('Fertig ✓', 'Ready ✓') : W('Fertig', 'Ready'), S.fertig ? 'an' : '', 'Enter')}</div>`;
+  if (p === 'bewegen' && !sn && lebt) h = `<div class="reihe">${k('schnell', W('Schneller kriechen', 'Crawl faster'), S.schnell ? 'an' : '', 'Shift')}${S.wurf ? '' : k('wurf', W('Stein werfen', 'Throw stone'), '', 'G')}</div><div class="reihe">${k('fertig', S.fertig ? W('Fertig ✓', 'Ready ✓') : W('Fertig', 'Ready'), S.fertig ? 'an' : '', 'Enter')}</div>`;
   else if (p === 'sniper' && sn) h = `<div class="reihe">${k('zoom', 'Zoom ' + ['1×', '3×', '8×'][S.zoom], '', 'Q')}${k('feuer', W('Feuer', 'Fire') + ' · ' + Z.schuesse, 'feuer')}</div>`;
   if (zk) h = `<div class="reihe">${k('raus', '−', 'klein')}${k('rein', '+', 'klein')}</div>` + h;
   $('knoepfe').innerHTML = h;
@@ -351,8 +358,15 @@ function knoepfe() {
 $('knoepfe').addEventListener('pointerdown', e => {
   const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); ton.an();
   const a = b.dataset.a;
-  if (a === 'fertig') fertig(); else if (a === 'zoom') zoomWeiter(); else if (a === 'feuer') feuer(); else if (a === 'schnell') { S.schnell = !S.schnell; ton.klick(); } else if (a === 'rein') kamZoom(.75); else if (a === 'raus') kamZoom(1.33);
+  if (a === 'fertig') fertig(); else if (a === 'wurf') wurf(); else if (a === 'zoom') zoomWeiter(); else if (a === 'feuer') feuer(); else if (a === 'schnell') { S.schnell = !S.schnell; ton.klick(); } else if (a === 'rein') kamZoom(.75); else if (a === 'raus') kamZoom(1.33);
 });
+// Geräuschquellen der letzten Kriechphase kurz im Gelände zeigen (ungefähre Stelle)
+const schall = [];
+function schallZeigen() { for (const v of S.laerm) { if (v.r == null) continue; const x = Math.cos(v.w) * v.r, z = Math.sin(v.w) * v.r, m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 40), new THREE.MeshBasicMaterial({ color: v.s === 2 ? 0xffb030 : 0xe8d890, transparent: true, opacity: .9, depthTest: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(x, hoehe(x, z) + .6, z); m.renderOrder = 8; m.userData = { t: 0, g: v.s === 2 ? 5 : 8 }; G.szene.add(m); schall.push(m); } }
+function schallTick(dt) { for (let i = schall.length - 1; i >= 0; i--) { const m = schall[i]; m.userData.t += dt; const t = m.userData.t, puls = (t * .9) % 1; m.scale.setScalar(m.userData.g * (.35 + puls * .65)); m.material.opacity = Math.max(0, (1 - puls * .7) * Math.min(1, (11 - t) / 3)); if (t > 11) { G.szene.remove(m); m.geometry.dispose(); m.material.dispose(); schall.splice(i, 1); } } }
+function wurf() { if (Z && Z.phase === 'bewegen' && !istSniper() && !S.wurf && meinSp() && meinSp().l) anHost({ t: 'wurf', r: S.rot }); }
+function fx(n) { const b = document.body; b.classList.remove('fx-' + n); void b.offsetWidth; b.classList.add('fx-' + n); setTimeout(() => b.classList.remove('fx-' + n), 900); }
+function banner(a, b) { const e = $('banner'); e.innerHTML = `<b>${esc(a)}</b><span>${esc(b)}</span>`; e.hidden = false; e.classList.remove('an'); void e.offsetWidth; e.classList.add('an'); clearTimeout(banner.t); banner.t = setTimeout(() => { e.hidden = true; }, 1900); }
 function fertig() { if (Z && Z.phase === 'bewegen' && !istSniper()) { S.fertig = true; anHost({ t: 'fertig' }); ton.klick(); } }
 function zoomWeiter(r = 1) { if (istSniper() && Z.phase === 'sniper') { S.zoom = (S.zoom + r + 3) % 3; ton.klick(); } }
 const vTmp = new THREE.Vector3();
@@ -374,6 +388,7 @@ addEventListener('keydown', e => {
   if (S.schirm !== 'spiel' || !Z) return;
   switch (e.code) {
     case 'Equal': case 'NumpadAdd': case 'BracketRight': kamZoom(.8); break; case 'Minus': case 'NumpadSubtract': case 'Slash': kamZoom(1.25); break;
+    case 'KeyG': wurf(); break;
     case 'KeyQ': zoomWeiter(); break; case 'KeyF': feuer(); break; case 'Space': e.preventDefault(); feuer(); break;
     case 'Enter': if (darfGebiet()) waehleGebiet(S.wahlW); else if (Z.phase === 'bewegen') fertig(); else if (Z.phase === 'spawn' && !istSniper()) { anHost({ t: 'spawn', x: 60 * Math.cos(S.wahlW), z: 60 * Math.sin(S.wahlW) }); ton.klick(); } break;
   }
@@ -545,6 +560,7 @@ function hud(modus) {
   $('links').style.whiteSpace = 'pre-line';
   let zonenInfo = '';
   if (sn && p === 'sniper') { const zz = [0, 0, 0, 0, 0]; for (const q of Z.sp) if (q.l && !q.zu && q.id !== Z.sniper && q.x != null) zz[zone(Math.hypot(q.x, q.z))]++; zonenInfo = '\n' + W('Aufklärung:', 'Recon:') + [4, 3, 2, 1].filter(i => zz[i]).map(i => '\nZone ' + i + ': ' + zz[i]).join(''); }
+  if (!sn && lebt && (p === 'bewegen' || p === 'sniper')) { if (S.zeit - (S.tarnT || 0) > .3) { S.tarnT = S.zeit; S.tarn = deckung(welt, S.x, S.z, S.h === 2 ? 2 : 0) * (S.h === 2 ? .3 : 1); } zonenInfo = '\n' + W('Tarnung: ', 'Cover: ') + Math.round(Math.min(1, S.tarn) * 100) + ' %'; $('links').dataset.tarn = S.tarn > .7 ? 'gut' : S.tarn > .4 ? 'mittel' : 'schlecht'; } else $('links').dataset.tarn = '';
   txt($('links'), (sn ? 'Sniper' : W('Schleicher', 'Sneaker')) + '\n' + W('Im Spiel: ', 'Alive: ') + n + '/' + leb.length + (lebt && !sn && p !== 'spawn' ? '\nZone ' + zone(Math.hypot(S.x, S.z)) : '') + (me ? '\n' + W('Punkte: ', 'Points: ') + me.pr : '') + zonenInfo);
   zeig($('karte'), !sn); if (!sn) zeichneKarte($('karte'), true);
   zeig($('visier'), modus === 'sniper');
@@ -632,7 +648,7 @@ function bild(jetzt) {
   G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
-  kamera(dt, modus); G.tickEffekte(dt);
+  kamera(dt, modus); G.tickEffekte(dt); schallTick(dt);
   if ($('blind').hidden) G.renderer.render(G.szene, G.kamera);
 }
 
@@ -657,6 +673,7 @@ $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(ei
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
 // Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
+veredle(G, welt, TOUCH).catch(e => console.warn('Natur-Assets nicht geladen', e));
 ladeModelle().then(() => ladeWaffe('l118a1')).then(() => {
   for (const f of figuren.values()) f.lk = '';
   vorschauNeu(); gewehrNeu();

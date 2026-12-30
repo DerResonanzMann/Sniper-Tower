@@ -70,11 +70,11 @@ export function trifftSpieler(p, x, y, z) {
   const by = hoehe(p.x, p.z);
   if (y < by - .15) return false;
   if (p.h === 0) {
-    if (y > by + .5) return false;
+    if (y > by + .7) return false;
     const fx = Math.sin(p.rot), fz = Math.cos(p.rot);
-    const t = klemme((x - p.x) * fx + (z - p.z) * fz, -.9, .9);
+    const t = klemme((x - p.x) * fx + (z - p.z) * fz, -1, 1);
     const dx = x - (p.x + fx * t), dz = z - (p.z + fz * t);
-    return dx * dx + dz * dz < .4 * .4;
+    return dx * dx + dz * dz < .55 * .55;
   }
   if (y > by + HOEHE[p.h] + .05) return false;
   const dx = x - p.x, dz = z - p.z;
@@ -182,7 +182,7 @@ export class Partie {
     this.sekBot = K.T_MOVE - 1 - this.Z() * 3;
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
-      p.fertig = false; p.zs = this.runde === 1 ? 4 : zone(Math.hypot(p.x, p.z)); p.ziel = null; p.lauf = 0; p.auf = false; p.h = 0;
+      p.fertig = false; p.wurf = false; p.zs = this.runde === 1 ? 4 : zone(Math.hypot(p.x, p.z)); p.ziel = null; p.lauf = 0; p.auf = false; p.h = 0;
     }
   }
   // Überwachtes Gebiet: ab Runde 2, nur in den ersten Sekunden der Blindphase
@@ -200,8 +200,14 @@ export class Partie {
     this.plan = this.sp.get(this.sniper)?.bot ? this.botSniperPlan() : [];
   }
   laermEreignis(p, s) {
-    const w = Math.atan2(p.z, p.x) + (this.Z() - .5) * (s === 2 ? .25 : .6);
-    this.laerm.push({ w, s, t: this.t }); this.sende(this.sniper, { t: 'laerm', w, s }); this.sende(p.id, { t: 'knack', s });
+    const w = Math.atan2(p.z, p.x) + (this.Z() - .5) * (s === 2 ? .25 : .6), r = Math.max(K.INNEN, Math.hypot(p.x, p.z) + (this.Z() - .5) * (s === 2 ? 6 : 12));
+    this.laerm.push({ w, s, t: this.t }); this.sende(this.sniper, { t: 'laerm', w, s, r }); if (p.id) this.sende(p.id, { t: 'knack', s });
+  }
+  // Stein werfen: einmal je Runde ein Geräusch an einer anderen Stelle, um den Sniper abzulenken
+  wurf(id, rot) {
+    const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || this.phase !== 'bewegen' || p.wurf || !isFinite(rot)) return;
+    p.wurf = true; let x = p.x + Math.sin(rot) * 16, z = p.z + Math.cos(rot) * 16; const rr = Math.hypot(x, z); if (rr > K.R - 1) { x *= (K.R - 1) / rr; z *= (K.R - 1) / rr; }
+    this.laermEreignis({ x, z, id: null }, 2); this.sende(id, { t: 'wurf', x, z });
   }
   // Position eines Schleichers übernehmen (vom Client oder vom Bot)
   pos(id, x, z, rot, h, schnell) {

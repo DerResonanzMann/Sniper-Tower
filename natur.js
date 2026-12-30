@@ -1,0 +1,133 @@
+// Sniper Tower – veredelt den Wald mit fotorealen Assets von Poly Haven (CC0).
+// Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
+import * as THREE from './lib/three.module.js';
+import { GLTFLoader } from './lib/GLTFLoader.js';
+import { K, hoehe, rng } from './logik.js';
+
+const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
+const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
+const glb = u => new Promise((ok, nein) => GL.load(u, ok, undefined, nein));
+
+// Alle Netze einer GLB als normierte Geometrien: Mitte bei x/z = 0, Fuß bei y = 0, größte halbe Breite = 1
+async function teile(url, norm = 'radius') {
+  const g = await glb(url), aus = []; g.scene.updateMatrixWorld(true);
+  g.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.computeBoundingBox();
+    const b = geo.boundingBox, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, rad = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2, h = b.max.y - b.min.y;
+    geo.translate(-cx, -b.min.y, -cz);
+    if (norm === 'radius') geo.scale(1 / rad, 1 / rad, 1 / rad); else if (norm === 'einheit') geo.scale(1 / rad, 1 / h, 1 / rad);
+    geo.computeBoundingSphere(); aus.push({ geo, mat: o.material, name: o.name, rad, h });
+  });
+  return aus;
+}
+function pflanzenMat(m) { m.side = THREE.DoubleSide; m.transparent = false; m.alphaTest = .4; m.alphaToCoverage = true; m.roughness = 1; m.metalness = 0; return m; }
+
+// Baumkrone aus Zweigkarten. Atlas: linke Hälfte Zweig von der Seite (Stamm unten), rechte Hälfte Astkranz von oben.
+function kroneGeo(typ, seed) {
+  const R = rng(seed), pos = [], uv = [], nor = [], idx = [], H = 15, KR = 3.3;
+  const v = new THREE.Vector3(), e = new THREE.Euler(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3();
+  function karte(mat, u0, u1, nx, ny, nz) { // Einheitskarte: x -.5..+.5, y 0..1 (Fuß bei y = 0)
+    const b = pos.length / 3;
+    for (const [x, y, u, w] of [[-.5, 0, u0, 0], [.5, 0, u1, 0], [.5, 1, u1, 1], [-.5, 1, u0, 1]]) { v.set(x, y, 0).applyMatrix4(mat); pos.push(v.x, v.y, v.z); uv.push(u, w); const l = Math.hypot(v.x, v.z) || 1; nor.push(v.x / l * .55 + nx, .8 + ny, v.z / l * .55 + nz); }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  const tanne = typ === 'tanne', busch = typ === 'busch', stufen = busch ? 5 : tanne ? 22 : 11, y0 = busch ? .12 : tanne ? .4 : .58;
+  for (let t = 0; t < stufen; t++) {
+    const u = t / (stufen - 1), y = H * (y0 + u * (.97 - y0)), r = busch ? KR * Math.sin(Math.PI * (.3 + u * .62)) * (.85 + R() * .3) : tanne ? KR * Math.pow(1 - u * .93, .8) * (.85 + R() * .3) : KR * 1.05 * Math.sin(Math.PI * (.22 + u * .7)) * (.8 + R() * .35);
+    // Astkranz von oben, leicht geneigt
+    e.set(-Math.PI / 2 + (R() - .5) * .25, R() * 6.28, (R() - .5) * .25, 'YXZ'); q.setFromEuler(e); s.set(r * 2.25, r * 2.25, 1); v.set(0, y, 0);
+    m.compose(v, q, s); m.multiply(new THREE.Matrix4().makeTranslation(0, -.5, 0)); karte(m, .5, 1, 0, 0, 0);
+    // einzelne Äste, die nach außen hängen
+    const n = busch ? 7 : tanne ? 7 : 6, a0 = R() * 6.28;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + k / n * 6.2832 + (R() - .5) * .5, hang = busch ? -.5 + R() * .5 : tanne ? .18 + (1 - u) * .32 + R() * .15 : -.1 + R() * .4, l = r * (1.05 + R() * .3), roll = (R() - .5) * 1.5;
+      // Karte liegt: lokale y-Achse zeigt nach außen und leicht nach unten, um die eigene Achse verdreht
+      const mm = new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeRotationZ(-(Math.PI / 2 + hang))).multiply(new THREE.Matrix4().makeRotationY(roll));
+      mm.scale(s.set(l * .78, l, 1)); mm.setPosition(Math.cos(a) * .12, y + (R() - .5) * .25, Math.sin(a) * .12); karte(mm, 0, .5, 0, 0, 0);
+    }
+  }
+  // Wipfel: zwei gekreuzte aufrechte Karten
+  if (busch) for (let k = 0; k < 6; k++) { const mm = new THREE.Matrix4().makeRotationY(k * Math.PI / 6 + .4); mm.scale(s.set(KR * 1.9, H * 1.05, 1)); mm.setPosition(0, 0, 0); karte(mm, 0, .5, 0, .3, 0); }
+  else for (let k = 0; k < 2; k++) { const mm = new THREE.Matrix4().makeRotationY(k * Math.PI / 2 + .4); mm.scale(s.set(H * .16, H * .2, 1)); mm.setPosition(0, H * .82, 0); karte(mm, 0, .5, 0, .3, 0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.normalizeNormals();
+  g.scale(1 / KR, 1 / H, 1 / KR); g.computeBoundingSphere(); return g;
+}
+
+export async function veredle(G, welt, mobil = false) {
+  const N = G._n; if (!N) return false;
+  const dummy = new THREE.Object3D(), farbe = new THREE.Color(), szene = N.szene;
+  const [himmelT, bodenD, bodenN, rindeD, tanneT, kieferT, fernT, grasT, busch, fels1, fels2, farn, stumpf1, stumpf2, stamm, aeste, kraut] = await Promise.all([
+    bild('./tex/himmel.jpg'), bild('./tex/boden_d.webp', true, [2, 2]), mobil ? null : bild('./tex/boden_n.webp', false, [2, 2]), bild('./tex/rinde_d.webp', true, [2, 5]),
+    bild('./tex/tanne.webp'), bild('./tex/kiefer.webp'), bild('./tex/nadelwand.webp', true, [3, 1]), bild('./tex/gras.webp'),
+    teile('./modelle/n_busch.glb', 'einheit'), teile('./modelle/n_fels1.glb'), teile('./modelle/n_fels2.glb'), teile('./modelle/n_farn.glb'),
+    teile('./modelle/n_stumpf1.glb'), teile('./modelle/n_stumpf2.glb'), teile('./modelle/n_stamm.glb', 'keine'), teile('./modelle/n_aeste.glb', 'keine'), teile('./modelle/n_kraut.glb', 'keine')]);
+
+  // ---- Himmel: echtes Panorama (nur die obere Hälfte ist gespeichert), Sonne passend zum Sonnenlicht gedreht
+  himmelT.wrapS = THREE.RepeatWrapping; himmelT.wrapT = THREE.ClampToEdgeWrapping; himmelT.repeat.set(1, 2048 / 1100); himmelT.offset.set(0, 1 - 2048 / 1100); himmelT.anisotropy = 1;
+  N.himmel.material = new THREE.MeshBasicMaterial({ map: himmelT, side: THREE.BackSide, fog: false, depthWrite: false }); N.himmel.rotation.y = -1.129;
+  const dunst = new THREE.Color(0xbfcbd6); szene.fog.color.copy(dunst); if (szene.background && szene.background.isColor) szene.background.copy(dunst);
+
+  // ---- Waldboden und Rinde
+  N.boden.material = mobil ? new THREE.MeshLambertMaterial({ map: bodenD, vertexColors: true }) : new THREE.MeshStandardMaterial({ map: bodenD, normalMap: bodenN, normalScale: new THREE.Vector2(1.3, 1.3), vertexColors: true, roughness: 1, metalness: 0 });
+  N.boden.material.color.setRGB(2.3, 2.2, 1.9);
+  N.stammMat.map = rindeD; N.stammMat.needsUpdate = true;
+  const istKiefer = b => b.k > .74;
+  welt.baeume.forEach((b, i) => { const RB = rng(i * 11 + 5); N.staemme.setColorAt(i, farbe.setHex(istKiefer(b) ? 0xd9c4b0 : 0xb8aa9c).multiplyScalar(.78 + RB() * .3)); });
+  N.staemme.instanceColor.needsUpdate = true;
+
+  // ---- Baumkronen aus fotorealen Zweigkarten
+  const kronenMat = (vorlage, map) => { vorlage.map = map; vorlage.alphaTest = .42; vorlage.needsUpdate = true; return vorlage; };
+  const mTI = kronenMat(N.nadelInnen, tanneT), mKI = kronenMat(N.laubInnen, kieferT), mTA = mTI.clone(), mKA = mKI.clone(); mTA.transparent = mKA.transparent = false; mTA.opacity = mKA.opacity = 1; mTA.depthWrite = mKA.depthWrite = true;
+  N.nadelMat.map = fernT; N.nadelMat.needsUpdate = true; // ferner Wald (Kulisse)
+  for (const o of [N.innen.nadel, N.innen.laub, N.aussen.nadel, N.aussen.laub]) o.visible = false;
+  const VAR = 3, geoT = [], geoK = []; for (let i = 0; i < VAR; i++) { geoT.push(kroneGeo('tanne', 100 + i)); geoK.push(kroneGeo('kiefer', 200 + i)); }
+  const gruppen = new Map();
+  welt.baeume.forEach((b, i) => { const key = (i < welt.nSpiel ? 'i' : 'a') + (istKiefer(b) ? 'k' : 't') + (i % VAR); if (!gruppen.has(key)) gruppen.set(key, []); gruppen.get(key).push([b, i]); });
+  for (const [key, liste] of gruppen) {
+    const innen = key[0] === 'i', kie = key[1] === 'k', geo = (kie ? geoK : geoT)[+key[2]], mesh = new THREE.InstancedMesh(geo, innen ? (kie ? mKI : mTI) : (kie ? mKA : mTA), liste.length);
+    liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), y = hoehe(b.x, b.z), kr = (kie ? 3.1 : 2.9) + RB() * 1.3;
+      dummy.position.set(b.x, y, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(kr, b.h * (kie ? .98 : 1.08), kr); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
+      mesh.setColorAt(n, farbe.setRGB(.82 + RB() * .22, .9 + RB() * .2, .78 + RB() * .2).multiplyScalar(kie ? 1.25 : 1.15)); });
+    mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; (innen ? N.kronen : szene).add(mesh);
+  }
+
+  // ---- Büsche: echte Sträucher
+  N.buesche.visible = false; N.blaetter.visible = false;
+  const instanzen = (teil, liste, setze, schatten = true) => { if (!liste.length) return null; const m = new THREE.InstancedMesh(teil.geo, teil.mat, liste.length); liste.forEach((o, n) => { setze(o, n); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); }); m.castShadow = schatten; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); return m; };
+  { const mB = mTA.clone(), geoB = [kroneGeo('busch', 301), kroneGeo('busch', 302), kroneGeo('busch', 303)];
+    geoB.forEach((g, vi) => { const l = welt.buesche.filter((b, i) => i % 3 === vi), m = new THREE.InstancedMesh(g, mB, l.length); l.forEach((b, n) => { const RB = rng(b.i * 5 + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.12, b.h * 1.2, b.r * 1.12); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); m.setColorAt(n, farbe.setRGB(.8 + RB() * .25, .95 + RB() * .2, .75 + RB() * .2).multiplyScalar(1.1)); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); }); }
+  busch.forEach(t => pflanzenMat(t.mat));
+  busch.forEach((t, vi) => instanzen(t, welt.buesche.filter((b, i) => i % busch.length === vi), b => { dummy.position.set(b.x, hoehe(b.x, b.z) - .06, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.3, b.h * .8, b.r * 1.3); }, false));
+
+  // ---- Felsen mit Moos
+  N.felsen.visible = false;
+  const fels = [...fels1, ...fels2]; fels.forEach(t => { t.mat.roughness = 1; t.mat.metalness = 0; if (mobil) t.mat.normalMap = null; });
+  fels.forEach((t, vi) => instanzen(t, welt.felsen.filter((f, i) => i % fels.length === vi), f => { dummy.position.set(f.x, hoehe(f.x, f.z) - f.r * .18, f.z); dummy.rotation.set(0, f.k * 30, 0); dummy.scale.setScalar(f.r * 1.2); }));
+
+  // ---- Farn, Kräuter, Stümpfe, liegende Stämme, Äste (nur Kulisse, überall gleich)
+  N.farn.visible = false;
+  const R = rng(welt.seed * 31 + 9), frei = (x, z, ab) => { for (const b of welt.baeume) if (Math.abs(b.x - x) < ab && Math.abs(b.z - z) < ab) return false; return true; };
+  const streu = (anz, rMin, rMax, ab = 0) => { const l = []; let versuche = 0; while (l.length < anz && versuche++ < anz * 6) { const rr = Math.sqrt(rMin * rMin + R() * (rMax * rMax - rMin * rMin)), a = R() * 6.2832, x = rr * Math.cos(a), z = rr * Math.sin(a); if (ab && !frei(x, z, ab)) continue; l.push({ x, z, k: R(), s: R() }); } return l; };
+  farn.forEach(t => pflanzenMat(t.mat)); const farnLeicht = farn.slice().sort((a, b) => a.geo.index.count - b.geo.index.count);
+  const nFarn = mobil ? 500 : 2400, farnOrte = streu(nFarn, 10, K.R + 30);
+  farnLeicht.forEach((t, vi) => { const anteil = vi < 2 ? .38 : .12, von = Math.floor(nFarn * (vi < 2 ? vi * .38 : .76 + (vi - 2) * .12)); instanzen(t, farnOrte.slice(von, von + Math.floor(nFarn * anteil)), o => { const s = .45 + o.s * .5; dummy.position.set(o.x, hoehe(o.x, o.z) - .03, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(s); }, false); });
+  kraut.forEach(t => pflanzenMat(t.mat)); const krautKlein = kraut.slice().sort((a, b) => a.geo.index.count - b.geo.index.count)[0];
+  { const g = krautKlein.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); }
+  instanzen(krautKlein, streu(mobil ? 200 : 900, 12, K.R + 20), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .02, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.6 + o.s * 1.6); }, false);
+  for (const t of [...stumpf1, ...stumpf2, ...stamm, ...aeste]) { t.mat.roughness = 1; t.mat.metalness = 0; if (mobil) t.mat.normalMap = null; }
+  const stumpfOrte = streu(mobil ? 16 : 46, 12, K.R + 25, 1.6);
+  [...stumpf1, ...stumpf2].forEach((t, vi) => instanzen(t, stumpfOrte.filter((o, i) => i % 2 === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .1, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(.42 + o.s * .25); }));
+  { const t = stamm[0], g = t.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+    instanzen(t, streu(mobil ? 8 : 26, 14, K.R + 25, 2.2), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .05, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.1 + o.s * .9); }); }
+  { const orte = streu(mobil ? 40 : 170, 9, K.R + 25); aeste.forEach((t, vi) => { const g = t.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+    instanzen(t, orte.filter((o, i) => i % aeste.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .02, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.2 + o.s * 1.2); }, false); }); }
+
+  // ---- Gras: Foto-Büschel statt gemalter Halme; die Farbflecken der Karte bleiben als leichte Tönung
+  N.grasMat.map = grasT; N.grasMat.alphaTest = .3; N.grasMat.needsUpdate = true;
+  { const c = N.grasM.instanceColor.array; for (let i = 0; i < c.length; i += 3) { const mx = Math.max(c[i], c[i + 1], c[i + 2], .001), f = .62; c[i] = (c[i] / mx * f + (1 - f)) * 1.25; c[i + 1] = (c[i + 1] / mx * f + (1 - f)) * 1.25; c[i + 2] = (c[i + 2] / mx * f + (1 - f)) * 1.1; } N.grasM.instanceColor.needsUpdate = true; }
+
+  G.renderer.toneMappingExposure = 1.42;
+  G.renderer.shadowMap.needsUpdate = true;
+  return true;
+}
