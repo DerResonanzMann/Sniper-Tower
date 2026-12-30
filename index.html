@@ -268,6 +268,63 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 #blindWerkzeug button.an{background:var(--gruen);color:#12180c;border-color:var(--gruen)}
 #blind .zeit{font-size:34px}#blind p{font-size:13px;margin:0}
 @media (max-height:480px){#blind #kompass,#blind.wahl #kompass{width:min(50vh,60vw);height:min(50vh,60vw)}#blind .zeit{font-size:24px}#blind h2{font-size:14px}}
+
+/* ===== Taktisches Lagebild: Graphit, dünne Stahllinien, Eckwinkel, Bernstein als Signalfarbe, Daten in Festbreitenschrift ===== */
+:root{--gruen:#ffb300;--rot:#e5372b;--dunkel:#0d0f11f2;--rand:#4a545b;--text:#e8edf0;--leise:#93a1a9;--stahl:#0d0f11;--linie:#2c3338;--ok:#2fbf71}
+body{font-family:"Saira Condensed",system-ui,sans-serif;letter-spacing:.02em}
+#menue,#lobby,#ende,#server{background:radial-gradient(#9fb3bd14 1px,transparent 1.4px) 0 0/18px 18px,linear-gradient(#06080acc,#06080af0)}
+.karte{clip-path:none;border-radius:0;border:1px solid var(--linie);border-left:1px solid var(--linie);box-shadow:0 24px 60px #000c;padding:20px 22px;backdrop-filter:blur(8px);
+  background:
+   linear-gradient(var(--gruen),var(--gruen)) 0 0/22px 2px no-repeat,linear-gradient(var(--gruen),var(--gruen)) 0 0/2px 22px no-repeat,
+   linear-gradient(var(--gruen),var(--gruen)) 100% 0/22px 2px no-repeat,linear-gradient(var(--gruen),var(--gruen)) 100% 0/2px 22px no-repeat,
+   linear-gradient(var(--gruen),var(--gruen)) 0 100%/22px 2px no-repeat,linear-gradient(var(--gruen),var(--gruen)) 0 100%/2px 22px no-repeat,
+   linear-gradient(var(--gruen),var(--gruen)) 100% 100%/22px 2px no-repeat,linear-gradient(var(--gruen),var(--gruen)) 100% 100%/2px 22px no-repeat,
+   radial-gradient(#9fb3bd10 1px,transparent 1.3px) 0 0/14px 14px,#0d0f11f4}
+.karte:before,.karte:after{display:none}
+h1,h2,#oben .phase,#blind h2{font-family:"Saira Condensed",system-ui,sans-serif;font-weight:700;letter-spacing:.14em}
+h2{border-bottom:1px solid var(--linie);font-size:20px;padding-bottom:9px}
+h2:before{width:10px;height:10px;clip-path:none;background:var(--gruen);box-shadow:14px 0 0 -3px var(--gruen)}
+h2:after{content:"TAC-NET // 01";color:var(--leise);letter-spacing:.2em;font-size:10px}
+p{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.45;color:var(--leise)}
+button{background:var(--gruen);color:#0b0d0e;border:0;box-shadow:none;text-shadow:none;border-radius:0;font-family:"Saira Condensed",system-ui,sans-serif;font-weight:700;letter-spacing:.14em;
+  clip-path:polygon(0 0,calc(100% - 11px) 0,100% 11px,100% 100%,11px 100%,0 calc(100% - 11px));transition:filter .12s,transform .06s,background .12s}
+button.zweit,#knoepfe button,#sTabs button,#blindWerkzeug button{background:linear-gradient(#171b1e,#111416);color:var(--text);border:1px solid var(--rand);box-shadow:inset 3px 0 0 #9fb3bd33}
+button.zweit:hover:not(:disabled),#knoepfe button:hover{background:#1e2428;border-color:#8fa3ad}
+button.zweit.an,#knoepfe button.an,#knoepfe button.haupt,#sTabs button.an,#blindWerkzeug button.an,#sVisier.an{background:var(--gruen);color:#0b0d0e;border-color:var(--gruen);box-shadow:none}
+button.rot,#knoepfe button.feuer{background:repeating-linear-gradient(135deg,#e5372b 0 10px,#c42c22 10px 20px);color:#fff;border:0;box-shadow:none}
+button:disabled{opacity:.35;filter:grayscale(.6)}
+input{border:1px solid var(--rand);border-left:3px solid var(--gruen);background:#07090acc;color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace}
+input:focus{border-color:var(--gruen);box-shadow:0 0 0 2px #ffb30033}
+.link{background:#07090a;border:1px dashed var(--rand);font-family:ui-monospace,Menlo,Consolas,monospace;color:#b8c7ce}
+/* Spielanzeige */
+#oben,#links,#hinweis,#unten{background:#0b0d0fe6;border:1px solid var(--linie);border-left:1px solid var(--linie);border-top:1px solid var(--linie);border-radius:0;backdrop-filter:blur(4px)}
+#oben{box-shadow:inset 0 2px 0 var(--gruen);padding:6px 18px 7px}
+#oben .phase{font-size:15px;color:var(--text)}#oben .phase:before,#oben .phase:after{color:var(--gruen)}
+#oben .zeit,#blind .zeit{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:.04em;color:var(--gruen);text-shadow:none}
+#oben .zeit.knapp{color:var(--rot)}
+#oben .info,#unten{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--leise)}
+#links{box-shadow:inset 2px 0 0 var(--gruen);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.06em;line-height:1.5}
+#hinweis{box-shadow:inset 3px 0 0 var(--gruen);color:var(--gruen);font-family:"Saira Condensed",system-ui,sans-serif;letter-spacing:.12em}
+#unten{box-shadow:inset 2px 0 0 #8fa3ad}
+#karte{border:1px solid #8fa3ad;box-shadow:0 0 0 3px #0b0d0fcc,0 0 0 4px var(--linie);background:#090c0ecc}
+#banner{font-family:"Saira Condensed",system-ui,sans-serif;letter-spacing:.16em}
+#blind{background:#07090a radial-gradient(#9fb3bd12 1px,transparent 1.4px) 0 0/18px 18px}
+#blind h2{color:var(--text);font-size:clamp(15px,2.6vw,22px)}#blind.wahl h2{color:var(--gruen)}
+#blind #kompass,#blind.wahl #kompass{box-shadow:0 0 0 1px #8fa3ad,0 0 0 7px #0b0d0f,0 0 0 8px var(--linie),0 0 50px #000}
+#blind.wahl #kompass{box-shadow:0 0 0 2px var(--gruen),0 0 0 7px #0b0d0f,0 0 0 8px var(--gruen);animation:puls 1s ease-in-out infinite}
+/* Lobby-Trupp, Laden */
+#lListe li{background:#111416;border:1px solid var(--linie);border-left:3px solid #8fa3ad}
+#lListe li i{background:transparent;color:var(--leise);border:1px solid var(--rand);padding:0 4px}
+#lListe li.ich{background:#1d1a0c;border-color:#ffb30066;border-left-color:var(--gruen)}#lListe li.ich i{background:var(--gruen);color:#0b0d0e;border-color:var(--gruen)}
+#lListe li small{color:var(--leise)}
+#laden .wahl button{background:#111416;border:1px solid var(--linie);color:var(--text);clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,0 100%);box-shadow:none}
+#laden .wahl button.an{background:#1d1a0c;color:var(--text);outline:2px solid var(--gruen);outline-offset:-2px}#laden .wahl button.an small{color:var(--gruen);opacity:1}
+#laden .wahl button.probe{outline:2px solid #35c3ff;background:#0d1c24;box-shadow:none}
+#laden .wahl button.zu small{color:var(--gruen)}
+#sKauf{background:var(--ok);color:#04130a}#sKauf:disabled{background:#2a3136;color:#93a1a9}
+#laden h3{color:var(--leise);border-bottom:1px dashed var(--linie)}
+#sprache{background:#111416;color:var(--text);border:1px solid var(--rand)}
+ul.liste li{border-color:var(--linie)}
 </style>
 </head>
 <body>
@@ -367,6 +424,6 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 
 <button id="sprache" class="zweit">EN</button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.33.2"></script>
+<script type="module" src="./spiel.js?v=0.34.0"></script>
 </body>
 </html>

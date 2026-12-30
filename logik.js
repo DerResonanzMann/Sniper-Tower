@@ -250,6 +250,9 @@ export class Partie {
   // Scheinwerfer: nur bei Nacht, einer je Runde, höchstens drei leuchten gleichzeitig (der älteste erlischt)
   licht(id, x, z) { if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || this.lichtRunde === this.runde || ![x, z].every(isFinite)) return;
     const r = Math.hypot(x, z) || 1, rr = klemme(r, K.GR[K.GR.length - 1] - 8, K.R - 3); this.lichter = this.lichter || []; this.lichter.push({ x: x * rr / r, z: z * rr / r }); if (this.lichter.length > 3) this.lichter.shift(); this.lichtRunde = this.runde; this.sende(id, { t: 'lichtOk' }); }
+  // einen gesetzten Scheinwerfer darf man genau einmal versetzen
+  lichtNeu(id, i, x, z) { const l = (this.lichter || [])[i]; if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || !l || l.g || ![x, z].every(isFinite)) return;
+    const r = Math.hypot(x, z) || 1, rr = klemme(r, K.GR[K.GR.length - 1] - 8, K.R - 3); l.x = x * rr / r; l.z = z * rr / r; l.g = true; this.sende(id, { t: 'lichtOk' }); }
   mine(id, x, z) {
     if (id !== this.sniper || !(this.phase === 'spawn' || (this.phase === 'bewegen' && this.runde === 1)) || this.minenGelegt >= 6 || ![x, z].every(isFinite)) return;
     const r = Math.hypot(x, z); if (r < K.GR[K.GR.length - 1] + 1 || r > K.R - 1) { this.sende(id, { t: 'mineNein' }); return; }
@@ -451,7 +454,7 @@ export class Partie {
   bild(fuer) {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
     return {
-      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1)]), lf: this.tag === 'nacht' && this.lichtRunde !== this.runde ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
+      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && this.lichtRunde !== this.runde ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
       ww: this.wahlWetter || 'zufall', wz: this.wahlZeit || 'zufall', ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
       sp: [...this.sp.values()].map(p => {
         const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, ge: p.gesehen > 0 ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };

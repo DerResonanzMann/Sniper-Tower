@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.33.2';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.34.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -377,10 +377,13 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   function setzeLichter(liste) { if (!liste.length && !lichter.length) return;
     while (lichter.length < 3) { const l = new THREE.SpotLight(0xfff2cf, 0, 0, .1, .45, 0); l.position.set(0, hoehe(0, 0) + K.TURM + 3.2, 0); szene.add(l, l.target);
       const kegel = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2cf, transparent: true, opacity: .035, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); kegel.geometry.translate(0, -.5, 0); kegel.geometry.rotateX(-Math.PI / 2); kegel.visible = false; kegel.renderOrder = 5; szene.add(kegel); lichter.push({ l, kegel, key: '' }); }
-    lichter.forEach((o, i) => { const p = liste[i], key = p ? p[0] + '|' + p[1] : ''; if (key === o.key) return; o.key = key; o.kegel.visible = !!p; o.l.intensity = p ? 6 : 0; if (!p) return;
-      // Das Licht fällt steil von oben auf die Stelle (wie von einem hohen Mast am Turm aus gedacht): so liegt der Lichtkreis am Boden und nicht in den Baumkronen
-      const y = hoehe(p[0], p[1]), r = Math.hypot(p[0], p[1]) || 1, H = 30, R = 19; o.l.position.set(p[0] - p[0] / r * 9, y + H, p[1] - p[1] / r * 9); o.l.target.position.set(p[0], y, p[1]); o.l.target.updateMatrixWorld(); o.l.angle = Math.atan(R / H); o.l.penumbra = .55;
-      const tx = 0, ty = hoehe(0, 0) + K.TURM + 3.2, d = Math.hypot(p[0], y - ty, p[1]); o.kegel.position.set(tx, ty, 0); o.kegel.lookAt(p[0], y, p[1]); o.kegel.scale.set(R * .6, R * .6, d); }); }
+    lichter.forEach((o, i) => { const p = liste[i], key = p ? p[0] + '|' + p[1] : ''; if (key === o.key) return; o.key = key; o.kegel.visible = !!p; o.l.intensity = p ? 22 : 0; if (o.lampe) o.lampe.visible = !!p; if (!p) return;
+      // Der Scheinwerfer hängt unter der Plattform am Turm und strahlt flach hinaus: der Lichtfleck liegt lang gezogen am Boden, auf dem Weg dorthin wird alles mit angestrahlt
+      const y = hoehe(p[0], p[1]), r = Math.hypot(p[0], p[1]) || 1, ty = hoehe(0, 0) + K.TURM - 1.5, tx = p[0] / r * 1.6, tz = p[1] / r * 1.6, R = 24;
+      o.l.position.set(tx, ty, tz); o.l.target.position.set(p[0], y + 1, p[1]); o.l.target.updateMatrixWorld(); const d = o.l.position.distanceTo(o.l.target.position); o.l.angle = Math.min(.6, Math.atan(R / d)); o.l.penumbra = .6;
+      o.kegel.position.copy(o.l.position); o.kegel.lookAt(p[0], y + 1, p[1]); o.kegel.scale.set(R * .8, R * .8, d);
+      if (!o.lampe) { o.lampe = new THREE.Group(); const geh = new THREE.Mesh(new THREE.CylinderGeometry(.22, .3, .42, 12), new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: .6 })); geh.rotation.x = Math.PI / 2; const glas = new THREE.Mesh(new THREE.CircleGeometry(.27, 14), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false })); glas.position.z = .22; o.lampe.add(geh, glas); szene.add(o.lampe); }
+      o.lampe.visible = true; o.lampe.position.copy(o.l.position); o.lampe.lookAt(p[0], y + 1, p[1]); }); }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
   // ---- Ruinen: Mauerstücke aus Ziegel und Putz
@@ -510,8 +513,8 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     { const decke = { nebel: 1, regen: .88, gewitter: .94, schneefall: .86, schneesturm: 1, sturm: .88 }[w] || (KT === 'winter' ? .45 : .26), nachtF = tagZeit === 'nacht' ? .16 : tagZeit === 'daemmerung' ? .6 : 1; truebung.visible = decke > 0; truebung.material.opacity = decke; truebung.material.color.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x7c858c, gewitter: 0x4a5058, schneefall: 0xcdd4da, schneesturm: 0xe6ebf0, sturm: KT === 'steppe' ? 0xb89a6a : 0x8a8f90 }[w] || 0xd4dbe0).multiplyScalar(nachtF); wolkeU.value = w === 'klar' && tagZeit !== 'nacht' ? (KT === 'winter' ? .6 : 1) : 0; }
     { const g0 = K.GR[0], g2 = K.GR[K.GR.length - 2]; wf = { nebel: [2, g2 * 1.8], regen: [30, Math.max(240, g0 * 2.4)], gewitter: [24, Math.max(175, g0 * 2)], schneefall: [34, Math.max(230, g0 * 2.3)], schneesturm: [2, g2 * 1.75], sturm: [14, Math.max(140, g0 * 1.7)] }[w]; } // bei dichtem Nebel und Schneesturm sieht man die zweite Zone am Turm noch etwa halb klar, dahinter verschwindet alles; bei den anderen Wettern reicht die Sicht bis zur Startzone
     wf = wf || (KT === 'winter' ? [18, Math.max(190, K.R * 2.1)] : [16, Math.max(210, K.R * 2.3)]); // auch bei klarem Wetter liegt weicher Dunst in der Ferne // im Winter liegt immer leichter Dunst in der Luft
-    const tf = tagZeit === 'nacht' ? .36 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * d; himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .12 : tagZeit === 'daemmerung' ? .55 : 1);
-    sonne.intensity = sonne0 * (w === 'klar' ? 1 : w === 'schneefall' ? .45 : w === 'sturm' ? .5 : .15) * (tagZeit === 'nacht' ? .23 : tagZeit === 'daemmerung' ? .7 : 1);
+    const tf = tagZeit === 'nacht' ? .3 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * d; himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .1 : tagZeit === 'daemmerung' ? .55 : 1);
+    sonne.intensity = sonne0 * (w === 'klar' ? 1 : w === 'schneefall' ? .45 : w === 'sturm' ? .5 : .15) * (tagZeit === 'nacht' ? .18 : tagZeit === 'daemmerung' ? .7 : 1);
     sonne.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x9db4ff) : tagZeit === 'daemmerung' ? new THREE.Color(0xff9a55) : sonneFarbe0); hemi.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x6f8cd0) : tagZeit === 'daemmerung' ? new THREE.Color(0xf0c8a8) : hemiFarbe0);
     windU.value = { nebel: .5, regen: 1.7, gewitter: 3.2, schneefall: 1.2, schneesturm: 3.6, sturm: 3.8 }[w] || 1; windX = { regen: 2, gewitter: 7, schneefall: 1.2, schneesturm: 13, sturm: 0 }[w] || 0; fall = { regen: 24, gewitter: 30, schneefall: 2, schneesturm: 5 }[w] || (KT === 'winter' ? 1.5 : 0); if (KT === 'winter' && !windX) windX = .5;
     wetterDunst.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x8f9aa2, gewitter: 0x5d666e, schneefall: 0xdde4ea, schneesturm: 0xe6ebf0, sturm: 0xc9b98a }[w] || 0xbfcbd6);
@@ -522,7 +525,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
   function setzeTageszeit(t) { if (t === tagZeit) return; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); tagZeit = t; setzeWetter.neu = true; setzeWetter(wetter); schwadenMat.color.setHex(t === 'nacht' ? 0x5a6a80 : 0xe8eef2); }
   setzeWetter.neu = true; setzeWetter('klar'); // Dunst, Wolkenschleier und Winterflocken gelten auch gleich zu Beginn bei klarem Wetter
   function wetterTick(dt) {
-    schwadenGr.rotation.y += dt * .0035 * windU.value;
+    schwadenGr.rotation.y += dt * .0035 * windU.value; renderer.toneMappingExposure = (renderer.belichtungBasis || 1.08) * (tagZeit === 'nacht' ? (KT === 'winter' ? .42 : .55) : 1); // nachts wird das ganze Bild dunkler belichtet, Schnee strahlt sonst zu hell
     if (wetter !== 'klar' || tagZeit !== 'tag') { szene.fog.color.copy(wetterDunst); if (szene.background && szene.background.isColor) szene.background.copy(wetterDunst); }
     if (himmel.material.color) himmel.material.color.setScalar(himmelF + blitz * .8);
     if (wetter === 'gewitter') { blitzT -= dt; if (blitzT <= 0) { blitzT = 5 + Math.random() * 10; blitz = 1; if (donnerFn) donnerFn(); } }

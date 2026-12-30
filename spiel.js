@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.33.2';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.33.2';
-import { ton } from './ton.js?v=0.33.2';
-import { veredle } from './natur.js?v=0.33.2';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.33.2';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.34.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.34.0';
+import { ton } from './ton.js?v=0.34.0';
+import { veredle } from './natur.js?v=0.34.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.34.0';
 
-export const VERSION = '0.33.2';
+export const VERSION = '0.34.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -88,6 +88,7 @@ function hostEmpfang(id, m) {
     case 'wurf': partie.wurf(id, +m.r, +m.w); break;
     case 'mine': partie.mine(id, +m.x, +m.z); break;
     case 'licht': partie.licht(id, +m.x, +m.z); break;
+    case 'lichtNeu': partie.lichtNeu(id, m.i | 0, +m.x, +m.z); break;
     case 'wahl': if (id === ich) partie.setzeWahl(String(m.w), String(m.z)); break; // nur der Host
     case 'rolle': partie.rolle(id, +m.d); break;
     case 'spawn': partie.setzeSpawn(id, +m.x, +m.z); break;
@@ -244,7 +245,7 @@ function pruefeBild(b) { // der Host ist ein fremder Rechner: nichts aus seinem 
   b.ende = b.ende && typeof b.ende === 'object' ? { sieger: b.ende.sieger === 'sniper' ? 'sniper' : 'schleicher', grund: String(b.ende.grund || '').slice(0, 12) } : null;
   for (const k of ['sek', 'sek2']) b[k] = b[k] == null ? null : zahl(b[k], 0, -7, 7); for (const k of ['sr', 'st', 'sz', 'sn2']) b[k] = zahl(b[k], 0, 0, 999);
   b.to = Array.isArray(b.to) ? [zahl(b.to[0], 0, -1, 1), zahl(b.to[1], 0, -1, 1)] : [0, 0]; b.rh = Array.isArray(b.rh) ? [zahl(b.rh[0]), zahl(b.rh[1]), zahl(b.rh[2]), zahl(b.rh[3], 0, 0, 2)] : null;
-  b.li = Array.isArray(b.li) ? b.li.slice(0, 3).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1])]) : []; b.lf = b.lf ? 1 : 0;
+  b.li = Array.isArray(b.li) ? b.li.slice(0, 3).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1]), m[2] ? 1 : 0]) : []; b.lf = b.lf ? 1 : 0;
   b.mi = Array.isArray(b.mi) ? b.mi.slice(0, 8).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1])]) : [];
   for (const p of b.sp) { if (!p || typeof p !== 'object') return false; p.id = String(p.id).slice(0, 64); p.n = sauberName(p.n);
     for (const k of ['p', 'pr', 'lo', 'zs', 'st']) p[k] = Math.round(zahl(p[k], 0, 0, 99999)); for (const k of ['x', 'z', 'r']) if (p[k] != null) p[k] = zahl(p[k]); p.h = p.h === 2 ? 2 : p.h === 1 ? 1 : 0;
@@ -563,7 +564,14 @@ const darfLicht = () => !!(Z && istSniper() && Z.tz === 'nacht' && (Z.phase === 
 const werkzeuge = () => { const l = []; if (darfGebiet()) l.push('gebiet'); if (darfLicht()) l.push('licht'); if (darfMine()) l.push('mine'); return l; };
 function waehleGebiet(w) { if (darfGebiet()) { S.gebietT = performance.now(); anHost({ t: 'sektor', w }); ton.klick(); } }
 $('kompass').addEventListener('pointermove', e => { if (darfGebiet()) { const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); } });
+const radarOrt = e => { const r = e.currentTarget.getBoundingClientRect(), f = K.R / (r.width / 2 * (1 - 16 / e.currentTarget.width)); return [(e.clientX - (r.left + r.width / 2)) * f, (e.clientY - (r.top + r.height / 2)) * f]; };
+const nachtBlind = () => !!(Z && istSniper() && Z.tz === 'nacht' && (Z.phase === 'spawn' || Z.phase === 'bewegen'));
+$('kompass').addEventListener('pointermove', e => { S.lichtVor = radarOrt(e); });
+$('kompass').addEventListener('pointerleave', () => { S.lichtVor = null; });
 $('kompass').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect();
+  if (nachtBlind()) { const o = radarOrt(e), wz0 = werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0];
+    if (S.lichtZug != null) { anHost({ t: 'lichtNeu', i: S.lichtZug, x: o[0], z: o[1] }); S.lichtZug = null; e.preventDefault(); return; } // aufgenommenen Scheinwerfer absetzen
+    if (wz0 !== 'gebiet') { const i = (Z.li || []).findIndex(l => !l[2] && Math.hypot(l[0] - o[0], l[1] - o[1]) < 19); if (i >= 0) { S.lichtZug = i; S.lichtVor = o; ton.klick(); e.preventDefault(); return; } } }
   { const wz = werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]; if (wz === 'mine' || wz === 'licht') { const f = K.R / (r.width / 2 * (1 - 16 / e.currentTarget.width)); anHost({ t: wz, x: (e.clientX - (r.left + r.width / 2)) * f, z: (e.clientY - (r.top + r.height / 2)) * f }); e.preventDefault(); return; } if (wz !== 'gebiet') return; }
   S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); waehleGebiet(S.wahlW); e.preventDefault(); });
 $('kompass').addEventListener('pointerup', e => { if (!darfGebiet() || (werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]) !== 'gebiet' || performance.now() - (S.gebietT || 0) < 700) return; const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); waehleGebiet(S.wahlW); }); // auch das Loslassen zählt: auf dem Handy kommt nicht jeder Tipper als Druck an
@@ -725,16 +733,24 @@ function kamera(dt, modus) {
 // ---------------------------------------------------------------- Karten
 $('blindWerkzeug').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.werkzeug = b.dataset.w; ton.klick(); } });
 function zeichneKarte(c, mitSpielern) {
-  const g = c.getContext('2d'), w = c.width, m = w / 2, s = (m - 8) / K.R;
-  g.clearRect(0, 0, w, w); g.lineWidth = 2; g.setLineDash([]);
-  g.beginPath(); g.arc(m, m, m - 2, 0, 7); g.fillStyle = 'rgba(18,30,12,.78)'; g.fill(); g.strokeStyle = '#8f9c5e44'; g.lineWidth = 1; g.beginPath(); g.moveTo(m, 6); g.lineTo(m, w - 6); g.moveTo(6, m); g.lineTo(w - 6, m); g.stroke(); g.lineWidth = 2;
-  for (const r of [K.R, ...K.GR]) { g.beginPath(); g.arc(m, m, r * s, 0, 7); g.strokeStyle = r === K.R ? '#e9e4c8cc' : '#9fb56aaa'; g.stroke(); }
-  for (const se of [Z.sek, Z.sek2]) if (se != null) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, se - K.SEK / 2, se + K.SEK / 2); g.closePath(); g.fillStyle = '#e2452f99'; g.fill(); }
-  g.fillStyle = '#e2452f'; g.fillRect(m - 5, m - 5, 10, 10);
-  g.fillStyle = '#fff'; g.font = `700 ${Math.round(w / 12)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / 16; g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m); g.textBaseline = 'alphabetic';
-  if (w >= 400) { g.font = `700 ${Math.round(w / 34)}px ui-monospace,Consolas,monospace`; g.fillStyle = '#c9d49acc'; const rl = [K.R, ...K.GR, K.INNEN], n = rl.length - 1; for (let i = 0; i < n; i++) { const rm = (rl[i] + rl[i + 1]) / 2 * s; g.fillText('Z' + (n - i), m + rm * .7071, m - rm * .7071); } g.fillStyle = '#ffd96a'; g.fillText(W('TURM', 'TOWER'), m, m + w / 26); } // Zonen beschriften, damit man weiß, wohin man tippt
-  for (const l of Z.li || []) { g.beginPath(); g.arc(m + l[0] * s, m + l[1] * s, 19 * s, 0, 7); g.fillStyle = '#fff3a055'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.moveTo(m, m); g.lineTo(m + l[0] * s, m + l[1] * s); g.strokeStyle = '#fff3a044'; g.stroke(); }
-  for (const mn of Z.mi || []) { g.fillStyle = '#17190c'; g.strokeStyle = '#d9b84a'; g.lineWidth = 2; g.beginPath(); g.arc(m + mn[0] * s, m + mn[1] * s, w / 60, 0, 7); g.fill(); g.stroke(); }
+  const g = c.getContext('2d'), w = c.width, m = w / 2, s = (m - 8) / K.R, gross = w >= 400, mono = px => `700 ${Math.round(px)}px ui-monospace,Menlo,Consolas,monospace`;
+  const peilung = (x, z) => String(Math.round((Math.atan2(x, -z) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0') + '° ' + String(Math.round(Math.hypot(x, z))).padStart(3, '0') + 'M';
+  const etikett = (x, y, text, farbe) => { g.font = mono(w / 46); const tw = g.measureText(text).width + w / 50, th = w / 32; x = Math.max(4, Math.min(w - tw - 4, x)); y = Math.max(4, Math.min(w - th - 4, y)); g.fillStyle = 'rgba(8,10,12,.86)'; g.fillRect(x, y, tw, th); g.fillStyle = farbe; g.fillRect(x, y, 3, th); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, x + w / 100 + 3, y + th / 2 + 1); g.textAlign = 'center'; };
+  g.clearRect(0, 0, w, w); g.setLineDash([]);
+  g.beginPath(); g.arc(m, m, m - 2, 0, 7); g.fillStyle = 'rgba(9,12,14,.88)'; g.fill();
+  if (gross) { g.save(); g.beginPath(); g.arc(m, m, K.R * s, 0, 7); g.clip(); g.fillStyle = '#9fb3bd22'; for (let x = (m % 16); x < w; x += 16) for (let y = (m % 16); y < w; y += 16) g.fillRect(x, y, 1.5, 1.5); g.restore(); } // Punktraster wie auf einem Lagebildschirm
+  g.strokeStyle = '#9fb3bd3a'; g.lineWidth = 1; g.beginPath(); g.moveTo(m, 6); g.lineTo(m, w - 6); g.moveTo(6, m); g.lineTo(w - 6, m); g.stroke();
+  for (const r of [K.R, ...K.GR]) { g.beginPath(); g.arc(m, m, r * s, 0, 7); g.strokeStyle = r === K.R ? '#e6eef2dd' : '#9fb3bd77'; g.lineWidth = r === K.R ? 2 : 1.2; g.stroke(); }
+  if (gross) { g.strokeStyle = '#e6eef2aa'; g.lineWidth = 1.5; for (let d = 0; d < 360; d += 10) { const a = d * Math.PI / 180, l = d % 30 === 0 ? w / 46 : w / 90, r0 = K.R * s; g.beginPath(); g.moveTo(m + Math.sin(a) * r0, m - Math.cos(a) * r0); g.lineTo(m + Math.sin(a) * (r0 - l), m - Math.cos(a) * (r0 - l)); g.stroke(); } }
+  [Z.sek, Z.sek2].forEach((se, nr) => { if (se == null) return; const a0 = se - K.SEK / 2, a1 = se + K.SEK / 2; g.save(); g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, a0, a1); g.closePath(); g.fillStyle = '#e2452f66'; g.fill(); g.strokeStyle = '#ff6a50'; g.lineWidth = 1.5; g.stroke(); g.clip();
+    g.strokeStyle = '#ff8d78cc'; g.lineWidth = gross ? 2 : 1.2; const q = gross ? w / 22 : w / 12, k = q * .22; for (let x = (m % q) - q; x < w + q; x += q) for (let y = (m % q) - q; y < w + q; y += q) { g.beginPath(); g.moveTo(x - k, y - k); g.lineTo(x + k, y + k); g.moveTo(x + k, y - k); g.lineTo(x - k, y + k); g.stroke(); } g.restore(); // Kreuze im überwachten Bereich
+    if (gross) etikett(m + Math.cos(se) * K.R * s * .62 - w / 9, m + Math.sin(se) * K.R * s * .62 - w / 64, W('ÜBERWACHTER BEREICH ', 'WATCHED AREA ') + '0' + (nr + 1), '#ff6a50'); });
+  g.fillStyle = '#ff5a3c'; g.fillRect(m - 5, m - 5, 10, 10); g.strokeStyle = '#ff5a3c'; g.lineWidth = 1.5; g.strokeRect(m - 9, m - 9, 18, 18);
+  g.fillStyle = '#fff'; g.font = `800 ${Math.round(w / (gross ? 17 : 12))}px "Saira Condensed",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / (gross ? 22 : 16); g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m);
+  if (gross) { g.font = mono(w / 40); g.fillStyle = '#b8c7cecc'; const rl = [K.R, ...K.GR, K.INNEN], n = rl.length - 1; for (let i = 0; i < n; i++) { const rm = (rl[i] + rl[i + 1]) / 2 * s; g.fillText('Z' + (n - i), m + rm * .7071, m - rm * .7071); } g.fillStyle = '#ffd96a'; g.fillText(W('TURM', 'TOWER'), m, m + w / 26); }
+  (Z.li || []).forEach((l, i) => { const px = m + l[0] * s, pz = m + l[1] * s; g.beginPath(); g.moveTo(m, m); g.lineTo(px, pz); g.strokeStyle = '#fff3a055'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(px, pz, 19 * s, 0, 7); g.fillStyle = '#fff3a040'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); if (gross) etikett(px + 8, pz - w / 20, 'SPOTLIGHT 0' + (i + 1) + ' · ' + peilung(l[0], l[1]) + (l[2] ? W(' · FEST', ' · LOCKED') : ''), '#fff3a0'); });
+  (Z.mi || []).forEach((mn, i) => { const px = m + mn[0] * s, pz = m + mn[1] * s, r = gross ? w / 90 : w / 60; g.fillStyle = '#0b0d0e'; g.strokeStyle = '#ffb300'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, pz - r * 1.5); g.lineTo(px + r * 1.5, pz); g.lineTo(px, pz + r * 1.5); g.lineTo(px - r * 1.5, pz); g.closePath(); g.fill(); g.stroke(); if (gross) etikett(px + 8, pz + 4, 'MINE ' + String(i + 1).padStart(2, '0') + ' · ' + peilung(mn[0], mn[1]), '#ffb300'); });
+  g.textBaseline = 'alphabetic';
   if (!mitSpielern) return;
   const me = meinSp();
   if (Z.phase === 'sniper' && !istSniper() && (!me || !me.l || me.zu)) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, S.bw - S.bf, S.bw + S.bf); g.closePath(); g.fillStyle = '#ffe06655'; g.fill(); g.strokeStyle = '#ffe066'; g.lineWidth = 2; g.stroke(); }
@@ -751,6 +767,9 @@ function zeichneKarte(c, mitSpielern) {
 function zeichneKompass() {
   const c = $('kompass'), g = c.getContext('2d'), m = c.width / 2;
   zeichneKarte(c, false);
+  if (!nachtBlind()) S.lichtZug = null;
+  if (S.lichtVor && nachtBlind() && (S.lichtZug != null || ((werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]) === 'licht'))) { // der Lichtkreis folgt dem Zeiger, bis man klickt
+    const sk = (m - 8) / K.R, px = m + S.lichtVor[0] * sk, pz = m + S.lichtVor[1] * sk; g.beginPath(); g.moveTo(m, m); g.lineTo(px, pz); g.strokeStyle = '#fff3a088'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.beginPath(); g.arc(px, pz, 19 * sk, 0, 7); g.fillStyle = '#fff3a030'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
   for (const v of S.laerm) {
     const a = S.zeit - v.t; if (a > 9) continue; const b = v.s === 2 ? .16 : .34;
     g.beginPath(); g.arc(m, m, m - 16, v.w - b, v.w + b); g.strokeStyle = v.s === 2 ? `rgba(255,170,60,${1 - a / 9})` : `rgba(255,230,150,${.6 * (1 - a / 9)})`; g.lineWidth = v.s === 2 ? 16 : 9; g.stroke();
@@ -804,6 +823,8 @@ function hud(modus) {
     { const wl = werkzeuge(); if (!wl.includes(S.werkzeug)) S.werkzeug = wl[0] || ''; const namen = { gebiet: W('Überwachtes Gebiet', 'Watched area') + ' ' + (Z.sek == null ? '1/2' : '2/2'), licht: W('Scheinwerfer', 'Spotlight') + ' (' + (Z.li || []).length + '/3)', mine: W('Mine legen', 'Place mine') + ' (' + (profil.minen || 0) + ')' };
       const html = wl.map(k => `<button data-w="${k}" class="${k === S.werkzeug ? 'an' : ''}">${namen[k]}</button>`).join(''); if ($('blindWerkzeug')._h !== html) { $('blindWerkzeug')._h = html; $('blindWerkzeug').innerHTML = html; } zeig($('blindWerkzeug'), wl.length > 0); $('kompass').style.cursor = wl.length ? 'crosshair' : '';
       if (S.werkzeug === 'mine') txt($('blindText'), W('Tipp auf die Karte: dort liegt dann eine Mine. Vorrat: ', 'Tap the map to place a mine there. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.'));
+      else if (S.lichtZug != null) txt($('blindText'), W('Scheinwerfer aufgenommen: Tipp auf die neue Stelle. Danach bleibt er fest.', 'Spotlight picked up: tap the new spot. After that it stays put.'));
+      else if (!wl.length && nachtBlind() && (Z.li || []).some(l => !l[2])) txt($('blindText'), W('Tipp auf einen gesetzten Scheinwerfer, um ihn einmal zu versetzen.', 'Tap a placed spotlight to move it once.'));
       else if (S.werkzeug === 'licht') txt($('blindText'), W('Tipp auf die Karte: dorthin strahlt ein Scheinwerfer vom Turm (Lichtkreis mit etwa 19 m Radius). Einer je Runde, höchstens drei gleichzeitig, der älteste erlischt.', 'Tap the map: a spotlight from the tower lights that spot (a circle of about 19 m radius). One per round, three at most, the oldest goes out.')); }
     zeig($('blindWarn'), S.warn); txt($('blindWarn'), W('WARNUNG: Ein Schleicher ist in der letzten Zone! Du hast gleich nur 10 Sekunden.', 'WARNING: a sneaker is in the last zone! You will only get 10 seconds.'));
     zeichneKompass();
