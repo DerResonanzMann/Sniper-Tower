@@ -227,15 +227,19 @@ export function baueSzene(canvas, welt) {
     t(new THREE.CylinderGeometry(.06, .055, .5, 8), stoff, -.2, 1.33, .22, Math.PI / 2.3); t(new THREE.CylinderGeometry(.06, .055, .5, 8), stoff, .2, 1.33, .22, Math.PI / 2.3);
     const w = baueWaffe(null); w.rotation.y = Math.PI; w.position.set(.05, 1.44, .5); w.scale.setScalar(1.15); schuetze.add(w);
     schuetze.position.y = T + .08; turm.add(schuetze); }
-  function setzeSchuetze(w) { schuetze.rotation.y = Math.atan2(Math.cos(w), Math.sin(w)); }
+  let rueck = 0;
+  function setzeSchuetze(w, sichtbar = true) { schuetze.visible = sichtbar; schuetze.rotation.y = Math.atan2(Math.cos(w), Math.sin(w)); }
+  function rueckstoss() { rueck = 1; }
   szene.add(turm);
 
   // ---- Übersicht: Zonenringe, Sektor, Pfähle
-  const ueber = new THREE.Group(); szene.add(ueber);
+  const ueber = new THREE.Group(), ringe = []; szene.add(ueber);
+  let keilAn = true;
+  function zonenAnsicht(keilZeigen, deckkraft) { keilAn = keilZeigen; if (keil) keil.visible = keilAn; for (const l of ringe) l.material.opacity = deckkraft; }
   for (const r of [...K.GR, K.R]) {
     const pts = []; for (let i = 0; i <= 256; i++) { const a = i / 256 * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a); pts.push(new THREE.Vector3(x, hoehe(x, z) + .9, z)); }
     const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: r === K.R ? 0xf2ecc8 : 0xd9b84a, depthTest: false, transparent: true, opacity: .9 }));
-    l.renderOrder = 5; ueber.add(l);
+    l.renderOrder = 5; ueber.add(l); ringe.push(l);
   }
   const keilMat = new THREE.MeshBasicMaterial({ color: 0xe2452f, transparent: true, opacity: .42, depthTest: false, side: THREE.DoubleSide });
   let keil = null, pfaehle = null;
@@ -247,7 +251,7 @@ export function baueSzene(canvas, welt) {
     const v = [0, 2.5, 0], idx = [], n = 16;
     for (let i = 0; i <= n; i++) { const a = sek - K.SEK / 2 + K.SEK * i / n; v.push(K.R * Math.cos(a), 2.5, K.R * Math.sin(a)); if (i) idx.push(0, i, i + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx);
-    keil = new THREE.Mesh(g, keilMat); keil.renderOrder = 4; ueber.add(keil);
+    keil = new THREE.Mesh(g, keilMat); keil.renderOrder = 4; keil.visible = keilAn; ueber.add(keil);
     if (nurVorschau) return;
     const je = Math.floor((K.R - K.INNEN) / 3) + 1, anz = 2 * je; pfaehle = new THREE.InstancedMesh(new THREE.BoxGeometry(.1, 1.5, .1), new THREE.MeshLambertMaterial({ color: 0xd8402c }), anz);
     let k = 0; for (const s of [-1, 1]) for (let i = 0; i < je; i++) { const r = K.INNEN + i * 3, a = sek + s * K.SEK / 2, x = r * Math.cos(a), z = r * Math.sin(a); dummy.position.set(x, hoehe(x, z) + .75, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); pfaehle.setMatrixAt(k++, dummy.matrix); }
@@ -304,6 +308,7 @@ export function baueSzene(canvas, welt) {
   function raeumeMarker() { for (const m of marker) szene.remove(m); marker.length = 0; }
   function tickEffekte(dt) {
     zeitU.value += dt; himmel.position.copy(kamera.position);
+    rueck *= Math.exp(-dt * 7); schuetze.rotation.x = -rueck * .14; schuetze.position.y = K.TURM + .08 + Math.sin(zeitU.value * 1.3) * .008;
     for (let i = effekte.length - 1; i >= 0; i--) {
       const e = effekte[i]; e.t += dt;
       if (e.teile) { for (const m of e.teile) { const v = m.userData.v; v[1] -= 9 * dt; m.position.x += v[0] * dt; m.position.y += v[1] * dt; m.position.z += v[2] * dt; m.rotation.x += dt * 9; m.material.opacity = Math.max(0, 1 - e.t / 1.1); } e.ring.scale.setScalar(1 + e.t * 4); e.ring.lookAt(kamera.position); e.ring.material.opacity = Math.max(0, 1 - e.t / .9); if (e.t > 1.2) { for (const m of e.teile) szene.remove(m); szene.remove(e.ring); e.ring.geometry.dispose(); effekte.splice(i, 1); } continue; }
@@ -322,7 +327,7 @@ export function baueSzene(canvas, welt) {
   function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
-  return { renderer, szene, kamera, ueber, nebel, pixel, setzeDruck, setzeSchuetze, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur
@@ -347,36 +352,40 @@ export function baueFigur(seed, look) {
   const f = () => new THREE.Color(P[Math.floor(R() * P.length)]).multiplyScalar(.8 + R() * .35), fx = hex => new THREE.Color(hex).multiplyScalar(.8 + R() * .35);
   const box = new THREE.BoxGeometry(1, 1, 1), kug = new THREE.IcosahedronGeometry(1, 1), blatt = new THREE.PlaneGeometry(1, 1), kegel = new THREE.ConeGeometry(1, 1, 5);
   const zyl = new THREE.CylinderGeometry(1, 1, 1, 8), streifen = (liste, n, x0, x1, y0, y1, rad) => { for (let i = 0; i < n; i++) { const a = R() * 6.2832, y = y0 + R() * (y1 - y0), rr = rad * (.85 + R() * .4), l = .2 + R() * .3; const l2 = l * 1.5; liste.push({ g: blatt, m: M4(x0 + R() * (x1 - x0) + Math.cos(a) * rr, y - l2 * .3, Math.sin(a) * rr * .8, (R() - .5) * .6, Math.PI / 2 - a + (R() - .5), (R() - .5) * .5, .3 + R() * .2, -l2, 1), c: f() }); } };
-  const fasernB = [], fasernO = [];
-  const beine = [{ g: zyl, m: M4(-.13, .4, 0, 0, 0, 0, .1, .8, .11), c: f() }, { g: zyl, m: M4(.13, .4, 0, 0, 0, 0, .1, .8, .11), c: f() }, { g: box, m: M4(-.13, .04, .06, 0, 0, 0, .13, .09, .28), c: fx(0x2c2a22) }, { g: box, m: M4(.13, .04, .06, 0, 0, 0, .13, .09, .28), c: fx(0x2c2a22) }];
-  streifen(fasernB, 30, -.13, -.13, .12, .85, .13); streifen(fasernB, 30, .13, .13, .12, .85, .13);
-  const ober = [{ g: zyl, m: M4(0, .36, 0, 0, 0, 0, .25, .72, .17), c: f() }, { g: kug, m: M4(0, .9, 0, 0, 0, 0, .15, .17, .16), c: f() }, { g: kug, m: M4(0, .76, -.02, 0, 0, 0, .27, .16, .2), c: f() },
-    { g: zyl, m: M4(-.32, .4, 0, 0, 0, .1, .075, .64, .08), c: f() }, { g: zyl, m: M4(.32, .4, 0, 0, 0, -.1, .075, .64, .08), c: f() }];
-  streifen(fasernO, 80, 0, 0, .05, .85, .27); streifen(fasernO, 26, 0, 0, .86, 1.12, .17); streifen(fasernO, 18, -.32, -.32, .15, .78, .1); streifen(fasernO, 18, .32, .32, .15, .78, .1);
-  const dekoB = [], dekoO = [];
+  // Gliedmaßen als eigene Teile mit Gelenk im Ursprung, damit sie sich bewegen lassen
+  const geos = [], rote = [];
+  const teil = (koerper, fasern) => { const t = new THREE.Group(), gk = verschmelze(koerper), gf = verschmelze(fasern), rot = new THREE.Mesh(gk, rotMat); geos.push(gk, gf); rot.scale.setScalar(1.14); rot.renderOrder = 8; rot.visible = false; rote.push(rot); t.add(new THREE.Mesh(gk, figMat), new THREE.Mesh(gf, faserMaterial()), rot); return t; };
+  const bein = () => { const k0 = [{ g: zyl, m: M4(0, -.4, 0, 0, 0, 0, .1, .8, .11), c: f() }, { g: box, m: M4(0, -.76, .06, 0, 0, 0, .13, .09, .28), c: fx(0x2c2a22) }], fa = []; streifen(fa, 30, 0, 0, -.7, .02, .13); return teil(k0, fa); };
+  const arm = () => { const k0 = [{ g: zyl, m: M4(0, -.32, 0, 0, 0, 0, .075, .64, .08), c: f() }, { g: kug, m: M4(0, -.66, 0, 0, 0, 0, .07, .08, .07), c: fx(0x3a3a2a) }], fa = []; streifen(fa, 20, 0, 0, -.58, .05, .1); return teil(k0, fa); };
+  const rk = [{ g: zyl, m: M4(0, .36, 0, 0, 0, 0, .25, .72, .17), c: f() }, { g: kug, m: M4(0, .9, 0, 0, 0, 0, .15, .17, .16), c: f() }, { g: kug, m: M4(0, .76, -.02, 0, 0, 0, .27, .16, .2), c: f() }], rf = [];
+  streifen(rf, 84, 0, 0, .05, .85, .27); streifen(rf, 26, 0, 0, .86, 1.12, .17);
   // Schmuck aus der Karte: ragt aus dem Rücken (liegend nach oben)
-  const ruecken = (n, fn) => { for (let i = 0; i < n; i++) { const x = (R() - .5) * .5, y = -.7 + R() * 1.7; const t = fn(x, y < 0 ? y + .8 : y); (t.g === blatt ? (y < 0 ? fasernB : fasernO) : (y < 0 ? beine : ober)).push(t); } };
+  const ruecken = (n, fn) => { for (let i = 0; i < n; i++) { const t = fn((R() - .5) * .5, -.02 + R() * 1.0); (t.g === blatt ? rf : rk).push(t); } };
   if (deko.includes('gras')) ruecken(18, (x, y) => { const l = .35 + R() * .35; return { g: blatt, m: M4(x, y, -.14 - l / 2, -Math.PI / 2 + (R() - .5) * .7, 0, R() * 3, .16, l, 1), c: fx(R() < .5 ? 0x8a9a4a : 0x6e8440) }; });
   if (deko.includes('kiefer')) ruecken(9, (x, y) => ({ g: kegel, m: M4(x, y, -.2, (R() - .5) * 1.2, R() * 6, Math.PI / 2 + (R() - .5), .07, .42, .07), c: fx(0x2f4a2b) }));
   if (deko.includes('farn')) ruecken(8, (x, y) => ({ g: blatt, m: M4(x, y, -.28, -Math.PI / 2 + (R() - .5), R() - .5, R() * 6, .22, .45, 1), c: fx(0x4f7a2f) }));
   if (deko.includes('laub')) ruecken(22, (x, y) => ({ g: blatt, m: M4(x * 1.1, y, -.17 - R() * .08, -Math.PI / 2 + (R() - .5) * 1.4, 0, R() * 6, .13, .13, 1), c: fx(R() < .5 ? 0x8a6a34 : 0xa38a3a) }));
   if (deko.includes('aeste')) ruecken(7, (x, y) => ({ g: box, m: M4(x, y, -.2, (R() - .5) * .8, R() * 6, Math.PI / 2 + (R() - .5) * .8, .03, .55 + R() * .3, .03), c: fx(0x5b4a3a) }));
-  const dekoMat = figDeko, grp = new THREE.Group(), k = new THREE.Group(), gb = verschmelze(beine), go = verschmelze(ober), mb = new THREE.Mesh(gb, figMat), og = new THREE.Group(), mo = new THREE.Mesh(go, figMat);
-  const gfb = verschmelze(fasernB.concat(dekoB.length ? [] : [])), gfo = verschmelze(fasernO), fb = new THREE.Mesh(gfb, faserMaterial()), fo = new THREE.Mesh(gfo, faserMaterial());
-  const extra = []; if (dekoB.length) { const m = new THREE.Mesh(verschmelze(dekoB), dekoMat); k.add(m); extra.push(m.geometry); } if (dekoO.length) { const m = new THREE.Mesh(verschmelze(dekoO), dekoMat); og.add(m); extra.push(m.geometry); }
-  const rb = new THREE.Mesh(gb, rotMat), ro = new THREE.Mesh(go, rotMat); rb.scale.setScalar(1.12); ro.scale.setScalar(1.12); rb.renderOrder = ro.renderOrder = 8; rb.visible = ro.visible = false;
-  og.add(mo, ro, fo); og.position.y = .8; k.add(mb, rb, fb, og); grp.add(k);
+  const grp = new THREE.Group(), k = new THREE.Group(), rumpf = teil(rk, rf), aL = arm(), aR = arm(), bL = bein(), bR = bein();
+  rumpf.position.y = .8; aL.position.set(-.32, .7, 0); aR.position.set(.32, .7, 0); rumpf.add(aL, aR); bL.position.set(-.13, .8, 0); bR.position.set(.13, .8, 0); k.add(rumpf, bL, bR); grp.add(k);
   const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck);
-  let aktuell = -1, tot = false;
-  function haltung(h) {
-    h = h === 2 ? 2 : 0; if (h === aktuell) return; aktuell = h;
-    k.rotation.set(0, 0, 0); k.position.set(0, 0, 0);
-    if (tot) { k.rotation.set(Math.PI / 2, 0, .6); k.position.set(0, .2, -.9); }
-    else if (h === 0) { k.rotation.x = Math.PI / 2; k.position.set(0, .2, -.9); }
-    fleck.scale.set(h === 0 || tot ? .55 : .4, h === 0 || tot ? 1.15 : .4, 1);
+  let h0 = 0, tot = false, phi = seed * 1.7, erst = true;
+  // Zielwerte: [k.rx, k.rz, k.y, k.z, rumpf.rx, aL.rx, aL.rz, aR.rx, aR.rz, bL.rx, bL.rz, bR.rx, bR.rz]
+  const ist = new Float32Array(13), soll = new Float32Array(13);
+  function animiere(dt, v) {
+    const geht = v > .08, s = Math.sin(phi), c = Math.cos(phi), PI = Math.PI;
+    if (tot) soll.set([PI / 2, .95, .2, -.9, 0, 2.5, -.9, .7, .8, .1, -.4, -.2, .5]);
+    else if (h0 === 2) { phi += v * dt * 2.1; const a = geht ? 1 : 0; soll.set([a * .24, 0, a * Math.abs(s) * .06, 0, a * .1, -s * 1.05 * a, -.12, s * 1.05 * a, .12, s * .95 * a, 0, -s * .95 * a, 0]); }
+    else { phi += v * dt * 3.4; const a = geht ? 1 : 0; // Kriechen: Arm und Bein über Kreuz, Körper rollt leicht mit
+      soll.set([PI / 2, a * s * .1, .2, -.9, a * c * .04, PI + .12 - a * s * .5, -.55 - a * Math.max(0, s) * .2, PI + .12 + a * s * .5, .55 + a * Math.max(0, -s) * .2, a * Math.max(0, -s) * -.12, -.14 - a * Math.max(0, -s) * .55, a * Math.max(0, s) * -.12, .14 + a * Math.max(0, s) * .55]); }
+    const t = erst ? 1 : Math.min(1, dt * (tot ? 5 : 11)); erst = false;
+    for (let i = 0; i < 13; i++) ist[i] += (soll[i] - ist[i]) * t;
+    k.rotation.set(ist[0], 0, ist[1]); k.position.set(0, ist[2], ist[3]); rumpf.rotation.x = ist[4];
+    aL.rotation.set(ist[5], 0, ist[6]); aR.rotation.set(ist[7], 0, ist[8]); bL.rotation.set(ist[9], 0, ist[10]); bR.rotation.set(ist[11], 0, ist[12]);
+    const lg = h0 === 0 || tot; fleck.scale.set(lg ? .55 : .4, lg ? 1.15 : .4, 1);
   }
-  haltung(0);
-  return { grp, haltung, setzeTot(v) { if (tot !== v) { tot = v; const a = aktuell; aktuell = -1; haltung(a); } }, umrandung(v) { rb.visible = ro.visible = v; }, weg() { gb.dispose(); go.dispose(); gfb.dispose(); gfo.dispose(); extra.forEach(e => e.dispose()); } };
+  animiere(0, 0);
+  return { grp, animiere, haltung(h) { h0 = h === 2 ? 2 : 0; }, setzeTot(v) { tot = v; }, umrandung(v) { for (const r0 of rote) r0.visible = v; }, weg() { geos.forEach(e => e.dispose()); } };
 }
 
 // ---------------------------------------------------------------- Gewehr
