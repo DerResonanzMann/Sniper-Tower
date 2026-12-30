@@ -28,6 +28,20 @@ Version 0.35.1 (prototype)
 
 The sniper wins by finding everyone, or when nobody has reached the tower after 8 rounds.
 
+## Second mode: Operation
+
+The host can switch the lobby to **Operation**. It keeps the idea (one sniper in the tower, everyone else has to get there) but runs in real time instead of rounds, so the attackers always have something to do.
+
+- **Preparation (75 s):** the sniper places mines, red areas, spotlights and picks two perks. The attackers pick a squad and a start point.
+- **Recon squad:** lies still at observation posts, which reveals mines and sensors, then marks the antenna site on the shared tablet map and radios the bearing.
+- **Signals squad:** carries the antenna, builds it at the marked spot and aligns it to that bearing. A standing antenna jams the sniper's gadgets and releases smoke grenades.
+- **Assault squad:** clears mines, lays smoke, cuts the wire around the tower and is the only squad that can take the flag. The flag only opens once posts and antenna are done.
+- **Hits:** a hit wounds; a comrade lying next to you for 8 s patches you up. Otherwise you return with the next reinforcement wave (every 60 s) while the pool lasts.
+- **Sniper:** 6 rounds per attacker (20 to 100). Perks: no-go quarter, motion sensors, barbed wire, thermal, spotter, hardened gear. Three hits earn a flare, five a drone. A shot at the antenna knocks it out of alignment.
+- **Bots** play every role: they work through their squad's tasks, move when the sniper looks elsewhere, wait for smoke and help the wounded.
+
+Keys in Operation: `T` tablet, `Space` (hold) get up and run, `X` smoke, `H` send the bearing, `Q`/`E` turn the antenna when you are next to it; sniper: `V` thermal, `B` flare, `N` drone.
+
 ## Rules worth knowing
 
 - **Crawling:** slow is silent and leaves no trail. Fast is loud and leaves a trail in the grass.

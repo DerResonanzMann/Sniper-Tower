@@ -1,11 +1,14 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.36.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.36.0';
-import { ton } from './ton.js?v=0.36.0';
-import { veredle } from './natur.js?v=0.36.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.36.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.37.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.37.0';
+import { ton } from './ton.js?v=0.37.0';
+import { OP, opMinR, sauberOp } from './einsatz.js?v=0.37.0';
+import { baueOpUI } from './opui.js?v=0.37.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.37.0';
+import { veredle } from './natur.js?v=0.37.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.37.0';
 
-export const VERSION = '0.36.0';
+export const VERSION = '0.37.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -60,7 +63,7 @@ const figuren = new Map();
 const neueFigur = (seed, look) => { if (aktKarte === 'winter') look = Object.assign({}, look || { d: [] }, { f: 'schnee' }); else if (aktKarte === 'steppe' && (!look || !look.f || look.f === 'wald')) look = Object.assign({}, look || { d: [] }, { f: 'trocken' }); return M.bereit ? baueSkinFigur(seed, look) : baueFigur(seed, look); };
 const istSniper = () => !!Z && Z.sniper === ich;
 const meinSp = () => Z ? Z.sp.find(p => p.id === ich) : null;
-const optJetzt = () => (Z && Z.opt || { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12 }), gebieteJetzt = () => Z ? [Z.sek, Z.sek2, Z.sek3, Z.sek4].filter(v => v != null) : [];
+const optJetzt = () => (Z && Z.opt || { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 12 }), opLauf = () => !!(Z && Z.mo && Z.op), gebieteMax = () => opLauf() ? Math.min(2, optJetzt().ge) : optJetzt().ge, gebieteJetzt = () => Z ? [Z.sek, Z.sek2, Z.sek3, Z.sek4].filter(v => v != null) : [];
 const zNr = z => K.GR.length + 2 - z; // angezeigte Zonennummer: 1 = ganz außen, wo die Schleicher starten
 const nameVon = id => { const p = Z && Z.sp.find(q => q.id === id); return p ? p.n : '?'; };
 
@@ -99,6 +102,7 @@ function hostEmpfang(id, m) {
     case 'blick': partie.setzeBlick(id, +m.w, +m.f, +m.ox, +m.oz, +m.n); break;
     case 'fertig': partie.setzeFertig(id); break;
     case 'schuss': if (Array.isArray(m.d) && m.d.length === 3 && m.d.every(v => typeof v === 'number' && isFinite(v))) partie.schuss(id, m.d); break;
+    case 'trupp': case 'perk': case 'sperre': case 'melder': case 'bereit': case 'marke': case 'dreh': case 'grad': case 'rauch': case 'waerme': case 'serie': partie.opNachricht(id, m); break; // Modus Operation
   }
 }
 const BOTNAMEN = ['Fuchs', 'Dachs', 'Eule', 'Marder', 'Luchs', 'Otter', 'Wiesel', 'Iltis', 'Habicht', 'Biber', 'Uhu'];
@@ -204,10 +208,11 @@ function starte(code) {
 function empfang(m) {
   if (!m) return;
   const sn = istSniper();
+  if (typeof m.t === 'string' && m.t.startsWith('op')) { opui.nachricht(m); return; }
   switch (m.t) {
     case 'bild': neuesBild(m); break;
     case 'spuren': G.setzeSpuren(Array.isArray(m.l) ? m.l.slice(-1500).filter(s => Array.isArray(s) && isFinite(s[0]) && isFinite(s[1])) : []); break;
-    case 'mineOk': profil.minen = Math.max(0, (profil.minen || 0) - 1); sichere(); ton.klick(); break;
+    case 'mineOk': if (!opLauf()) { profil.minen = Math.max(0, (profil.minen || 0) - 1); sichere(); } ton.klick(); break;
     case 'mineNein': ton.piep(240, .12); break;
     case 'mineBumm': { G.trefferEffekt([m.x, hoehe(m.x, m.z) + .3, m.z]); ton.einschlag(0); ton.schuss(0, .6); const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('MINE', 'MINE'), W('Du bist raus', 'You are out')); } else if (sn) { fx('treffer'); banner(W('MINE', 'MINE'), nameVon(m.id) + ' · +3'); } else hinweis(nameVon(m.id) + W(' ist auf eine Mine gekrochen.', ' crawled onto a mine.'), 3.5); break; }
     case 'lichtOk': ton.klick(); hinweis(W('Scheinwerfer gesetzt.', 'Spotlight placed.'), 2); break;
@@ -231,11 +236,11 @@ function empfang(m) {
       const d = sn ? 0 : Math.hypot(S.x, S.z), nah = sn ? 1 : klemme(1 - d / 120, .35, 1);
       { const wk = (Z.sp.find(q => q.id === Z.sniper) || {}).wk || { w: 'l118a1', m: 'std' }; ton.schuss(sn ? 0 : d / 340, nah, wk.w, wk.m === 'daempfer'); }
       if (!sn && Math.hypot(m.p[0] - S.x, m.p[2] - S.z) < 12) ton.einschlag(d / 340 * .6);
-      if (m.treffer) { G.trefferEffekt(m.p); ton.treffer(); const f = figuren.get(m.treffer); if (f) f.totT = S.zeit; if (sn) { const v = $('visier'); v.classList.remove('treffer'); void v.offsetWidth; v.classList.add('treffer'); } }
+      if (m.treffer) { G.trefferEffekt(m.p); ton.treffer(); const f = figuren.get(m.treffer); if (f && !m.wund) f.totT = S.zeit; if (sn) { const v = $('visier'); v.classList.remove('treffer'); void v.offsetWidth; v.classList.add('treffer'); } }
       if (m.treffer && sn) { fx('treffer'); banner(m.kopf ? W('KOPFSCHUSS +5', 'HEADSHOT +5') : W('TREFFER', 'HIT'), nameVon(m.treffer)); }
-      if (m.treffer === ich) { fx('tod'); banner(W('GETROFFEN', 'YOU ARE HIT'), W('Du bist raus', 'You are out')); }
+      if (m.treffer === ich) { fx('tod'); banner(W('GETROFFEN', 'YOU ARE HIT'), m.wund ? W('Verwundet: Ein Kamerad muss dich versorgen', 'Wounded: a comrade has to patch you up') : opLauf() ? W('Du kommst mit der nächsten Welle wieder', 'You return with the next wave') : W('Du bist raus', 'You are out')); }
       if (m.treffer === ich) hinweis(W('Du wurdest getroffen!', 'You were hit!'), 4);
-      else if (m.treffer) hinweis(sn ? W('TREFFER! ', 'HIT! ') + nameVon(m.treffer) + W(' ist raus. +5 Punkte', ' is out. +5 points') : nameVon(m.treffer) + W(' wurde getroffen.', ' was hit.'), 3.5);
+      else if (m.treffer) hinweis(sn ? W('TREFFER! ', 'HIT! ') + nameVon(m.treffer) + (m.wund ? W(' ist verwundet. +5 Punkte', ' is wounded. +5 points') : W(' ist raus. +5 Punkte', ' is out. +5 points')) : nameVon(m.treffer) + W(' wurde getroffen.', ' was hit.'), 3.5);
       else hinweis(sn ? W('Daneben.', 'Missed.') : W('Daneben! Noch ', 'Missed! ') + m.rest + W(' Schuss.', ' shots left.'), 2);
       break;
     }
@@ -245,16 +250,16 @@ const PHASEN = ['lobby', 'spawn', 'bewegen', 'sniper', 'ende'], WETTER_OK = ['kl
 function pruefeBild(b) { // der Host ist ein fremder Rechner: nichts aus seinem Bild landet ungeprüft in der Seite
   if (!b || typeof b !== 'object' || !Array.isArray(b.sp) || b.sp.length > 26 || !PHASEN.includes(b.phase)) return false;
   b.ka = KARTEN.includes(b.ka) ? b.ka : 'wald'; b.ri = Math.round(zahl(b.ri, 3, 3, 6)); b.we = WETTER_OK.includes(b.we) ? b.we : 'klar'; b.tz = ['tag', 'daemmerung', 'nacht'].includes(b.tz) ? b.tz : 'tag';
-  b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 99); b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
+  b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 100); b.mo = b.mo ? 1 : 0; b.op = b.mo ? sauberOp(b.op) : null; if (!b.op) b.mo = 0; b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
   b.ende = b.ende && typeof b.ende === 'object' ? { sieger: b.ende.sieger === 'sniper' ? 'sniper' : 'schleicher', grund: String(b.ende.grund || '').slice(0, 12) } : null;
-  { const o = b.opt && typeof b.opt === 'object' ? b.opt : {}; b.opt = { ts: zahl(o.ts, 20, 10, 60), tm: zahl(o.tm, 20, 12, 60), tn: zahl(o.tn, 45, 20, 120), li: zahl(o.li, 2, 0, 5), ge: zahl(o.ge, 2, 0, 4), mi: zahl(o.mi, 6, 0, 12), pl: zahl(o.pl, 12, 2, 24) }; }
+  { const o = b.opt && typeof b.opt === 'object' ? b.opt : {}; b.opt = { ts: zahl(o.ts, 20, 10, 60), tm: zahl(o.tm, 20, 12, 60), tn: zahl(o.tn, 45, 20, 120), li: zahl(o.li, 2, 0, 5), ge: zahl(o.ge, 2, 0, 4), mi: zahl(o.mi, 6, 0, 12), pl: zahl(o.pl, 12, 2, 24), mo: o.mo ? 1 : 0, to: zahl(o.to, 12, 4, 30) }; }
   for (const k of ['sek', 'sek2', 'sek3', 'sek4']) b[k] = b[k] == null ? null : zahl(b[k], 0, -7, 7); for (const k of ['sr', 'st', 'sz', 'sn2']) b[k] = zahl(b[k], 0, 0, 999);
   b.to = Array.isArray(b.to) ? [zahl(b.to[0], 0, -1, 1), zahl(b.to[1], 0, -1, 1)] : [0, 0]; b.rh = Array.isArray(b.rh) ? [zahl(b.rh[0]), zahl(b.rh[1]), zahl(b.rh[2]), zahl(b.rh[3], 0, 0, 2)] : null;
   b.na = zahl(b.na, 0, 0, 1);
-  b.li = Array.isArray(b.li) ? b.li.slice(0, 3).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1]), m[2] ? 1 : 0]) : []; b.lf = b.lf ? 1 : 0;
-  b.mi = Array.isArray(b.mi) ? b.mi.slice(0, 8).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1])]) : [];
+  b.li = Array.isArray(b.li) ? b.li.slice(0, 5).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1]), m[2] ? 1 : 0]) : []; b.lf = b.lf ? 1 : 0;
+  b.mi = Array.isArray(b.mi) ? b.mi.slice(0, 12).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1])]) : [];
   for (const p of b.sp) { if (!p || typeof p !== 'object') return false; p.id = String(p.id).slice(0, 64); p.n = sauberName(p.n);
-    for (const k of ['p', 'pr', 'lo', 'zs', 'st']) p[k] = Math.round(zahl(p[k], 0, 0, 99999)); for (const k of ['x', 'z', 'r']) if (p[k] != null) p[k] = zahl(p[k]); p.h = p.h === 2 ? 2 : p.h === 1 ? 1 : 0;
+    for (const k of ['p', 'pr', 'lo', 'zs', 'st']) p[k] = Math.round(zahl(p[k], 0, 0, 99999)); p.tr = Math.round(zahl(p.tr, -1, -1, 2)); p.wu = Math.round(zahl(p.wu, 0, 0, 99)); p.ra = Math.round(zahl(p.ra, 0, 0, 9)); p.hi = zahl(p.hi, 0, 0, 1); for (const k of ['x', 'z', 'r']) if (p[k] != null) p[k] = zahl(p[k]); p.h = p.h === 2 ? 2 : p.h === 1 ? 1 : 0;
     p.k = p.k ? saubererLook(p.k) : null; p.wk = saubereWaffe(p.wk); p.vk = KARTEN.includes(p.vk) ? p.vk : ''; }
   return true;
 }
@@ -280,13 +285,13 @@ function neuesBild(b) {
     f.da = p.x != null; f.lebt = !!p.l; f.auf = !!p.a; f.ge = !!p.ge;
     if (f.da) { f.tx = p.x; f.tz = p.z; f.trot = p.r; f.h = p.h; if (f.neu || b.phase === 'spawn') { f.x = p.x; f.z = p.z; f.rot = p.r; f.neu = false; } }
     if (!p.l && f.totT == null) f.totT = -99;
-    if (p.l) f.totT = null;
+    if (p.l) { f.totT = null; if (b.mo && f.marker) f.marker = null; }
     f.fig.setzeTot(!p.l); f.fig.umrandung((!!p.a && !!p.l && (sn || p.id === ich)) || (!p.l && S.zeit - f.totT < 2.6));
   });
   for (const [id, f] of figuren) if (!da.has(id)) { if (f.glimm) G.szene.remove(f.glimm); G.szene.remove(f.fig.grp, f.tag, f.saeule); f.fig.weg(); figuren.delete(id); }
   const me = meinSp();
-  if (me && me.x != null && (b.phase === 'bewegen' || (b.phase === 'sniper' && me.a)) && Math.hypot(me.x - S.x, me.z - S.z) > 2.5) { S.x = me.x; S.z = me.z; }
-  if (me && b.phase === 'sniper' && !me.a) S.h = 0;
+  if (me && me.x != null && (b.phase === 'bewegen' || (b.phase === 'sniper' && (me.a || b.mo))) && Math.hypot(me.x - S.x, me.z - S.z) > 2.5) { S.x = me.x; S.z = me.z; }
+  if (me && b.phase === 'sniper' && !me.a && !b.mo) S.h = 0;
   if (b.phase === 'lobby') lobbyNeu();
 }
 function phaseWechsel(alt) {
@@ -306,6 +311,8 @@ function phaseWechsel(alt) {
     fangeMaus();
     ton.gong(); S.zoom = 0; if (istSniper() && Z.sek != null) G.setzeSektor(Z.sek, false, Z.sek2, Z.sek3, Z.sek4);
     if (istSniper() && Z.runde === 1) { S.yaw = 0; S.pitch = -.2; }
+    if (opLauf() && !istSniper() && me && me.x != null) { S.x = me.x; S.z = me.z; S.rot = me.r; S.yaw = Math.atan2(-S.x, -S.z); S.pitch = -.45; S.h = 0; hinweis(W('EINSATZ BEGINNT: Erledigt die Aufgaben eures Trupps, dann ist der Turm offen.', 'MISSION START: do your squad\'s tasks, then the tower opens.'), 5); }
+    if (opLauf() && istSniper()) hinweis(W('EINSATZ BEGINNT: Halte den Turm, bis die Zeit um ist.', 'MISSION START: hold the tower until time runs out.'), 5);
     if (Z.fin) hinweis(istSniper() ? W('FINALE: Du hast nur 10 Sekunden!', 'FINAL: you only have 10 seconds!') : W('FINALE: 10 Sekunden überleben!', 'FINAL: survive 10 seconds!'), 4);
   }
 }
@@ -355,8 +362,8 @@ function lobbyNeu() {
   $('lSniper').title = W('Jedes Los erhöht deine Chance, als Sniper ausgelost zu werden. Du hast ', 'Each ticket raises your chance to be drawn as sniper. You have ') + profil.punkte + W(' Punkte.', ' points.');
   { const extra = Math.max(0, Math.min(3, Z.sp.length - 4)); if (extra) txt($('lKartenText'), W('Karte wählen (Gleichstand: Zufall). ', 'Vote for a map (tie: random). ') + Z.sp.length + W(' Spieler: ', ' players: ') + (3 + extra) + W(' Ringe, die Schleicher starten weiter draußen.', ' rings, sneakers start further out.')); }
   $('lStart').disabled = Z.sp.length < 2; txt($('lStartInfo'), Z.sp.length < 2 ? W('Mindestens 2 Spieler: fülle mit Bots auf oder lade jemanden ein.', 'At least 2 players: fill up with bots or invite someone.') : Z.sp.length + ' / ' + optJetzt().pl + W(' Plätze besetzt', ' slots taken'));
-  { const o = optJetzt(), zl = [['pl', W('Plätze', 'Slots'), 1, ''], ['ts', W('Startwahl', 'Start pick'), 5, ' s'], ['tm', W('Kriechen', 'Crawl'), 5, ' s'], ['tn', W('Suchen', 'Search'), 5, ' s'], ['li', W('Scheinwerfer', 'Spotlights'), 1, ''], ['ge', W('Rote Zonen', 'Red zones'), 1, ''], ['mi', W('Minen', 'Mines'), 1, '']];
-    const h2 = zl.map(([k, n, st, e]) => `<div class="opt"><span>${n}</span>${istHost ? `<button data-o="${k}" data-d="${-st}">−</button>` : ''}<b>${o[k]}${e}</b>${istHost ? `<button data-o="${k}" data-d="${st}">+</button>` : ''}</div>`).join(''); if ($('lOpt')._h !== h2) { $('lOpt')._h = h2; $('lOpt').innerHTML = h2; } }
+  { const o = optJetzt(), zl = [['mo', W('Modus', 'Mode'), 1, ''], ['pl', W('Plätze', 'Slots'), 1, ''], ...(o.mo ? [['to', W('Einsatzdauer', 'Mission time'), 1, ' min']] : []), ['ts', W('Startwahl', 'Start pick'), 5, ' s'], ['tm', W('Kriechen', 'Crawl'), 5, ' s'], ['tn', W('Suchen', 'Search'), 5, ' s'], ['li', W('Scheinwerfer', 'Spotlights'), 1, ''], ['ge', W('Rote Zonen', 'Red zones'), 1, ''], ['mi', W('Minen', 'Mines'), 1, '']];
+    const h2 = zl.map(([k, n, st, e]) => `<div class="opt"><span>${n}</span>${istHost ? `<button data-o="${k}" data-d="${-st}">−</button>` : ''}<b>${k === 'mo' ? (o.mo ? 'Operation' : W('Klassisch', 'Classic')) : o[k] + e}</b>${istHost ? `<button data-o="${k}" data-d="${st}">+</button>` : ''}</div>`).join(''); if ($('lOpt')._h !== h2) { $('lOpt')._h = h2; $('lOpt').innerHTML = h2; } }
   txt($('lHalb'), W('Halb füllen', 'Fill half')); txt($('lVoll'), W('Voll füllen', 'Fill all')); $('lHalb').title = W('Füllt die Lobby bis zur Hälfte der Plätze mit Bots', 'Fills the lobby with bots up to half the slots'); $('lVoll').title = W('Füllt alle freien Plätze mit Bots', 'Fills every free slot with bots'); txt($('lRaus'), W('Lobby verlassen', 'Leave lobby')); zeig($('lStartReihe'), istHost);
 }
 function endeNeu() {
@@ -570,10 +577,11 @@ function feuer() {
   S.geladen = false; knopfKey = ''; setTimeout(durchladen, 260); // lädt von selbst nach, das Zielen bleibt dabei erhalten
   S.feuerT = S.zeit; S.kick = 1; G.kamera.getWorldDirection(vTmp); anHost({ t: 'schuss', d: [vTmp.x, vTmp.y, vTmp.z] }); S.pitch += .01;
 }
-const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && (profil.minen || 0) > 0 && (Z.mi || []).length < optJetzt().mi;
-const darfGebiet = () => Z && istSniper() && Z.phase === 'bewegen' && Z.runde >= 2 && gebieteJetzt().length < optJetzt().ge && Z.zeit > K.T_MOVE - K.T_SEKWAHL;
+const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && ((profil.minen || 0) > 0 || opLauf()) && (Z.mi || []).length < optJetzt().mi;
+const darfGebiet = () => Z && istSniper() && (opLauf() ? Z.phase === 'spawn' && [Z.sek, Z.sek2].filter(v => v != null).length < gebieteMax() : Z.phase === 'bewegen' && Z.runde >= 2 && gebieteJetzt().length < optJetzt().ge && Z.zeit > K.T_MOVE - K.T_SEKWAHL);
+const darfMelder = () => !!(opLauf() && istSniper() && Z.phase === 'spawn' && Z.op.pk.includes('melder'));
 const darfLicht = () => !!(Z && istSniper() && Z.tz === 'nacht' && (Z.phase === 'spawn' || Z.phase === 'bewegen') && Z.lf);
-const werkzeuge = () => { const l = []; if (darfGebiet()) l.push('gebiet'); if (darfLicht()) l.push('licht'); if (darfMine()) l.push('mine'); return l; };
+const werkzeuge = () => { const l = []; if (darfGebiet()) l.push('gebiet'); if (darfLicht()) l.push('licht'); if (darfMine()) l.push('mine'); if (darfMelder()) l.push('melder'); return l; };
 function waehleGebiet(w) { if (darfGebiet()) { S.gebietT = performance.now(); anHost({ t: 'sektor', w }); ton.klick(); } }
 $('kompass').addEventListener('pointermove', e => { if (darfGebiet()) { const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); } });
 const radarOrt = e => { const r = e.currentTarget.getBoundingClientRect(), f = K.R / (r.width / 2 * (1 - 16 / e.currentTarget.width)); return [(e.clientX - (r.left + r.width / 2)) * f, (e.clientY - (r.top + r.height / 2)) * f]; };
@@ -584,7 +592,7 @@ $('kompass').addEventListener('pointerdown', e => { const r = e.currentTarget.ge
   if (nachtBlind()) { const o = radarOrt(e), wz0 = werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0];
     if (S.lichtZug != null) { anHost({ t: 'lichtNeu', i: S.lichtZug, x: o[0], z: o[1] }); S.lichtZug = null; e.preventDefault(); return; } // aufgenommenen Scheinwerfer absetzen
     if (wz0 !== 'gebiet') { const i = (Z.li || []).findIndex(l => !l[2] && Math.hypot(l[0] - o[0], l[1] - o[1]) < 19); if (i >= 0) { S.lichtZug = i; S.lichtVor = o; ton.klick(); e.preventDefault(); return; } } }
-  { const wz = werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]; if (wz === 'mine' || wz === 'licht') { const f = K.R / (r.width / 2 * (1 - 16 / e.currentTarget.width)); anHost({ t: wz, x: (e.clientX - (r.left + r.width / 2)) * f, z: (e.clientY - (r.top + r.height / 2)) * f }); e.preventDefault(); return; } if (wz !== 'gebiet') return; }
+  { const wz = werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]; if (wz === 'mine' || wz === 'licht' || wz === 'melder') { const f = K.R / (r.width / 2 * (1 - 16 / e.currentTarget.width)); anHost({ t: wz, x: (e.clientX - (r.left + r.width / 2)) * f, z: (e.clientY - (r.top + r.height / 2)) * f }); e.preventDefault(); return; } if (wz !== 'gebiet') return; }
   S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); waehleGebiet(S.wahlW); e.preventDefault(); });
 $('kompass').addEventListener('pointerup', e => { if (!darfGebiet() || (werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]) !== 'gebiet' || performance.now() - (S.gebietT || 0) < 700) return; const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); waehleGebiet(S.wahlW); }); // auch das Loslassen zählt: auf dem Handy kommt nicht jeder Tipper als Druck an
 
@@ -593,16 +601,19 @@ const E = { tasten: new Set(), joy: null, blick: null, zug: null, mx: 0, my: 0, 
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return; if (e.repeat) return; E.tasten.add(e.code); ton.an();
   if (S.schirm !== 'spiel' || !Z) return;
+  if (opui.taste(e)) { if (e.code === 'Space') e.preventDefault(); return; }
   switch (e.code) {
     case 'Equal': case 'NumpadAdd': case 'BracketRight': kamZoom(.8); break; case 'Minus': case 'NumpadSubtract': case 'Slash': kamZoom(1.25); break;
     case 'KeyG': if (kannWerfen()) S.zielStein = true; break;
     case 'KeyR': durchladen(); break;
-    case 'KeyQ': if (istSniper()) zoomWeiter(); else rolle(-1); break; case 'KeyE': rolle(1); break; case 'KeyF': feuer(); break; case 'Space': e.preventDefault(); feuer(); break;
+    case 'KeyQ': if (istSniper()) zoomWeiter(); else rolle(-1); break; case 'KeyE': rolle(1); break; case 'KeyF': feuer(); break; case 'Space': e.preventDefault(); feuer(); break; case 'Escape': break;
     case 'Enter': if (darfGebiet()) waehleGebiet(S.wahlW); else if (Z.phase === 'bewegen') fertig(); else if (Z.phase === 'spawn' && !istSniper()) { anHost({ t: 'spawn', x: (K.R - 8) * Math.cos(S.wahlW), z: (K.R - 8) * Math.sin(S.wahlW) }); ton.klick(); } break;
   }
 });
 addEventListener('keyup', e => { E.tasten.delete(e.code); if (e.code === 'KeyG' && S.zielStein) { S.zielStein = false; wurf(true); } });
 addEventListener('blur', () => E.tasten.clear());
+const opG = baueOpGrafik({ THREE, K, hoehe, G: () => G });
+const opui = baueOpUI({ S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, Z: () => Z, ich: () => ich, istSniper, meinSp, nameVon, zeichneKarte, opG: () => opG });
 const cv = $('c');
 cv.addEventListener('contextmenu', e => e.preventDefault());
 // Maus einfangen: automatisch beim Phasenwechsel, sonst mit dem ersten Klick (der dann NICHT schießt)
@@ -764,7 +775,7 @@ function zeichneKarte(c, mitSpielern) {
   if (gross) { g.strokeStyle = '#e6eef2aa'; g.lineWidth = 1.5; for (let d = 0; d < 360; d += 10) { const a = d * Math.PI / 180, l = d % 30 === 0 ? w / 46 : w / 90, r0 = K.R * s; g.beginPath(); g.moveTo(m + Math.sin(a) * r0, m - Math.cos(a) * r0); g.lineTo(m + Math.sin(a) * (r0 - l), m - Math.cos(a) * (r0 - l)); g.stroke(); } }
   [Z.sek, Z.sek2, Z.sek3, Z.sek4].forEach((se, nr) => { if (se == null) return; const a0 = se - K.SEK / 2, a1 = se + K.SEK / 2; g.save(); g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, a0, a1); g.closePath(); g.fillStyle = '#e2452f66'; g.fill(); g.strokeStyle = '#ff6a50'; g.lineWidth = 1.5; g.stroke(); g.clip();
     g.strokeStyle = '#ff8d78cc'; g.lineWidth = gross ? 2 : 1.2; const q = gross ? w / 22 : w / 12, k = q * .22; for (let x = (m % q) - q; x < w + q; x += q) for (let y = (m % q) - q; y < w + q; y += q) { g.beginPath(); g.moveTo(x - k, y - k); g.lineTo(x + k, y + k); g.moveTo(x + k, y - k); g.lineTo(x - k, y + k); g.stroke(); } g.restore(); // Kreuze im überwachten Bereich
-    if (gross) { g.save(); g.translate(m + Math.cos(se) * K.R * s * .6, m + Math.sin(se) * K.R * s * .6); let wi = se; if (Math.cos(wi) < 0) wi += Math.PI; g.rotate(wi); g.font = mono(w / 58); g.textAlign = 'center'; g.textBaseline = 'middle'; const tx = W('ÜBERWACHTER BEREICH ', 'WATCHED AREA ') + '0' + (nr + 1), tw = g.measureText(tx).width + 10; g.fillStyle = 'rgba(40,8,6,.8)'; g.fillRect(-tw / 2, -w / 80, tw, w / 40); g.fillStyle = '#ffb3a4'; g.fillText(tx, 0, 1); g.restore(); } }); // Schrift liegt quer im Keil
+    if (gross) { g.save(); g.translate(m + Math.cos(se) * K.R * s * .6, m + Math.sin(se) * K.R * s * .6); let wi = se; if (Math.cos(wi) < 0) wi += Math.PI; g.rotate(wi); g.font = mono(w / 58); g.textAlign = 'center'; g.textBaseline = 'middle'; const tx = Z.mo && nr >= 2 ? W('SPERRGEBIET', 'NO-GO AREA') : W('ÜBERWACHTER BEREICH ', 'WATCHED AREA ') + '0' + (nr + 1), tw = g.measureText(tx).width + 10; g.fillStyle = 'rgba(40,8,6,.8)'; g.fillRect(-tw / 2, -w / 80, tw, w / 40); g.fillStyle = '#ffb3a4'; g.fillText(tx, 0, 1); g.restore(); } }); // Schrift liegt quer im Keil
   g.fillStyle = '#ff5a3c'; g.fillRect(m - 5, m - 5, 10, 10); g.strokeStyle = '#ff5a3c'; g.lineWidth = 1.5; g.strokeRect(m - 9, m - 9, 18, 18);
   g.fillStyle = '#fff'; g.font = `800 ${Math.round(w / (gross ? 17 : 12))}px "Saira Condensed",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / (gross ? 22 : 16); g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m);
   if (gross) { g.font = mono(w / 40); g.fillStyle = '#b8c7cecc'; const rl = [K.R, ...K.GR, K.INNEN], n = rl.length - 1; for (let i = 0; i < n; i++) { const rm = (rl[i] + rl[i + 1]) / 2 * s; g.fillText('Z' + (i + 1), m + rm * .7071, m - rm * .7071); } g.fillStyle = '#ffd96a'; g.fillText(W('TURM', 'TOWER'), m, m + w / 26); }
@@ -795,6 +806,7 @@ function zeichneKompass() {
     const a = S.zeit - v.t; if (a > 9) continue; const b = v.s === 2 ? .16 : .34;
     g.beginPath(); g.arc(m, m, m - 16, v.w - b, v.w + b); g.strokeStyle = v.s === 2 ? `rgba(255,170,60,${1 - a / 9})` : `rgba(255,230,150,${.6 * (1 - a / 9)})`; g.lineWidth = v.s === 2 ? 16 : 9; g.stroke();
   }
+  if (opLauf()) opui.kompass(g, m);
   if (darfGebiet()) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, m - 8, S.wahlW - K.SEK / 2, S.wahlW + K.SEK / 2); g.closePath(); g.fillStyle = '#e2452f55'; g.fill(); g.strokeStyle = '#ff6a50'; g.lineWidth = 4; g.setLineDash([10, 6]); g.stroke(); g.setLineDash([]); }
 }
 
@@ -822,28 +834,31 @@ function hud(modus) {
     if (!sn && lebt && !me.a && !TOUCH) unten = W('Q und E: zur Seite wegrollen (alle 2,5 s, hinterlässt eine Spur). G halten: Steinwurf zielen, loslassen: werfen (ab der zweiten Zone).', 'Q and E: roll aside (every 2.5 s, leaves a trail). Hold G: aim the stone, release: throw (from the second zone on).');
     if (sn && !TOUCH) unten = W('WASD: im Turm bewegen. Rechte Maustaste: zielen. Linksklick: schießen. Mausrad: 3× oder 8×. Wer sich in deinem Blick bewegt, wird rot markiert.', 'WASD: move inside the tower. Right mouse: aim. Left click: fire. Wheel: 3× or 8×. Anyone moving in your view gets marked red.');
   }
-  const o = $('oben').children; txt(o[0], titel); txt(o[1], String(zeit)); o[1].classList.toggle('knapp', zeit <= 5); txt(o[2], info);
+  if (opLauf()) [titel, info, unten] = opui.texte(titel, info, unten);
+  const o = $('oben').children; txt(o[0], titel); txt(o[1], opLauf() && zeit > 99 ? Math.floor(zeit / 60) + ':' + String(zeit % 60).padStart(2, '0') : String(zeit)); o[1].classList.toggle('knapp', zeit <= 5); txt(o[2], info);
   txt($('unten'), unten); zeig($('unten'), !!unten);
   const leb = Z.sp.filter(q => q.id !== Z.sniper && !q.zu), n = leb.filter(q => q.l).length;
   $('links').style.whiteSpace = 'pre-line';
   let zonenInfo = '';
-  if (sn && p === 'sniper') { const zz = new Array(K.GR.length + 2).fill(0); for (const q of Z.sp) if (q.l && !q.zu && q.id !== Z.sniper && q.x != null) zz[zone(Math.hypot(q.x, q.z))]++; zonenInfo = '\n' + W('Aufklärung:', 'Recon:') + Array.from({ length: K.GR.length + 1 }, (_, i) => K.GR.length + 1 - i).filter(i => zz[i]).map(i => '\nZone ' + zNr(i) + ': ' + zz[i]).join(''); }
+  if (sn && p === 'sniper' && !(opLauf() && Z.op.st)) { const zz = new Array(K.GR.length + 2).fill(0); for (const q of Z.sp) if (q.l && !q.zu && q.id !== Z.sniper && q.x != null) zz[zone(Math.hypot(q.x, q.z))]++; zonenInfo = '\n' + W('Aufklärung:', 'Recon:') + Array.from({ length: K.GR.length + 1 }, (_, i) => K.GR.length + 1 - i).filter(i => zz[i]).map(i => '\nZone ' + zNr(i) + ': ' + zz[i]).join(''); }
   if (!sn && lebt && (p === 'bewegen' || p === 'sniper')) { if (S.zeit - (S.tarnT || 0) > .3) { S.tarnT = S.zeit; S.tarn = deckung(welt, S.x, S.z, S.h === 2 ? 2 : 0) * (S.h === 2 ? .3 : 1); } zonenInfo = '\n' + W('Tarnung: ', 'Cover: ') + Math.round(Math.min(1, S.tarn) * 100) + ' %'; $('links').dataset.tarn = S.tarn > .7 ? 'gut' : S.tarn > .4 ? 'mittel' : 'schlecht'; } else $('links').dataset.tarn = '';
   txt($('links'), (sn ? 'Sniper' : W('Schleicher', 'Sneaker')) + '\n' + W('Im Spiel: ', 'Alive: ') + n + '/' + leb.length + (lebt && !sn && p !== 'spawn' ? '\nZone ' + zNr(zone(Math.hypot(S.x, S.z))) : '') + (me ? '\n' + W('Punkte: ', 'Points: ') + me.pr : '') + zonenInfo);
   zeig($('karte'), !sn); if (!sn) zeichneKarte($('karte'), true);
   const blind = sn && (p === 'spawn' || p === 'bewegen'); zeig($('blind'), blind);
   if (blind) {
     if (document.pointerLockElement) document.exitPointerLock(); // Mauszeiger freigeben, damit man das Gebiet anklicken kann
-    const wahl = darfGebiet(), rest = Math.max(1, Math.ceil(Z.zeit - (K.T_MOVE - K.T_SEKWAHL)));
+    const wahl = darfGebiet(), rest = opLauf() ? Math.ceil(Z.zeit) : Math.max(1, Math.ceil(Z.zeit - (K.T_MOVE - K.T_SEKWAHL)));
     $('blind').classList.toggle('wahl', wahl);
     txt($('blindTitel'), wahl ? W('Wähle dein überwachtes Gebiet', 'Pick your watched area') : p === 'spawn' ? W('Du bist blind: Die Schleicher wählen ihren Start', 'You are blind: the sneakers pick their start') : W('Du bist blind: Die Schleicher kriechen', 'You are blind: the sneakers are crawling') + ' · ' + W('Runde ', 'Round ') + Z.runde);
     txt($('blindZeit'), String(zeit));
-    txt($('blindWahl'), wahl ? W('Gebiet ', 'Area ') + (gebieteJetzt().length + 1) + W(' von ', ' of ') + optJetzt().ge + ': ' + (TOUCH ? W('Tipp auf den Kompass', 'tap the compass') : W('Klick auf den Kompass', 'click the compass')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
-    txt($('blindText'), wahl ? W('Du sperrst bis zu ', 'You mark up to ') + optJetzt().ge + W(' Keile von 45 Grad: nacheinander wählen. Wer am Ende noch darin liegt, wird dir rot markiert.', ' wedges of 45 degrees, one after the other. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
+    txt($('blindWahl'), wahl ? W('Gebiet ', 'Area ') + (gebieteJetzt().length + 1) + W(' von ', ' of ') + gebieteMax() + ': ' + (TOUCH ? W('Tipp auf den Kompass', 'tap the compass') : W('Klick auf den Kompass', 'click the compass')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
+    txt($('blindText'), wahl ? W('Du sperrst bis zu ', 'You mark up to ') + gebieteMax() + W(' Keile von 45 Grad: nacheinander wählen. Wer am Ende noch darin liegt, wird dir rot markiert.', ' wedges of 45 degrees, one after the other. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
     if (wahl && !S.wahlAn) { ton.alarm(); S.werkzeug = 'gebiet'; } S.wahlAn = wahl; // sobald das Gebiet gewählt werden darf, ist das auch das aktive Werkzeug (sonst setzt der Tipp noch einen Scheinwerfer)
-    { const wl = werkzeuge(); if (!wl.includes(S.werkzeug)) S.werkzeug = wl[0] || ''; const namen = { gebiet: W('Überwachtes Gebiet', 'Watched area') + ' ' + (gebieteJetzt().length + 1) + '/' + optJetzt().ge, licht: W('Scheinwerfer', 'Spotlight') + ' (' + (Z.li || []).length + '/' + optJetzt().li + ')', mine: W('Mine legen', 'Place mine') + ' (' + (profil.minen || 0) + ')' };
+    { const wl = werkzeuge(); if (!wl.includes(S.werkzeug)) S.werkzeug = wl[0] || ''; const namen = { gebiet: W('Überwachtes Gebiet', 'Watched area') + ' ' + (gebieteJetzt().length + 1) + '/' + gebieteMax(), licht: W('Scheinwerfer', 'Spotlight') + ' (' + (Z.li || []).length + '/' + optJetzt().li + ')', mine: W('Mine legen', 'Place mine') + ' (' + (opLauf() ? (Z.mi || []).length + '/' + optJetzt().mi : (profil.minen || 0)) + ')', melder: W('Bewegungsmelder', 'Motion sensor') + ' (' + (opLauf() ? Z.op.me.length : 0) + '/3)' };
       const html = wl.map(k => `<button data-w="${k}" class="${k === S.werkzeug ? 'an' : ''}">${namen[k]}</button>`).join(''); if ($('blindWerkzeug')._h !== html) { $('blindWerkzeug')._h = html; $('blindWerkzeug').innerHTML = html; } zeig($('blindWerkzeug'), wl.length > 0); $('kompass').style.cursor = wl.length ? 'crosshair' : '';
-      if (S.werkzeug === 'mine') txt($('blindText'), W('Tipp auf die Karte: dort liegt dann eine Mine. Vorrat: ', 'Tap the map to place a mine there. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.'));
+      if (S.werkzeug === 'melder') txt($('blindText'), W('Tipp auf die Karte: dort steht dann ein Bewegungsmelder (9 m Umkreis). Ein vierter ersetzt den ältesten.', 'Tap the map to place a motion sensor there (9 m radius). A fourth replaces the oldest.'));
+      else if (S.werkzeug === 'mine' && opLauf()) txt($('blindText'), W('Tipp auf die Karte: dort liegt dann eine Mine. Nicht in der innersten Zone.', 'Tap the map to place a mine there. Not in the innermost zone.'));
+      else if (S.werkzeug === 'mine') txt($('blindText'), W('Tipp auf die Karte: dort liegt dann eine Mine. Vorrat: ', 'Tap the map to place a mine there. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.'));
       else if (S.lichtZug != null) txt($('blindText'), W('Scheinwerfer aufgenommen: Tipp auf die neue Stelle. Danach bleibt er fest.', 'Spotlight picked up: tap the new spot. After that it stays put.'));
       else if (!wl.length && nachtBlind() && (Z.li || []).some(l => !l[2])) txt($('blindText'), W('Tipp auf einen gesetzten Scheinwerfer, um ihn einmal zu versetzen.', 'Tap a placed spotlight to move it once.'));
       else if (S.werkzeug === 'licht') txt($('blindText'), W('Tipp auf die Karte: dorthin strahlt ein Scheinwerfer vom Turm (Lichtkreis mit etwa 19 m Radius). Einer je Runde, höchstens drei gleichzeitig, der älteste erlischt.', 'Tap the map: a spotlight from the tower lights that spot (a circle of about 19 m radius). One per round, three at most, the oldest goes out.')); }
@@ -871,20 +886,21 @@ function bild(jetzt) {
       if (vx || vy || hoch) freiBewege(vy * v, vx * v, hoch * v);
     }
     S.bf += (Z.bf - S.bf) * Math.min(1, dt * 6);
-    const flucht = p === 'sniper' && me && me.a && me.l, lauer = p === 'sniper' && me && me.l && !me.a && !me.zu;
-    if ((p === 'bewegen' || flucht || lauer) && modus === 'schleicher') {
+    const opE = opLauf() && p === 'sniper', opFit = opE && me && me.l && !me.zu && !(me.wu > 0), opRenn = opFit && opui.sprint() && !(me.tr === 1 && !(Z.op.an && Z.op.an[2] >= 1));
+    const flucht = !opE && p === 'sniper' && me && me.a && me.l, lauer = !opE && p === 'sniper' && me && me.l && !me.a && !me.zu;
+    if ((p === 'bewegen' || flucht || lauer || opFit) && modus === 'schleicher' && !opui.tabOffen()) {
       let mx = E.mx + pad[0] + (E.tasten.has('KeyD') ? 1 : 0) - (E.tasten.has('KeyA') ? 1 : 0), my = E.my + pad[1] + (E.tasten.has('KeyW') ? 1 : 0) - (E.tasten.has('KeyS') ? 1 : 0);
       const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
       S.grenze = Math.max(0, S.grenze - dt);
       const schnell = !lauer && (S.schnell || E.tasten.has('ShiftLeft') || E.tasten.has('ShiftRight'));
       const eil = p === 'bewegen' && Z.sr > 0 && Math.hypot(S.x, S.z) > Z.sr - .5;
       if (l > .05) {
-        S.h = flucht || eil ? 2 : 0;
-        const v = (flucht || eil ? K.V_SPRINT : schnell ? K.V_SCHNELL : K.V_LANGSAM) * dt, fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), dx = (fx * my - fz * mx) * v, dz = (fz * my + fx * mx) * v, o = { x: S.x, z: S.z };
-        if (bewege(welt, o, dx, dz, flucht ? zonenInnen(zone(Math.hypot(S.x, S.z))) : minRadius(Z.runde, me.zs)) && !flucht) S.grenze = 1.5;
+        S.h = flucht || eil || opRenn ? 2 : 0;
+        const v = (flucht || eil || opRenn ? K.V_SPRINT : schnell ? K.V_SCHNELL : K.V_LANGSAM) * (opE && Z.op.rs && Math.abs(Math.hypot(S.x, S.z) - Z.op.rs) < 1.6 ? .3 : 1) * dt, fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), dx = (fx * my - fz * mx) * v, dz = (fz * my + fx * mx) * v, o = { x: S.x, z: S.z };
+        if (bewege(welt, o, dx, dz, opE ? opMinR(Z.op.dr[1], Z.op.dr[2], S.x, S.z) : flucht ? zonenInnen(zone(Math.hypot(S.x, S.z))) : minRadius(Z.runde, me.zs)) && !flucht && !opE) S.grenze = 1.5;
         const weg = Math.hypot(o.x - S.x, o.z - S.z); S.x = o.x; S.z = o.z;
         S.rot += wDiff(Math.atan2(dx, dz), S.rot) * Math.min(1, dt * 8);
-        S.schrittWeg += weg; if (S.schrittWeg > (flucht ? 1.7 : .8)) { S.schrittWeg = 0; ton.schritt(flucht || eil ? 2 : schnell ? 1 : 0, aktKarte); }
+        S.schrittWeg += weg; if (S.schrittWeg > (flucht ? 1.7 : .8)) { S.schrittWeg = 0; ton.schritt(flucht || eil || opRenn ? 2 : schnell ? 1 : 0, aktKarte); }
       } else if (flucht || S.h === 2) S.h = 0;
       S.sendeT -= dt; if (S.sendeT <= 0) { S.sendeT = .1; anHost({ t: 'pos', x: +S.x.toFixed(2), z: +S.z.toFixed(2), r: +S.rot.toFixed(2), h: S.h, s: schnell ? 1 : 0 }); }
     }
@@ -901,6 +917,7 @@ function bild(jetzt) {
     if (Z.zeit <= 5 && Z.zeit > 0 && Math.ceil(Z.zeit) !== letzterPiep) { letzterPiep = Math.ceil(Z.zeit); ton.piep(p === 'bewegen' ? 990 : 700, .07, .14); }
     hud(modus);
   }
+  opui.tick(dt, modus); opG.tick(S.schirm === 'spiel' || S.schirm === 'ende' ? Z : null, ich, istSniper(), dt, figuren);
   G.setzeFlare(flare, Math.hypot(S.x, S.z)); { const wf = schuetzenModell && schuetzenModell.waffe, lp = wf && wf.userData.laser; if (lp) { wf.updateWorldMatrix(true, false); wf.localToWorld(laserVon.set(lp[0], lp[1], lp[2])); } G.setzeLaser(Z && Z.phase === 'sniper' && !film && kamModus() !== 'sniper' ? S.bw : null, S.bn ?? -.25, lp ? laserVon : null); } if (schuetzenModell) schuetzenModell.neig = Z && Z.phase === 'sniper' && !film ? (S.bn ?? 0) : 0;
   const zeigeBlick = !!Z && S.schirm === 'spiel' && Z.phase === 'sniper' && (modus === 'ueber' || modus === 'frei') && !istSniper();
   G.setzeBlickfeld(zeigeBlick ? S.bw : null, S.bf); rehTick(dt); { const to = Z && Z.to && !film ? (istSniper() ? [S.tx || 0, S.tz || 0] : Z.to) : [0, 0], sc = G._n.schuetze; sc.position.x += (to[0] - sc.position.x) * Math.min(1, dt * 8); sc.position.z += (to[1] - sc.position.z) * Math.min(1, dt * 8); }
@@ -928,7 +945,7 @@ function bild(jetzt) {
     f.saeule.scale.set(frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1, 1, frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1);
   }
   G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt); G.setzeNass(Z && Z.phase !== 'lobby' ? Z.na || 0 : 0); G.setzeLichter(Z && S.schirm === 'spiel' && Z.phase !== 'lobby' && Z.tz === 'nacht' ? Z.li || [] : []);
-  { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
+  { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && !opLauf() && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
   G.turmSichtbar(true);
   G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
@@ -960,7 +977,7 @@ $('sZurueck').onclick = () => { ton.klick(); S.visierProbe = false; smKey = ''; 
 $('sAnsicht').onclick = () => { S.liegend = !S.liegend; ladenNeu(); ton.klick(); };
 $('lBotPlus').onclick = () => { botPlus(); ton.klick(); }; $('lBotMinus').onclick = () => { botMinus(); ton.klick(); };
 $('lStart').onclick = () => { ton.an(); partie.start(); };
-$('lOpt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); o[b.dataset.o] += +b.dataset.d; anHost({ t: 'opt', o }); ton.klick(); });
+$('lOpt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); if (b.dataset.o === 'mo') o.mo = o.mo ? 0 : 1; else o[b.dataset.o] += +b.dataset.d; anHost({ t: 'opt', o }); ton.klick(); });
 const botsBis = n => { if (!istHost) return; let s = 0; while (partie.sp.size < Math.min(n, partie.opt.pl) && s++ < 30) botPlus(); ton.klick(); };
 $('lHalb').onclick = () => botsBis(Math.ceil(partie.opt.pl / 2)); $('lVoll').onclick = () => botsBis(partie.opt.pl);
 function lobbyVerlassen() { ton.klick(); try { if (istHost && netz.gemeldet) rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }, true).catch(() => { }); } catch (e) { }

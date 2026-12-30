@@ -162,9 +162,9 @@ export class Partie {
     this.minen = []; this.minenGelegt = 0; this.spuren = []; this.laerm = []; this.ende = null; this.nr = 0; this.plan = []; this.blickW = 0; this.blickF = .45; this.blickN = -.25; this.sekBot = 0;
   }
   // Einstellungen, die der Host in der Lobby wählt
-  optStd() { return { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12 }; }
+  optStd() { return { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 12 }; }
   setzeOpt(o) { if (this.phase !== 'lobby' || !o || typeof o !== 'object') return; const g = this.opt = this.opt || this.optStd(), z = (k, lo, hi) => { const v = Math.round(+o[k]); if (isFinite(v)) g[k] = klemme(v, lo, hi); };
-    z('ts', 10, 60); z('tm', 12, 60); z('tn', 20, 120); z('li', 0, 5); z('ge', 0, 4); z('mi', 0, 12); z('pl', 2, 24); K.T_SPAWN = g.ts; K.T_MOVE = g.tm; K.T_SNIPE = g.tn; }
+    z('ts', 10, 60); z('tm', 12, 60); z('tn', 20, 120); z('li', 0, 5); z('ge', 0, 4); z('mi', 0, 12); z('pl', 2, 24); z('mo', 0, 1); z('to', 4, 30); K.T_SPAWN = g.ts; K.T_MOVE = g.tm; K.T_SNIPE = g.tn; }
   beitritt(id, name, bot = false, look = null) {
     if (this.sp.has(id)) { if (look) this.sp.get(id).look = look; return; }
     this.sp.set(id, { id, name, bot, look, x: 0, z: 0, rot: 0, h: 0, lebt: true, spawn: false, zs: startZone(), punkte: 0, runde: 0, fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, mut: .25 + this.Z() * .7, zuschauer: this.phase !== 'lobby' });
@@ -174,7 +174,7 @@ export class Partie {
     this.sp.delete(id);
     if (this.phase !== 'lobby' && this.phase !== 'ende') {
       if (id === this.sniper) this.schluss('schleicher', 'sniperWeg');
-      else if (!this.lebende().length) this.schluss('sniper', 'alle');
+      else if (!this.lebende().length && !(this.opAn && this.opAn())) this.schluss('sniper', 'alle');
     }
   }
   schleicher() { return [...this.sp.values()].filter(p => p.id !== this.sniper && !p.zuschauer); }
@@ -199,8 +199,9 @@ export class Partie {
       // der Host kann Wetter und Tageszeit festlegen
       const k = this.karte || 'wald', ww = this.wahlWetter; if (ww === 'klar' || ww === 'nebel') this.wetter = ww; else if (ww === 'niederschlag') this.wetter = k === 'winter' ? 'schneefall' : 'regen'; else if (ww === 'unwetter') this.wetter = k === 'winter' ? 'schneesturm' : k === 'steppe' ? 'sturm' : 'gewitter';
       if (['tag', 'daemmerung', 'nacht'].includes(this.wahlZeit)) this.tag = this.wahlZeit; }
-    this.phase = 'spawn'; this.t = K.T_SPAWN;
+    this.phase = 'spawn'; this.t = K.T_SPAWN; this.op = null;
     for (const p of this.schleicher()) if (p.bot) this.zufallsSpawn(p);
+    if (this.opt && this.opt.mo && this.opStart) this.opStart();
     return true;
   }
   zufallsSpawn(p) {
@@ -229,8 +230,8 @@ export class Partie {
   gebiete() { return [this.sek, this.sek2, this.sek3, this.sek4].filter(v => v != null); }
   imGebiet(x, z, tol) { return this.gebiete().some(w => imSektor(x, z, w, tol)); }
   setzeSektor(id, w) { // der Sniper darf bis zu zwei Gebiete überwachen
-    const da = this.gebiete(), max = (this.opt || this.optStd()).ge; if (this.phase !== 'bewegen' || id !== this.sniper || this.runde < 2 || da.length >= max || !isFinite(w)) return;
-    if (this.t < K.T_MOVE - K.T_SEKWAHL - .3) return;
+    const opV = !!(this.opAn && this.opAn()) && this.phase === 'spawn', da = this.gebiete(), max = opV ? Math.min(2, (this.opt || this.optStd()).ge) : (this.opt || this.optStd()).ge; if ((!opV && (this.phase !== 'bewegen' || this.runde < 2)) || id !== this.sniper || da.length >= max || !isFinite(w)) return;
+    if (!opV && this.t < K.T_MOVE - K.T_SEKWAHL - .3) return;
     const neu = Math.atan2(Math.sin(w), Math.cos(w)); if (da.some(v => Math.abs(wDiff(neu, v)) < K.SEK * .6)) { this.sende(id, { t: 'gebietNein' }); return; } this['sek' + (da.length ? da.length + 1 : '')] = neu; // kein Gebiet auf einem anderen (auch doppelte Tipper zählen so nicht)
     for (const p of this.lebende()) p.ziel = null;
     this.sende(null, { t: 'gebiet', w: this.sek, w2: this.sek2, w3: this.sek3, w4: this.sek4 });
@@ -253,7 +254,7 @@ export class Partie {
   }
   // Minen: Der Sniper legt bis zu drei zu Beginn (Startphase oder erste Kriechphase), nie in der letzten Zone. Wer darüber kriecht, ist raus.
   // Scheinwerfer: nur bei Nacht, einer je Runde, höchstens drei leuchten gleichzeitig (der älteste erlischt)
-  licht(id, x, z) { if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || this.lichtRunde === this.runde || !((this.opt || this.optStd()).li > 0) || ![x, z].every(isFinite)) return;
+  licht(id, x, z) { if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || (this.lichtRunde === this.runde && !(this.opAn && this.opAn())) || !((this.opt || this.optStd()).li > 0) || ![x, z].every(isFinite)) return;
     const r = Math.hypot(x, z) || 1, rr = klemme(r, K.GR[K.GR.length - 1] - 8, K.R - 3); this.lichter = this.lichter || []; this.lichter.push({ x: x * rr / r, z: z * rr / r }); while (this.lichter.length > (this.opt || this.optStd()).li) this.lichter.shift(); this.lichtRunde = this.runde; this.sende(id, { t: 'lichtOk' }); }
   // einen gesetzten Scheinwerfer darf man genau einmal versetzen
   lichtNeu(id, i, x, z) { const l = (this.lichter || [])[i]; if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || !l || l.g || ![x, z].every(isFinite)) return;
@@ -278,7 +279,7 @@ export class Partie {
     const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || this.phase !== 'sniper' || p.h === 2) return;
     if (p.rollT != null && Math.abs(p.rollT - this.t) < 2.5) return;
     const s = d < 0 ? -1 : 1, rx = -Math.cos(p.rot) * s, rz = Math.sin(p.rot) * s;
-    p.rollT = this.t; bewege(this.w, p, rx * 1.7, rz * 1.7, zonenInnen(zone(Math.hypot(p.x, p.z))));
+    if (p.wund > 0) return; p.rollT = this.t; p.still = 0; bewege(this.w, p, rx * 1.7, rz * 1.7, this.opAn && this.opAn() ? Math.min(Math.hypot(p.x, p.z), 16.4) : zonenInnen(zone(Math.hypot(p.x, p.z))));
     this.spuren.push({ x: p.x, z: p.z, s: 2, id }); this.sende(null, { t: 'rolle', id, d: s, x: p.x, z: p.z });
   }
   // Stein werfen: einmal je Runde ein Geräusch an einer anderen Stelle, um den Sniper abzulenken
@@ -291,6 +292,7 @@ export class Partie {
   pos(id, x, z, rot, h, schnell) {
     const p = this.sp.get(id);
     if (!p || !p.lebt || id === this.sniper || p.zuschauer || ![x, z, rot].every(isFinite)) return;
+    if (this.phase === 'sniper' && this.opAn && this.opAn()) return this.opPos(p, x, z, rot, h, schnell);
     const frei = this.phase === 'bewegen', flucht = this.phase === 'sniper' && p.auf, lauer = this.phase === 'sniper' && !p.auf;
     if (!frei && !flucht && !lauer) return;
     const eil = frei && this.sperrR && !this.sperrDa && Math.hypot(p.x, p.z) > this.sperrR - .5; // aus einer Zone, die gerade gesperrt wird, darf man aufstehen und rennen
@@ -331,6 +333,7 @@ export class Partie {
     this.feuer(t.p, t.typ === 'spieler' ? t.id : null, !!t.kopf);
   }
   feuer(p, opfer, kopf = false) {
+    if (this.opAn && this.opAn()) return this.opFeuer(p, opfer, kopf);
     this.schuesse--;
     if (opfer) { const q = this.sp.get(opfer); q.lebt = false; q.auf = false; this.punkt(this.sp.get(this.sniper), K.P_TREFFER + (kopf ? K.P_KOPF : 0)); }
     this.sende(null, { t: 'schuss', p, treffer: opfer, kopf: opfer && kopf ? 1 : 0, rest: this.schuesse });
@@ -349,6 +352,7 @@ export class Partie {
     const sn = this.sp.get(this.sniper); if (this.phase === 'bewegen' || this.phase === 'sniper') this.pruefeMinen();
     switch (this.phase) {
       case 'spawn': {
+        if (this.opAn && this.opAn()) { this.opVor(dt); break; }
         this.t -= dt;
         const menschen = this.schleicher().filter(p => !p.bot), snMensch = sn && !sn.bot, kurz = snMensch ? 10 : menschen.length ? 4 : 2.5; // ein menschlicher Sniper behält Zeit für Minen und Scheinwerfer
         if (this.t > kurz && menschen.every(p => p.spawn)) this.t = kurz;
@@ -368,6 +372,7 @@ export class Partie {
         break;
       }
       case 'sniper': {
+        if (this.opAn && this.opAn()) { this.opTick(dt); break; }
         this.t -= dt; this.botsFliehen(dt); for (const p of this.sp.values()) if (p.gesehen > 0) p.gesehen -= dt;
         const dauer = this.finale ? K.T_FINAL : K.T_SNIPE;
         if (sn?.bot) { const n = this.plan[0], q = n && this.sp.get(n.id); if (q) { this.blickN += (-Math.atan2(K.TURM + 1.5 - hoehe(q.x, q.z), Math.hypot(q.x, q.z)) - this.blickN) * Math.min(1, dt * 1.5); this.blickW += wDiff(Math.atan2(q.z, q.x), this.blickW) * Math.min(1, dt * 1.5); this.blickF += (.1 - this.blickF) * Math.min(1, dt * 2); } else { // suchen wie ein Mensch: Stelle anpeilen, kurz hineinzoomen und verweilen, dann weiter
@@ -459,8 +464,8 @@ export class Partie {
   // ---------------------------------------------------------------- Zustand für einen Empfänger
   bild(fuer) {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
-    return {
-      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sek3: this.sek3, sek4: this.sek4, opt: this.opt || this.optStd(), sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], na: +(this.nass || 0).toFixed(2), li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && this.lichtRunde !== this.runde && (this.opt || this.optStd()).li > 0 ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
+    const b = {
+      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sek3: this.sek3, sek4: this.sek4, opt: this.opt || this.optStd(), sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], na: +(this.nass || 0).toFixed(2), li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && (this.opAn && this.opAn() ? (this.lichter || []).length < (this.opt || this.optStd()).li : this.lichtRunde !== this.runde) && (this.opt || this.optStd()).li > 0 ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
       ww: this.wahlWetter || 'zufall', wz: this.wahlZeit || 'zufall', ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3), bn: +(this.blickN || 0).toFixed(3),
       sp: [...this.sp.values()].map(p => {
         const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, ge: p.gesehen > 0 ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
@@ -468,5 +473,7 @@ export class Partie {
         return o;
       }),
     };
+    if (this.phase !== 'lobby' && this.opAn && this.opAn()) this.opBild(b, fuer);
+    return b;
   }
 }

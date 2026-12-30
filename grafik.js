@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.36.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.37.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -402,7 +402,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   // Laser an der Waffe: ein feiner roter Strahl von der Mündung bis dorthin, wo der Sniper hinzielt, mit Lichtpunkt am Ende
   const laserGeo = new THREE.BufferGeometry(); laserGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 1], 3));
   const laser = new THREE.Line(laserGeo, new THREE.LineBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); laser.frustumCulled = false; laser.visible = false; laser.renderOrder = 6; szene.add(laser);
-  const laserStrahl = new THREE.Mesh(new THREE.CylinderGeometry(.024, .024, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, .5), new THREE.MeshBasicMaterial({ color: 0xff3a22, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); laserStrahl.frustumCulled = false; laserStrahl.visible = false; szene.add(laserStrahl);
+  const laserStrahl = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, .5), new THREE.MeshBasicMaterial({ color: 0xff3a22, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); laserStrahl.frustumCulled = false; laserStrahl.visible = false; szene.add(laserStrahl);
   const laserPunkt = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: 0xff2412, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); laserPunkt.visible = false; laserPunkt.renderOrder = 7; szene.add(laserPunkt);
   function setzeLaser(w, n, von) { const an = w != null && schuetze.visible; laser.visible = laserStrahl.visible = laserPunkt.visible = an; if (!an) return;
     const cn = Math.cos(n); laserR.set(Math.cos(w) * cn, Math.sin(n), Math.sin(w) * cn); const o = schuetzenAuge(), x0 = von ? von.x : o[0] + laserR.x * .9, y0 = von ? von.y : o[1] - .06 + laserR.y * .9, z0 = von ? von.z : o[2] + laserR.z * .9;
