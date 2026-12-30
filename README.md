@@ -6,7 +6,7 @@
 
 A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-Version 0.9.0 (prototype)
+Version 0.10.0 (prototype)
 
 ![The sniper's view from the tower](bilder/sniper.jpg)
 
@@ -78,3 +78,8 @@ Run locally with any static server, for example `python3 -m http.server`. `node 
 Online play connects players directly through PeerJS. The player who opens the lobby is the host and has to stay in the game.
 
 The **server browser** lists public lobbies. Hosts announce their lobby in a small Supabase table (`st_lobbys`) through three database functions; the table itself is not directly readable or writable.
+
+## Assets
+
+- Tower marksman and all animations: [Mixamo](https://www.mixamo.com) (Adobe).
+- Ghillie suit model and the five rifle models (L118A1, CheyTac M200, Barrett MRAD ELR, Truvelo 20 mm, Snipex Alligator): third-party models supplied by the project owner, converted and optimised for the web. Author and licence credits to be added here.

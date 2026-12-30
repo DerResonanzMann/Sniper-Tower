@@ -2,8 +2,9 @@
 import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js';
 import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
+import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -27,13 +28,14 @@ const LADEN = {
     { g: 'f', titel: ['Farbe', 'Colour'], liste: [['wald', 0, 'Wald', 'Woodland'], ['trocken', 10, 'Trockenes Gras', 'Dry grass'], ['kiefer', 10, 'Kiefernwald', 'Pine forest'], ['herbst', 15, 'Herbst', 'Autumn'], ['moor', 15, 'Moor', 'Moor']] },
     { g: 'd', mehr: 3, titel: ['Gräser und Äste (bis zu 3)', 'Grass and branches (up to 3)'], liste: [['gras', 8, 'Lange Gräser', 'Long grass'], ['kiefer', 8, 'Kiefernzweige', 'Pine twigs'], ['farn', 10, 'Farn', 'Fern'], ['laub', 10, 'Laub', 'Leaves'], ['aeste', 12, 'Äste', 'Sticks']] }],
   waffe: [
+    { g: 'w', titel: ['Gewehr', 'Rifle'], liste: [['l118a1', 0, 'L118A1', 'L118A1'], ['m200', 15, 'CheyTac M200', 'CheyTac M200'], ['mrad', 20, 'Barrett MRAD ELR', 'Barrett MRAD ELR'], ['truvelo', 30, 'Truvelo 20 mm', 'Truvelo 20 mm'], ['alligator', 40, 'Snipex Alligator', 'Snipex Alligator']] },
     { g: 't', titel: ['Tarnung', 'Camo'], liste: [['schwarz', 0, 'Schwarz', 'Black'], ['oliv', 8, 'Oliv', 'Olive'], ['wald', 12, 'Wald', 'Woodland'], ['sand', 12, 'Sand', 'Sand'], ['gold', 40, 'Gold', 'Gold']] },
     { g: 'm', titel: ['Mündung', 'Muzzle'], liste: [['std', 0, 'Standard', 'Standard'], ['bremse', 10, 'Mündungsbremse', 'Muzzle brake'], ['daempfer', 20, 'Schalldämpfer', 'Suppressor']] },
     { g: 'v', titel: ['Zielfernrohr', 'Scope'], liste: [['kreuz', 0, 'Fadenkreuz', 'Crosshair'], ['punkt', 10, 'Roter Punkt', 'Red dot'], ['mildot', 15, 'Mil-Dot', 'Mil-dot'], ['chevron', 15, 'Winkel', 'Chevron']] },
     { g: 's', titel: ['Schmuck', 'Charm'], liste: [['kein', 0, 'Keiner', 'None'], ['band', 10, 'Rotes Band', 'Red ribbon'], ['anhaenger', 15, 'Anhänger', 'Pendant'], ['kerben', 20, 'Kerben', 'Notches']] }],
 };
-const profil = { punkte: 10, frei: {}, anzug: { f: 'wald', d: [] }, waffe: { t: 'schwarz', m: 'std', v: 'kreuz', s: 'kein' }, gut: '' };
-try { const p = JSON.parse(speicher.get('st_profil') || '{}'); if (p && typeof p === 'object') { Object.assign(profil, p); profil.anzug = Object.assign({ f: 'wald', d: [] }, p.anzug); profil.waffe = Object.assign({ t: 'schwarz', m: 'std', v: 'kreuz', s: 'kein' }, p.waffe); } } catch (e) { }
+const profil = { punkte: 10, frei: {}, anzug: { f: 'wald', d: [] }, waffe: { w: 'l118a1', t: 'schwarz', m: 'std', v: 'kreuz', s: 'kein' }, gut: '' };
+try { const p = JSON.parse(speicher.get('st_profil') || '{}'); if (p && typeof p === 'object') { Object.assign(profil, p); profil.anzug = Object.assign({ f: 'wald', d: [] }, p.anzug); profil.waffe = Object.assign({ w: 'l118a1', t: 'schwarz', m: 'std', v: 'kreuz', s: 'kein' }, p.waffe); } } catch (e) { }
 const sichere = () => speicher.set('st_profil', JSON.stringify(profil));
 function saubererLook(k) {
   if (!k || typeof k !== 'object') return { f: 'wald', d: [] };
@@ -47,6 +49,7 @@ const S = { schirm: 'menue', zurueck: 'menue', laden: 'anzug', liegend: false, x
 const netz = { conns: new Map(), zumHost: null, code: null, peer: null, kanal: null, online: false, fehler: null };
 const BC = param.has('bc');
 const figuren = new Map();
+const neueFigur = (seed, look) => M.bereit ? baueSkinFigur(seed, look) : baueFigur(seed, look);
 const istSniper = () => !!Z && Z.sniper === ich;
 const meinSp = () => Z ? Z.sp.find(p => p.id === ich) : null;
 const nameVon = id => { const p = Z && Z.sp.find(q => q.id === id); return p ? p.n : '?'; };
@@ -205,10 +208,10 @@ function neuesBild(b) {
     if (p.id === b.sniper || p.zu) return;
     da.add(p.id);
     let f = figuren.get(p.id); const lk = JSON.stringify(p.k || null);
-    if (f && f.lk !== lk) { G.szene.remove(f.fig.grp); f.fig.weg(); f.fig = baueFigur(i * 17 + p.n.length, p.k); f.lk = lk; G.szene.add(f.fig.grp); }
+    if (f && f.lk !== lk) { G.szene.remove(f.fig.grp); f.fig.weg(); f.fig = neueFigur(i * 17 + p.n.length, p.k); f.lk = lk; G.szene.add(f.fig.grp); }
     if (!f) {
       const farbe = SPIELERFARBEN[i % SPIELERFARBEN.length];
-      f = { fig: baueFigur(i * 17 + p.n.length, p.k), lk, tag: schild(p.n, farbe), saeule: leuchtSaeule(farbe), x: 0, z: 0, rot: 0, h: 0, neu: true };
+      f = { fig: neueFigur(i * 17 + p.n.length, p.k), lk, tag: schild(p.n, farbe), saeule: leuchtSaeule(farbe), x: 0, z: 0, rot: 0, h: 0, neu: true };
       G.szene.add(f.fig.grp, f.tag, f.saeule); figuren.set(p.id, f);
     }
     f.da = p.x != null; f.lebt = !!p.l; f.auf = !!p.a;
@@ -297,11 +300,14 @@ function endeNeu() {
 let vorschau = null, gewehr = null;
 function vorschauNeu() {
   if (vorschau) { G.szene.remove(vorschau.grp); vorschau.weg(); }
-  vorschau = baueFigur(5, profil.anzug); vorschau.grp.position.set(0, K.TURM + .08, 0); vorschau.grp.visible = false; G.szene.add(vorschau.grp);
+  vorschau = neueFigur(5, profil.anzug); vorschau.grp.position.set(0, K.TURM + .08, 0); vorschau.grp.visible = false; G.szene.add(vorschau.grp);
 }
+let gewehrNr = 0;
 function gewehrNeu() {
-  if (gewehr) G.kamera.remove(gewehr);
-  gewehr = baueWaffe(profil.waffe); gewehr.visible = false; G.kamera.add(gewehr); $('visier').dataset.v = profil.waffe.v;
+  const nr = ++gewehrNr, setze = g => { if (nr !== gewehrNr) return; if (gewehr) G.kamera.remove(gewehr); gewehr = g; gewehr.visible = false; G.kamera.add(gewehr); };
+  $('visier').dataset.v = profil.waffe.v;
+  if (!gewehr) setze(baueWaffe(profil.waffe));
+  ladeWaffe(profil.waffe.w).then(() => { const g = baueWaffenModell(profil.waffe); if (g) { g.userData.modell = true; setze(g); } }).catch(() => { });
 }
 function ladenAuf(typ) { S.zurueck = S.schirm; S.laden = typ; S.liegend = false; schirm('laden'); ladenNeu(); ton.klick(); }
 function ladenNeu() {
@@ -457,7 +463,7 @@ function kamera(dt, modus) {
       vorschau.grp.rotation.y = S.liegend ? .8 : 0; k.position.set(px + Math.cos(S.uYaw) * d, py + hy + (S.liegend ? 1.7 : .5), pz + Math.sin(S.uYaw) * d); k.lookAt(px - Math.cos(S.uYaw + 1.57) * .8, py + hy, pz - Math.sin(S.uYaw + 1.57) * .8); fov = 45;
     } else {
       k.position.set(0, 40, 0); k.lookAt(Math.sin(.6) * 10, 43, Math.cos(.6) * 10); fov = 40;
-      gewehr.visible = true; gewehr.position.set(-.22, -.02, -1.15); gewehr.rotation.set(.12, S.uYaw, 0); gewehr.scale.setScalar(1);
+      gewehr.visible = true; gewehr.position.set(gewehr.userData.modell ? -.78 : -.3, -.02, gewehr.userData.modell ? -2.9 : -1.15); gewehr.rotation.set(.12, S.uYaw, 0); gewehr.scale.setScalar(1);
     }
   } else if (modus === 'ueber') {
     if (S.schirm !== 'spiel') S.uYaw += dt * .04;
@@ -473,7 +479,7 @@ function kamera(dt, modus) {
     const sw = S.zoom === 2 ? .0022 : S.zoom === 1 ? .001 : 0, yaw = S.yaw + Math.sin(S.zeit * .9) * sw + Math.sin(S.zeit * 2.3) * sw * .4, pit = S.pitch + Math.cos(S.zeit * 1.1) * sw;
     k.position.set(o[0], o[1], o[2]); k.lookAt(o[0] + Math.sin(yaw) * Math.cos(pit), o[1] + Math.sin(pit), o[2] + Math.cos(yaw) * Math.cos(pit));
     S.kick = (S.kick || 0) * Math.exp(-dt * 9);
-    if (S.zoom === 0) { gewehr.visible = true; gewehr.position.set(.17, -.19 + S.kick * .02, -.5 + S.kick * .09); gewehr.rotation.set(.02 + S.kick * .09, .06, 0); gewehr.scale.setScalar(1); }
+    if (S.zoom === 0) { gewehr.visible = true; if (gewehr.userData.modell) gewehr.position.set(.15, -.17 + S.kick * .02, -.3 + S.kick * .09); else gewehr.position.set(.17, -.19 + S.kick * .02, -.5 + S.kick * .09); gewehr.rotation.set(.02 + S.kick * .09, .06, 0); gewehr.scale.setScalar(1); }
   } else {
     const steht = S.h === 2, ty = hoehe(S.x, S.z) + (steht ? 1.6 : .55), dist = (steht ? 4 : 2.7) * S.kDist, cp = Math.cos(S.pitch);
     const cx = S.x - Math.sin(S.yaw) * cp * dist, cz = S.z - Math.cos(S.yaw) * cp * dist, cy = Math.max(ty - Math.sin(S.pitch) * dist, hoehe(cx, cz) + 1.25);
@@ -618,7 +624,7 @@ function bild(jetzt) {
   }
   G.setzeDruck(druck); G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden');
   G.turmSichtbar(modus !== 'sniper');
-  G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .55 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
+  G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   kamera(dt, modus); G.tickEffekte(dt);
@@ -644,4 +650,10 @@ $('lStart').onclick = () => { ton.an(); partie.start(); };
 $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Bitte den Link oben markieren', 'Please select the link above')); } setTimeout(() => txt($('lKopie'), W('Einladungslink kopieren', 'Copy invite link')), 1800); };
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
+// Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
+ladeModelle().then(() => ladeWaffe('l118a1')).then(() => {
+  for (const f of figuren.values()) f.lk = '';
+  vorschauNeu(); gewehrNeu();
+  const sm = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick);
+}).catch(e => console.warn('Modelle nicht geladen', e));
 window.__st = { S, G, E, profil, get Z() { return Z; }, get partie() { return partie; }, anHost, netz, kamModus, VERSION };

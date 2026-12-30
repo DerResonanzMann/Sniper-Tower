@@ -1,0 +1,121 @@
+// Sniper Tower – geladene Modelle: Soldat mit Mixamo-Animationen und die Scharfschützengewehre
+import * as THREE from './lib/three.module.js';
+import { GLTFLoader } from './lib/GLTFLoader.js';
+import { clone as klone } from './lib/SkeletonUtils.js';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js';
+import { rng } from './logik.js';
+
+export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 } };
+const L = new GLTFLoader(), lade = u => new Promise((ok, nein) => L.load(u, ok, undefined, nein));
+export const M = { bereit: false, figur: null, clips: {}, waffen: {} };
+
+function ortsfest(clip) { // Vorwärtsbewegung aus der Animation nehmen, die Spielfigur wird vom Spiel bewegt
+  for (const t of clip.tracks) if (/Hips\.position$/.test(t.name)) { const v = t.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } }
+  return clip;
+}
+export async function ladeModelle() {
+  const [fig, vor, ruhe, tod, ziel, gh] = await Promise.all(['figur', 'anim_prone_forward', 'anim_prone_idle', 'anim_prone_death', 'anim_rifle_aiming_idle', 'ghillie'].map(n => lade('./modelle/' + n + '.glb')));
+  M.figur = fig.scene; M.ghillie = gh.scene;
+  M.ghillie.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
+  M.figur.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
+  M.clips = { stehen: fig.animations[0], vor: ortsfest(vor.animations[0]), ruhe: ortsfest(ruhe.animations[0]), tod: ortsfest(tod.animations[0]), ziel: ortsfest(ziel.animations[0]) };
+  M.bereit = true;
+}
+export async function ladeWaffe(id) {
+  if (!WAFFEN[id]) id = 'l118a1';
+  if (!M.waffen[id]) { const g = await lade('./modelle/waffe_' + id + '.glb'); g.scene.updateMatrixWorld(true); const ers = [];
+    g.scene.traverse(o => { if (o.isSkinnedMesh) ers.push(o); }); // Rig wird nicht gebraucht: in starre Netze umwandeln (sonst geht es beim Klonen kaputt)
+    for (const o of ers) { const geo = o.geometry.clone(); geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); const m = new THREE.Mesh(geo, o.material); m.name = o.name; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m); o.parent.remove(o); }
+    M.waffen[id] = g.scene; }
+  return id;
+}
+
+// Gewehr als Gruppe: Lauf zeigt nach -z, Ursprung am Griff, echte Länge in Metern
+export function baueWaffenModell(cfg) {
+  const id = cfg && M.waffen[cfg.w] ? cfg.w : null; if (!id) return null;
+  const quelle = M.waffen[id].clone(true), g = new THREE.Group(), box = new THREE.Box3().setFromObject(quelle), gr = box.getSize(new THREE.Vector3()), s = WAFFEN[id].laenge / gr.x;
+  const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz';
+  quelle.traverse(o => { if (!o.isMesh) return; o.castShadow = false; const m = o.material = o.material.clone(); m.metalness = .2; m.roughness = .75; const hell = m.color.r * .3 + m.color.g * .6 + m.color.b * .1;
+    if (hell > .5) m.color.setHex(0x1c1e20); // helles Zielfernrohr dunkel färben
+    else if (hatTarn && hell > .028) m.color.setHex(tarn[0]); else if (hatTarn && cfg.t === 'gold') m.color.setHex(tarn[1]);
+    else m.color.multiplyScalar(2.2); });
+  quelle.position.set(-(box.min.x + gr.x * .36), -(box.min.y + gr.y * .42), -(box.min.z + box.max.z) / 2);
+  const dreh = new THREE.Group(); dreh.add(quelle); dreh.scale.setScalar(s); dreh.rotation.y = Math.PI / 2; g.add(dreh);
+  const vorn = gr.x * .64 * s, laufY = gr.y * .12 * s, dunkel = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .6 });
+  if (cfg.m === 'daempfer') { const z = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .24, 12), dunkel); z.rotation.x = Math.PI / 2; z.position.set(0, laufY, -vorn - .1); g.add(z); }
+  else if (cfg.m === 'bremse') { const z = new THREE.Mesh(new THREE.BoxGeometry(.05, .04, .08), dunkel); z.position.set(0, laufY, -vorn - .03); g.add(z); }
+  if (cfg.s === 'band') { const b = new THREE.Mesh(new THREE.PlaneGeometry(.03, .2), new THREE.MeshStandardMaterial({ color: 0xc2382a, side: THREE.DoubleSide })); b.position.set(.02, laufY - .1, -vorn * .8); b.rotation.y = .6; g.add(b); }
+  else if (cfg.s === 'anhaenger') { const k = new THREE.Mesh(new THREE.IcosahedronGeometry(.018, 1), new THREE.MeshStandardMaterial({ color: 0xe0b83a, metalness: .8, roughness: .3 })); k.position.set(.03, -.08, .28); g.add(k); }
+  else if (cfg.s === 'kerben') for (let i = 0; i < 5; i++) { const k = new THREE.Mesh(new THREE.BoxGeometry(.004, .04, .008), new THREE.MeshStandardMaterial({ color: 0xe8e2d0 })); k.position.set(.028, -.01, .2 + i * .025); g.add(k); }
+  return g;
+}
+
+const KNOCHEN = [ // Name, Länge in Metern, Radius, Anzahl Fasern
+  ['Hips', .1, .2, 16], ['Spine', .11, .2, 18], ['Spine1', .12, .21, 22], ['Spine2', .16, .22, 26], ['Head', .2, .12, 20],
+  ['LeftArm', .27, .075, 12], ['LeftForeArm', .26, .06, 10], ['RightArm', .27, .075, 12], ['RightForeArm', .26, .06, 10],
+  ['LeftUpLeg', .42, .1, 18], ['LeftLeg', .42, .08, 16], ['RightUpLeg', .42, .1, 18], ['RightLeg', .42, .08, 16]];
+const blatt = new THREE.PlaneGeometry(1, 1), stab = new THREE.BoxGeometry(1, 1, 1), kegel = new THREE.ConeGeometry(1, 1, 5), yAchse = new THREE.Vector3(0, 1, 0);
+const rotRing = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: .85, depthTest: false, side: THREE.DoubleSide });
+
+export function baueSkinFigur(seed, look) {
+  const R = rng(seed + 99), P = ANZUG_FARBEN[look && look.f] || ANZUG_FARBEN.wald, deko = (look && look.d) || [];
+  const f = () => new THREE.Color(P[Math.floor(R() * P.length)]).multiplyScalar(.8 + R() * .35), fx = hex => new THREE.Color(hex).multiplyScalar(.8 + R() * .35);
+  const grp = new THREE.Group(), fig = klone(M.ghillie), geos = [], mats = [];
+  // Uniform in der Anzugfarbe einfärben
+  const ton = new THREE.Color(P[0]).lerp(new THREE.Color(P[P.length - 1]), .5); const hl = Math.max(ton.r, ton.g, ton.b); ton.multiplyScalar(.95 / hl);
+  ton.lerp(new THREE.Color(0xffffff), .25); // der Stoff hat ein eigenes Tarnmuster, die Farbwahl tönt es
+  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map) m.color.copy(ton).multiplyScalar(1.35); else m.color.copy(f()).multiplyScalar(.8); m.roughness = 1; m.metalness = 0; mats.push(m); o.frustumCulled = false; } });
+  const kn = n => fig.getObjectByName('mixamorig' + n);
+  for (const [name, meter, rad, anz] of KNOCHEN) {
+    const b = kn(name); if (!b) continue;
+    const kind = b.children.find(c => c.isBone); const dir = kind ? kind.position.clone() : new THREE.Vector3(0, meter, 0), len = dir.length() || meter, u = kind ? len / meter : 1; dir.normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(yAchse, dir), basis = new THREE.Matrix4().makeRotationFromQuaternion(q), teile = [];
+    const dazu = (g, m, c) => teile.push({ g, m: basis.clone().multiply(m), c });
+    for (let i = 0; i < 0 * anz; i++) { // der Ghillie-Anzug bringt eigene Fransen mit
+      const a = R() * 6.2832, t = R(), l = (.28 + R() * .3) * u, w = (.16 + R() * .12) * u, r0 = rad * u * (.9 + R() * .3);
+      dazu(blatt, M4(Math.cos(a) * r0, t * len - l * .2, Math.sin(a) * r0, (R() - .5) * .7, Math.PI / 2 - a + (R() - .5) * .8, (R() - .5) * .6, w, -l, 1), f()); }
+    if (/^Spine/.test(name)) { // Schmuck am Rücken (-z des Knochens)
+      const n3 = k => Math.ceil(k / 3), rz = () => -(rad + .05) * u;
+      if (deko.includes('gras')) for (let i = 0; i < n3(18); i++) { const l = (.35 + R() * .35) * u; dazu(blatt, M4((R() - .5) * .4 * u, R() * len, rz() - l / 2, -Math.PI / 2 + (R() - .5) * .7, 0, R() * 3, .16 * u, l, 1), fx(R() < .5 ? 0x8a9a4a : 0x6e8440)); }
+      if (deko.includes('farn')) for (let i = 0; i < n3(8); i++) dazu(blatt, M4((R() - .5) * .4 * u, R() * len, rz() - .15 * u, -Math.PI / 2 + (R() - .5), R() - .5, R() * 6, .22 * u, .45 * u, 1), fx(0x4f7a2f));
+      if (deko.includes('laub')) for (let i = 0; i < n3(22); i++) dazu(blatt, M4((R() - .5) * .45 * u, R() * len, rz() - R() * .06 * u, -Math.PI / 2 + (R() - .5) * 1.4, 0, R() * 6, .13 * u, .13 * u, 1), fx(R() < .5 ? 0x8a6a34 : 0xa38a3a));
+    }
+    if (teile.length) { const geo = verschmelze(teile); geos.push(geo); b.add(new THREE.Mesh(geo, faserMaterial())); }
+    if (/^Spine2/.test(name)) { const fest = [];
+      if (deko.includes('kiefer')) for (let i = 0; i < 7; i++) fest.push({ g: kegel, m: basis.clone().multiply(M4((R() - .5) * .4 * u, (R() - .6) * .4 * u, -(rad + .08) * u, (R() - .5) * 1.2, R() * 6, Math.PI / 2 + (R() - .5), .07 * u, .42 * u, .07 * u)), c: fx(0x2f4a2b) });
+      if (deko.includes('aeste')) for (let i = 0; i < 6; i++) fest.push({ g: stab, m: basis.clone().multiply(M4((R() - .5) * .4 * u, (R() - .6) * .4 * u, -(rad + .08) * u, (R() - .5) * .8, R() * 6, Math.PI / 2 + (R() - .5) * .8, .03 * u, (.5 + R() * .3) * u, .03 * u)), c: fx(0x5b4a3a) });
+      if (fest.length) { const gf = verschmelze(fest); geos.push(gf); b.add(new THREE.Mesh(gf, new THREE.MeshLambertMaterial({ vertexColors: true }))); } }
+  }
+  grp.add(fig);
+  const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.75, .95, 24), rotRing); ring.rotation.x = -Math.PI / 2; ring.position.y = .5; ring.renderOrder = 9; ring.visible = false; grp.add(ring);
+  const mixer = new THREE.AnimationMixer(fig), akt = {};
+  for (const k of ['ruhe', 'vor', 'tod', 'stehen']) { akt[k] = mixer.clipAction(M.clips[k]); akt[k].play(); akt[k].setEffectiveWeight(0); }
+  akt.tod.setLoop(THREE.LoopOnce, 1); akt.tod.clampWhenFinished = true;
+  mixer.setTime(R() * 3);
+  const gew = { ruhe: 1, vor: 0, tod: 0, stehen: 0 }; let h0 = 0, tot = false, warTot = false, phi = 0;
+  const beinL = kn('LeftUpLeg'), beinR = kn('RightUpLeg'), knieL = kn('LeftLeg'), knieR = kn('RightLeg'), armL = kn('LeftArm'), armR = kn('RightArm'), huefte = kn('Hips');
+  function animiere(dt, v) {
+    const geht = v > .08, ziel = tot ? 'tod' : h0 === 2 ? 'stehen' : geht ? 'vor' : 'ruhe', t = Math.min(1, dt * 7);
+    if (tot && !warTot) { akt.tod.reset(); akt.tod.play(); } warTot = tot;
+    for (const k in gew) { gew[k] += ((k === ziel ? 1 : 0) - gew[k]) * t; akt[k].setEffectiveWeight(gew[k]); }
+    akt.vor.timeScale = geht ? Math.max(.6, v / .75) : 1;
+    mixer.update(dt);
+    if (h0 === 2 && !tot && geht) { // Sprint: Beine und Arme schwingen über der Standpose
+      phi += v * dt * 2.1; const s = Math.sin(phi), w = gew.stehen;
+      beinL.rotation.x += -s * .95 * w; beinR.rotation.x += s * .95 * w; knieL.rotation.x += Math.max(0, -s) * 1.1 * w + .15 * w; knieR.rotation.x += Math.max(0, s) * 1.1 * w + .15 * w;
+      armL.rotation.x += s * .8 * w; armR.rotation.x += -s * .8 * w; huefte.rotation.x += .18 * w;
+    }
+    const lg = h0 === 0 || tot; fleck.scale.set(lg ? .55 : .4, lg ? 1.15 : .4, 1); ring.position.y = lg ? .5 : 1.9; ring.rotation.z += dt * 2;
+  }
+  animiere(0, 0);
+  return { grp, animiere, haltung(h) { h0 = h === 2 ? 2 : 0; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };
+}
+
+// Der Schütze im Turm: Soldat in Zielhaltung mit seinem Gewehr
+export function baueSchuetzenModell(waffenCfg) {
+  const grp = new THREE.Group(), fig = klone(M.figur); fig.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } }); grp.add(fig);
+  const mixer = new THREE.AnimationMixer(fig); mixer.clipAction(M.clips.ziel).play();
+  const w = baueWaffenModell(waffenCfg); if (w) { w.rotation.y = Math.PI; w.position.set(.02, 1.43, .42); grp.add(w); }
+  return { grp, tick(dt) { mixer.update(dt); } };
+}

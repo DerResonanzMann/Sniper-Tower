@@ -7,7 +7,7 @@ const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
 export const SPIELERFARBEN = ['#ffd24a', '#59c3ff', '#ff7ad1', '#9dff6a', '#ff9d4a', '#c79bff', '#5affd6', '#ffffff'];
 const HIMMEL = 0xc6d8dc;
 
-function verschmelze(teile) {
+export function verschmelze(teile) {
   let n = 0;
   const gs = teile.map(t => { const g = t.g.index ? t.g.toNonIndexed() : t.g.clone(); if (t.m) g.applyMatrix4(t.m); n += g.attributes.position.count; return g; });
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
@@ -24,9 +24,9 @@ function verschmelze(teile) {
   G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return G;
 }
-const M4 = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+export const M4 = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 
-function grasTextur() {
+export function grasTextur() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), R = rng(3);
   for (let i = 0; i < 22; i++) {
     const x = 8 + R() * 112, b = 4 + R() * 5, h = 50 + R() * 78, tip = x + (R() - .5) * 46;
@@ -230,6 +230,8 @@ export function baueSzene(canvas, welt) {
   let rueck = 0;
   function setzeSchuetze(w, sichtbar = true) { schuetze.visible = sichtbar; schuetze.rotation.y = Math.atan2(Math.cos(w), Math.sin(w)); }
   function rueckstoss() { rueck = 1; }
+  let schuetzeTick = null;
+  function ersetzeSchuetze(modell, tick) { while (schuetze.children.length) schuetze.remove(schuetze.children[0]); schuetze.add(modell); schuetzeTick = tick; }
   szene.add(turm);
 
   // ---- Übersicht: Zonenringe, Sektor, Pfähle
@@ -308,6 +310,7 @@ export function baueSzene(canvas, welt) {
   function raeumeMarker() { for (const m of marker) szene.remove(m); marker.length = 0; }
   function tickEffekte(dt) {
     zeitU.value += dt; himmel.position.copy(kamera.position);
+    if (schuetzeTick && schuetze.visible && turm.visible) schuetzeTick(dt);
     rueck *= Math.exp(-dt * 7); schuetze.rotation.x = -rueck * .14; schuetze.position.y = K.TURM + .08 + Math.sin(zeitU.value * 1.3) * .008;
     for (let i = effekte.length - 1; i >= 0; i--) {
       const e = effekte[i]; e.t += dt;
@@ -327,7 +330,7 @@ export function baueSzene(canvas, welt) {
   function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
-  return { renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur
@@ -340,11 +343,11 @@ export const ANZUG_FARBEN = {
 };
 const figMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 let faserMat = null;
-function faserMaterial() {
+export function faserMaterial() {
   if (faserMat) return faserMat;
   return faserMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true, vertexColors: true, side: THREE.DoubleSide });
 }
-const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .42, depthWrite: false });
+export const fleckMat = new THREE.MeshBasicMaterial({ color: 0x0c1208, transparent: true, opacity: .42, depthWrite: false });
 const figDeko = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const rotMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.BackSide, transparent: true, opacity: .6, depthTest: false, depthWrite: false });
 export function baueFigur(seed, look) {
