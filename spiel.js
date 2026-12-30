@@ -5,7 +5,7 @@ import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.17.0';
+export const VERSION = '0.18.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -246,7 +246,7 @@ function phaseWechsel(alt) {
   const p = Z.phase, me = meinSp();
   knopfKey = '';
   if (p === 'lobby') { if (S.schirm !== 'laden') schirm('lobby'); else S.zurueck = 'lobby'; G.setzeSektor(null); G.setzeSpuren([]); return; }
-  if (p === 'ende') { schirm('ende'); endeNeu(); return; }
+  if (p === 'ende') { const e = Z.ende || {}; if (alt && alt !== 'lobby' && (e.grund === 'erreicht' || e.grund === 'alle') && schuetzenModell) { filmStart(e.grund === 'erreicht' ? 'schleicher' : 'sniper'); setTimeout(() => { if (Z && Z.phase === 'ende') { schirm('ende'); endeNeu(); } }, 5200); } else { schirm('ende'); endeNeu(); } return; }
   schirm('spiel');
   if (p === 'spawn') { S.fInit = false; G.raeumeMarker(); for (const f of figuren.values()) { f.marker = null; f.totT = null; } G.setzeSektor(null); G.setzeSpuren([]); S.laerm = []; S.warn = false; S.schnell = false; ton.start(); }
   if (p === 'bewegen') {
@@ -377,6 +377,57 @@ $('knoepfe').addEventListener('pointerdown', e => {
   const a = b.dataset.a;
   if (a === 'fertig') fertig(); else if (a === 'wurf') wurf(); else if (a === 'rl') rolle(-1); else if (a === 'rr') rolle(1); else if (a === 'zoom') zoomWeiter(); else if (a === 'feuer') feuer(); else if (a === 'schnell') { S.schnell = !S.schnell; ton.klick(); } else if (a === 'rein') kamZoom(.75); else if (a === 'raus') kamZoom(1.33);
 });
+// ---------------------------------------------------------------- Siegesfilme am Turm
+let schuetzenModell = null, film = null;
+const fv = new THREE.Vector3(), fv2 = new THREE.Vector3(), weich = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+function filmStart(typ) {
+  filmEnde(); const N = G._n, sm = schuetzenModell, sch = N.schuetze; sch.userData.film = true; sch.rotation.set(0, 0, 0); sch.visible = true; G.turmSichtbar(true); sm.grp.visible = true;
+  film = { typ, t: 0, sm, teile: [], ton: {} };
+  const dunkel = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: .6 }), messing = new THREE.MeshStandardMaterial({ color: 0xd9a53a, metalness: .8, roughness: .3 });
+  if (typ === 'sniper') {
+    film.mag = new THREE.Mesh(new THREE.BoxGeometry(.035, .1, .07), dunkel); film.pat = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .06, 8), messing); film.pat.visible = false; sm.grp.add(film.mag, film.pat); film.teile.push(film.mag, film.pat);
+    film.w0 = sm.waffe ? sm.waffe.position.clone() : new THREE.Vector3(0, 1.4, .4); film.wq = sm.waffe ? sm.waffe.quaternion.clone() : new THREE.Quaternion();
+    banner(W('AUFTRAG ERFÜLLT', 'MISSION COMPLETE'), W('Alle Schleicher gefunden', 'All sneakers found'));
+  } else {
+    const erster = Z.sp.find(p => p.id === Z.erster) || Z.sp.find(p => p.l && p.id !== Z.sniper) || {};
+    film.fig = neueFigur(77, erster.k); film.fig.haltung(2); film.fig.animiere(1, 0); film.fig.grp.position.set(.2, 0, -1.9); sm.grp.parent.add(film.fig.grp); film.teile.push(film.fig.grp);
+    const hand = film.fig.knochen && film.fig.knochen('RightHand'); film.messer = new THREE.Mesh(new THREE.BoxGeometry(.022, .22, .04), new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: .9, roughness: .25 })); film.messer.position.set(0, .13, .02); if (hand) hand.add(film.messer);
+    banner(W('TURM GENOMMEN', 'TOWER TAKEN'), erster.n || '');
+  }
+  for (const f of figuren.values()) { if (f.tag) f.tag.visible = false; }
+  document.body.classList.add('film');
+}
+function filmEnde() {
+  if (!film) return; const N = G._n, sm = film.sm; for (const t of film.teile) if (t.parent) t.parent.remove(t); if (film.fig) film.fig.weg(); if (film.messer && film.messer.parent) film.messer.parent.remove(film.messer);
+  document.body.classList.remove('film'); G.kamera.fov = 55; G.kamera.updateProjectionMatrix();
+  sm.frei = false; sm.nach = null; sm.fig.rotation.set(0, 0, 0); sm.fig.position.set(0, 0, 0); N.schuetze.userData.film = false; film = null;
+}
+function filmTick(dt) {
+  const f = film, sm = f.sm, N = G._n, k = G.kamera; f.t += dt; const t = f.t, einmal = (n, fn) => { if (!f.ton[n]) { f.ton[n] = 1; fn(); } };
+  const lokal = (x, y, z, ziel) => N.schuetze.localToWorld(ziel.set(x, y, z));
+  if (f.typ === 'sniper') {
+    // Magazin raus, Verschluss auf, Patrone fliegt heraus und wird gefangen
+    sm.frei = true; const w = sm.waffe, armL = sm.knochen('LeftArm'), unterL = sm.knochen('LeftForeArm');
+    const runter = weich((t - .5) / .8) - weich((t - 2.3) / .5), hoch = weich((t - 2.5) / .6);
+    sm.nach = () => { if (armL) { armL.rotation.x += runter * .55; armL.rotation.z += hoch * -.5; } if (unterL) unterL.rotation.x += runter * .5 - hoch * .9; };
+    if (w) { w.position.copy(f.w0); w.quaternion.copy(f.wq); const kipp = weich((t - 1.6) / .3) * .22; w.rotateZ(kipp); w.rotateX(-kipp * .5); }
+    const m0 = fv.copy(f.w0).add(fv2.set(0, -.09, -.02)); f.mag.position.copy(m0); const mt = weich((t - .6) / .9); f.mag.position.x -= mt * .14; f.mag.position.y -= mt * .42; f.mag.rotation.z = mt * .6; if (t > 1.9) f.mag.visible = false;
+    if (t > .6) einmal('mag', () => ton.klick()); if (t > 1.7) einmal('bolzen', () => { ton.klick(); ton.piep(900, .04); });
+    const pt = (t - 1.9) / .9;
+    if (pt > 0) { f.pat.visible = true; const u = Math.min(1, pt), start = fv.copy(f.w0).add(fv2.set(.03, .04, 0)), hl = sm.knochen('LeftHand'); let ziel = fv2.copy(f.w0).add(new THREE.Vector3(-.12, .08, .12)); if (hl) { hl.getWorldPosition(ziel); sm.grp.worldToLocal(ziel); ziel.y += .05; }
+      f.pat.position.lerpVectors(start, ziel, u); f.pat.position.y += Math.sin(u * Math.PI) * .38; f.pat.rotation.set(u * 14, 0, u * 9); if (u >= 1) einmal('fang', () => ton.piep(1500, .05)); }
+    k.position.copy(lokal(1.15 - weich(t / 4) * .25, 1.5, 1.35, fv)); k.lookAt(lokal(0, 1.32, .25, fv2)); k.fov = 42; k.updateProjectionMatrix();
+  } else {
+    // Der erste Schleicher taucht hinter dem Schützen auf und schaltet ihn mit dem Messer aus
+    const g = f.fig.grp, ran = weich((t - .3) / 1.5), stich = weich((t - 1.9) / .22) - weich((t - 2.25) / .5) * .7, fall = weich((t - 2.15) / .8);
+    g.position.set(.2 - ran * .08, 0, -1.9 + ran * 1.38); g.rotation.y = 0; f.fig.animiere(dt, ran < 1 ? 1.6 : 0);
+    const arm = f.fig.knochen && f.fig.knochen('RightArm'), unter = f.fig.knochen && f.fig.knochen('RightForeArm'); if (arm) { arm.rotation.x += -1.25 * (ran > .7 ? 1 : 0) - stich * .5; arm.rotation.z += stich * .5; } if (unter) unter.rotation.x += -.9 * (ran > .7 ? 1 : 0) + stich * 1.1;
+    if (t > 2) einmal('stich', () => { ton.treffer(); fx('treffer'); });
+    sm.frei = fall > 0; sm.fig.rotation.x = fall * 1.35; sm.fig.position.y = -fall * .1; sm.fig.position.z = fall * .25; if (sm.waffe && fall > 0) { sm.waffe.position.y -= dt * fall * 2.2; sm.waffe.rotation.x += dt * 2; if (sm.waffe.position.y < .1) sm.waffe.position.y = .1; }
+    k.position.copy(lokal(1.9 - weich(t / 4) * .3, 1.75, -.9, fv)); k.lookAt(lokal(0, 1.15, -.2, fv2)); k.fov = 46; k.updateProjectionMatrix();
+  }
+  if (!f.test && (t > 5.4 || !Z || Z.phase !== 'ende')) filmEnde();
+}
 // Andere Karte: Welt und Szene neu aufbauen (Wald, Steppe, Winterwald)
 function baueNeu(k) {
   aktKarte = k; welt = baueWelt(7, k); const alt = G;
@@ -385,7 +436,7 @@ function baueNeu(k) {
   figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = '';
   G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu();
   veredle(G, welt, TOUCH, k).catch(e => console.warn('Natur-Assets nicht geladen', e));
-  if (M.bereit) { const sm = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick); }
+  if (M.bereit) { const sm = schuetzenModell = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick); }
 }
 // Minen liegen als kleine, erdfarbene Scheiben im Gras: sichtbar, aber leicht zu übersehen
 const minenNetze = []; let minenKey = '';
@@ -695,12 +746,12 @@ function bild(jetzt) {
     f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche || modus === 'frei' ? 2.6 : 1.5), f.z); const sk = ueber ? 4.5 : modus === 'frei' ? 1.5 : .7; f.tag.scale.set(6.4 * sk, .8 * sk, 1);
   }
-  G.setzeDruck(druck); G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden');
+  G.setzeDruck(druck); if (!film) G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden');
   G.turmSichtbar(modus !== 'sniper');
   G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
-  kamera(dt, modus); G.tickEffekte(dt); schallTick(dt); minenZeigen();
+  kamera(dt, modus); if (film) filmTick(film.fest ? 0 : dt); G.tickEffekte(dt); schallTick(dt); minenZeigen();
   if ($('blind').hidden) G.renderer.render(G.szene, G.kamera);
 }
 
@@ -732,6 +783,6 @@ veredle(G, welt, TOUCH, aktKarte).catch(e => console.warn('Natur-Assets nicht ge
 ladeModelle().then(() => ladeWaffe('l118a1')).then(() => {
   for (const f of figuren.values()) f.lk = '';
   vorschauNeu(); gewehrNeu();
-  const sm = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick);
+  const sm = schuetzenModell = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick);
 }).catch(e => console.warn('Modelle nicht geladen', e));
-window.__st = { S, G, E, profil, get Z() { return Z; }, get partie() { return partie; }, anHost, netz, kamModus, VERSION };
+window.__st = { filmTest(typ, t) { filmStart(typ); film.test = true; for (let i = 0; i < t * 30; i++) filmTick(1 / 30); film.fest = true; }, S, G, E, profil, get Z() { return Z; }, get partie() { return partie; }, anHost, netz, kamModus, VERSION };
