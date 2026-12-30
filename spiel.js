@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.30.2';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.30.2';
-import { ton } from './ton.js?v=0.30.2';
-import { veredle } from './natur.js?v=0.30.2';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.30.2';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.31.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.31.0';
+import { ton } from './ton.js?v=0.31.0';
+import { veredle } from './natur.js?v=0.31.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.31.0';
 
-export const VERSION = '0.30.2';
+export const VERSION = '0.31.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -31,12 +31,12 @@ const LADEN = {
   waffe: [
     { g: 'w', titel: ['Gewehr', 'Rifle'], liste: [['l118a1', 0, 'L118A1', 'L118A1'], ['m200', 15, 'CheyTac M200', 'CheyTac M200'], ['mrad', 20, 'Barrett MRAD ELR', 'Barrett MRAD ELR'], ['truvelo', 30, 'Truvelo 20 mm', 'Truvelo 20 mm'], ['alligator', 40, 'Snipex Alligator', 'Snipex Alligator'], ['ax50', 35, 'AX50', 'AX50'], ['kar98', 10, 'Kar98k', 'Kar98k'], ['mosin', 10, 'Mosin-Nagant', 'Mosin-Nagant']] },
     { g: 't', titel: ['Tarnung', 'Camo'], liste: [['schwarz', 0, 'Schwarz', 'Black'], ['oliv', 8, 'Oliv', 'Olive'], ['wald', 12, 'Wald', 'Woodland'], ['sand', 12, 'Sand', 'Sand'], ['geschenk', 20, 'Geschenkpapier', 'Gift wrap'], ['gold', 40, 'Gold', 'Gold'], ...TARN_LISTE] },
-    { g: 'm', titel: ['Mündung', 'Muzzle'], liste: [['std', 0, 'Standard', 'Standard'], ['bremse', 10, 'Mündungsbremse', 'Muzzle brake'], ['daempfer', 20, 'Schalldämpfer', 'Suppressor']] },
+    { g: 'm', titel: ['Mündung', 'Muzzle'], liste: [['std', 0, 'Standard', 'Standard'], ['daempfer', 20, 'Schalldämpfer', 'Suppressor']] },
     { g: 'v', titel: ['Zielfernrohr', 'Scope'], liste: [['kreuz', 0, 'Fadenkreuz', 'Crosshair'], ['punkt', 10, 'Roter Punkt', 'Red dot'], ['mildot', 15, 'Mil-Dot', 'Mil-dot'], ['chevron', 15, 'Winkel', 'Chevron']] },
     { g: 's', titel: ['Schmuck', 'Charm'], liste: [['kein', 0, 'Keiner', 'None'], ['band', 10, 'Rotes Band', 'Red ribbon'], ['anhaenger', 15, 'Anhänger', 'Pendant'], ['kerben', 20, 'Kerben', 'Notches'], ['lichter', 25, 'Lichterkette', 'Fairy lights']] }],
 };
 const profil = { punkte: 10, frei: {}, anzug: { f: 'wald', d: [] }, waffe: { w: 'l118a1', t: 'schwarz', m: 'std', v: 'kreuz', s: 'kein' }, gut: '' };
-try { const p = JSON.parse(speicher.get('st_profil') || '{}'); if (p && typeof p === 'object') { Object.assign(profil, p); profil.anzug = Object.assign({ f: 'wald', d: [] }, p.anzug); profil.waffe = Object.assign({ w: 'l118a1', t: 'schwarz', m: 'std', v: 'kreuz', s: 'kein' }, p.waffe); } } catch (e) { }
+try { const p = JSON.parse(speicher.get('st_profil') || '{}'); if (p && typeof p === 'object') { Object.assign(profil, p); profil.anzug = Object.assign({ f: 'wald', d: [] }, p.anzug); profil.waffe = Object.assign({ w: 'l118a1', t: 'schwarz', m: 'std', v: 'kreuz', s: 'kein' }, p.waffe); if (profil.waffe.m === 'bremse') profil.waffe.m = 'std'; } } catch (e) { }
 const sichere = () => speicher.set('st_profil', JSON.stringify(profil));
 function saubererLook(k) {
   if (!k || typeof k !== 'object') return { f: 'wald', d: [] };
@@ -80,7 +80,7 @@ function hostEmpfang(id, m) {
     case 'rolle': partie.rolle(id, +m.d); break;
     case 'spawn': partie.setzeSpawn(id, +m.x, +m.z); break;
     case 'pos': partie.pos(id, +m.x, +m.z, +m.r, m.h, !!m.s); break;
-    case 'blick': partie.setzeBlick(id, +m.w, +m.f); break;
+    case 'blick': partie.setzeBlick(id, +m.w, +m.f, +m.ox, +m.oz); break;
     case 'fertig': partie.setzeFertig(id); break;
     case 'schuss': if (Array.isArray(m.d)) partie.schuss(id, m.d.map(Number)); break;
   }
@@ -193,6 +193,9 @@ function empfang(m) {
     case 'mineOk': profil.minen = Math.max(0, (profil.minen || 0) - 1); sichere(); ton.klick(); break;
     case 'mineNein': ton.piep(240, .12); break;
     case 'mineBumm': { G.trefferEffekt([m.x, hoehe(m.x, m.z) + .3, m.z]); ton.einschlag(0); ton.schuss(0, .6); const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('MINE', 'MINE'), W('Du bist raus', 'You are out')); } else if (sn) { fx('treffer'); banner(W('MINE', 'MINE'), nameVon(m.id) + ' · +3'); } else hinweis(nameVon(m.id) + W(' ist auf eine Mine gekrochen.', ' crawled onto a mine.'), 3.5); break; }
+    case 'gesehen': ton.alarm(); fx('treffer'); hinweis(W('AUFGEDECKT! Du hast dich im Blick des Snipers bewegt. Still liegen!', 'SPOTTED! You moved while the sniper was looking your way. Hold still!'), 4); break;
+    case 'knapp': hinweis(W('KNAPP DANEBEN · +5 Punkte', 'CLOSE CALL · +5 points'), 3); ton.piep(1200, .06); break;
+    case 'zoneTot': { const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('ZONE GESPERRT', 'ZONE LOCKED'), W('Du warst nach Ablauf der Zeit noch in der gesperrten Zone', 'You were still inside the locked zone when the timer ran out')); } break; }
     case 'stein': knopfKey = ''; ton.klick(); hinweis(W('Neue Zone erreicht: Du hast einen Stein zum Ablenken bekommen (G).', 'New zone reached: you got a stone for a distraction (G).'), 4); break;
     case 'wurf': knopfKey = ''; steinFlug(m); if (m.id === ich) hinweis(W('Stein geworfen. Der Sniper hört dort ein Knacken.', 'Stone thrown. The sniper hears a crack over there.'), 2.5); break;
     case 'rolle': { const f = figuren.get(m.id); if (f) { f.rollT = S.zeit; f.rollD = m.d; } if (m.id === ich) { S.x = m.x; S.z = m.z; ton.raschel(.9); } break; }
@@ -235,7 +238,7 @@ function neuesBild(b) {
       f = { fig: neueFigur(i * 17 + p.n.length, p.k), lk, tag: schild(p.n, farbe), saeule: leuchtSaeule(farbe), x: 0, z: 0, rot: 0, h: 0, neu: true };
       G.szene.add(f.fig.grp, f.tag, f.saeule); figuren.set(p.id, f);
     }
-    f.da = p.x != null; f.lebt = !!p.l; f.auf = !!p.a;
+    f.da = p.x != null; f.lebt = !!p.l; f.auf = !!p.a; f.ge = !!p.ge;
     if (f.da) { f.tx = p.x; f.tz = p.z; f.trot = p.r; f.h = p.h; if (f.neu || b.phase === 'spawn') { f.x = p.x; f.z = p.z; f.rot = p.r; f.neu = false; } }
     if (!p.l && f.totT == null) f.totT = -99;
     if (p.l) f.totT = null;
@@ -405,14 +408,14 @@ function turmMarkeTick(modus) {
 // Der Schütze im Turm trägt die Waffe, die der Sniper am Waffentisch gewählt hat (auch im Siegesfilm)
 function schuetzeAngleichen() { if (!M.bereit || !Z || film) return; const wk = (Z.sp.find(q => q.id === Z.sniper) || {}).wk || { w: 'l118a1', t: 'schwarz', m: 'std' }, key = wk.w + '|' + wk.t + '|' + wk.m; if (key === smKey) return; smKey = key;
   ladeWaffe(wk.w).then(() => { if (film || smKey !== key) { if (film) smKey = ''; return; } const sm = schuetzenModell = baueSchuetzenModell(wk); G.ersetzeSchuetze(sm.grp, sm.tick); }).catch(() => { smKey = ''; }); }
-const fv = new THREE.Vector3(), fv2 = new THREE.Vector3(), weich = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const fv = new THREE.Vector3(), fv2 = new THREE.Vector3(), fv3 = new THREE.Vector3(), fv4 = new THREE.Vector3(), weich = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 function filmStart(typ) {
   filmEnde(); const N = G._n, sm = schuetzenModell, sch = N.schuetze; sch.userData.film = true; sch.rotation.set(0, 0, 0); sch.visible = true; G.turmSichtbar(true); sm.grp.visible = true;
   film = { typ, t: 0, sm, teile: [], ton: {} };
   const dunkel = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: .6 }), messing = new THREE.MeshStandardMaterial({ color: 0xd9a53a, metalness: .8, roughness: .3 });
   if (typ === 'sniper') {
     film.mag = new THREE.Mesh(new THREE.BoxGeometry(.035, .1, .07), dunkel); film.pat = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .06, 8), messing); film.pat.visible = false; sm.grp.add(film.mag, film.pat); film.teile.push(film.mag, film.pat);
-    film.w0 = sm.waffe ? sm.waffe.position.clone() : new THREE.Vector3(0, 1.4, .4); film.wq = sm.waffe ? sm.waffe.quaternion.clone() : new THREE.Quaternion();
+    sm.tick(0); sm.einhand(true);
     banner(W('AUFTRAG ERFÜLLT', 'MISSION COMPLETE'), W('Alle Schleicher gefunden', 'All sneakers found'));
   } else {
     const erster = Z.sp.find(p => p.id === Z.erster) || Z.sp.find(p => p.l && p.id !== Z.sniper) || {};
@@ -426,24 +429,23 @@ function filmStart(typ) {
 function filmEnde() {
   if (!film) return; const N = G._n, sm = film.sm; for (const t of film.teile) if (t.parent) t.parent.remove(t); if (film.fig) film.fig.weg(); if (film.messer && film.messer.parent) film.messer.parent.remove(film.messer);
   document.body.classList.remove('film'); G.kamera.fov = 55; G.kamera.updateProjectionMatrix();
-  sm.frei = false; sm.nach = null; sm.fig.rotation.set(0, 0, 0); sm.fig.position.set(0, 0, 0); N.schuetze.userData.film = false; film = null;
+  sm.frei = false; sm.nach = null; sm.einhand(false); sm.fig.rotation.set(0, 0, 0); sm.fig.position.set(0, 0, 0); N.schuetze.userData.film = false; film = null;
 }
 function filmTick(dt) {
   const f = film, sm = f.sm, N = G._n, k = G.kamera; f.t += dt; const t = f.t, einmal = (n, fn) => { if (!f.ton[n]) { f.ton[n] = 1; fn(); } };
   const lokal = (x, y, z, ziel) => N.schuetze.localToWorld(ziel.set(x, y, z));
   if (f.typ === 'sniper') {
     // Magazin raus, Verschluss auf, Patrone fliegt heraus und wird gefangen
-    sm.frei = true; const w = sm.waffe, armL = sm.knochen('LeftArm'), unterL = sm.knochen('LeftForeArm');
-    const runter = weich((t - .5) / .8) - weich((t - 2.3) / .5), hoch = weich((t - 2.5) / .6);
-    const kopfK = sm.knochen('Head'), ruecken = sm.knochen('Spine1');
-    sm.nach = () => { const h2 = hoch * (1 - sieg); if (armL) { armL.rotation.x += runter * .55; armL.rotation.z += h2 * -.5; } if (unterL) unterL.rotation.x += runter * .5 - h2 * .9; if (ruecken) ruecken.rotation.x -= sieg * .16; if (kopfK) { kopfK.rotation.x -= sieg * .2; kopfK.rotation.y += Math.sin(Math.max(0, t - 4.2) * 1.6) * .35 * weich((t - 4.2) / .5); } };
-    const sieg = weich((t - 3.3) / .8);
-    if (w) { w.position.copy(f.w0); w.quaternion.copy(f.wq); const kipp = (weich((t - 1.6) / .3) - weich((t - 3.1) / .4)) * .22; w.rotateZ(kipp); w.rotateX(-kipp * .5); w.position.y += sieg * .2; w.position.z -= sieg * .12; w.rotateX(-sieg * 1.15); }
-    const m0 = fv.copy(f.w0).add(fv2.set(0, -.09, -.02)); f.mag.position.copy(m0); const mt = weich((t - .6) / .9); f.mag.position.x -= mt * .14; f.mag.position.y -= mt * .42; f.mag.rotation.z = mt * .6; if (t > 1.9) f.mag.visible = false;
+    const w = sm.waffe, armL = sm.knochen('LeftArm'), unterL = sm.knochen('LeftForeArm');
+    const runter = weich((t - .4) / .9) - weich((t - 1.9) / .7), hoch = weich((t - 2.0) / .7), sieg = weich((t - 3.5) / 1.1);
+    const kopfK = sm.knochen('Head'), ruecken = sm.knochen('Spine1'), huefte = sm.knochen('Spine');
+    sm.nach = () => { const h2 = hoch * (1 - sieg * .55); if (armL) { armL.rotation.x += runter * .55; armL.rotation.z += h2 * -.5; } if (unterL) unterL.rotation.x += runter * .5 - h2 * .9; if (huefte) huefte.rotation.x -= sieg * .12; if (ruecken) { ruecken.rotation.x -= sieg * .22; ruecken.rotation.z += Math.sin(t * 1.3) * .015; } if (kopfK) { kopfK.rotation.x -= sieg * .12; kopfK.rotation.y += Math.sin(Math.max(0, t - 4.4) * 1.4) * .3 * weich((t - 4.4) / .8); } };
+    const wPos = fv3.set(0, 1.4, .4); if (w) wPos.copy(w.position);
+    if (w) { f.mag.quaternion.copy(w.quaternion); f.mag.position.copy(wPos).add(fv2.set(0, -.09, .04).applyQuaternion(w.quaternion)); } const mt = weich((t - .6) / .9); f.mag.position.x -= mt * .14; f.mag.position.y -= mt * .42; f.mag.rotateZ(mt * .6); if (t > 1.9) f.mag.visible = false;
     if (t > .6) einmal('mag', () => ton.klick()); if (t > 1.7) einmal('bolzen', () => { ton.klick(); ton.piep(900, .04); });
-    const pt = (t - 1.9) / .9;
-    if (pt > 0) { f.pat.visible = true; const u = Math.min(1, pt), start = fv.copy(f.w0).add(fv2.set(.03, .04, 0)), hl = sm.knochen('LeftHand'); let ziel = fv2.copy(f.w0).add(new THREE.Vector3(-.12, .08, .12)); if (hl) { hl.getWorldPosition(ziel); sm.grp.worldToLocal(ziel); ziel.y += .05; }
-      f.pat.position.lerpVectors(start, ziel, u); f.pat.position.y += Math.sin(u * Math.PI) * .38; f.pat.rotation.set(u * 14, 0, u * 9); if (u >= 1) einmal('fang', () => ton.piep(1500, .05)); }
+    const pt = (t - 1.9) / .95;
+    if (pt > 0) { f.pat.visible = true; const u = Math.min(1, pt), start = fv.copy(wPos).add(fv2.set(.03, .05, .02)), hl = sm.knochen('LeftHandMiddle1') || sm.knochen('LeftHand'), ziel = fv2.copy(wPos).add(fv4.set(-.12, .08, .12)); if (hl) { sm.grp.updateMatrixWorld(true); hl.getWorldPosition(ziel); sm.grp.worldToLocal(ziel); }
+      f.pat.position.lerpVectors(start, ziel, weich(u)); f.pat.position.y += Math.sin(u * Math.PI) * .34; if (u < 1) f.pat.rotation.set(u * 14, 0, u * 9); else { f.pat.rotation.set(0, 0, 1.2); einmal('fang', () => ton.piep(1500, .05)); } }
     { const u = weich((t - 2.9) / 3.4), w0 = .7 + u * 1.5, rr = 1.75 + u * 1.5; k.position.copy(lokal(Math.sin(w0) * rr * (1 - weich(t / 3) * .12), 1.5 + u * .55, Math.cos(w0) * rr, fv)); k.lookAt(lokal(0, 1.32 + u * .12, .25 - u * .2, fv2)); k.fov = 42 + u * 10; k.updateProjectionMatrix(); }
   } else {
     // Der erste Schleicher taucht hinter dem Schützen auf und schaltet ihn mit dem Messer aus
@@ -648,7 +650,7 @@ function kamera(dt, modus) {
     if (!S.fInit) { S.fInit = true; const r0 = Math.hypot(S.x, S.z); if (r0 > 5) { S.fx = S.x * .8; S.fz = S.z * .8; } else { S.fx = 0; S.fz = 0; } S.fZoom = 70; S.yaw = r0 > 5 ? Math.atan2(-S.fx, -S.fz) : .7; }
     { const el = .68, fovI = 15, dist = (S.fZoom || 70) / (2 * Math.tan(fovI * Math.PI / 360)), ce = Math.cos(el), gy = hoehe(S.fx, S.fz); k.position.set(S.fx - Math.sin(S.yaw) * ce * dist, gy + Math.sin(el) * dist, S.fz - Math.cos(S.yaw) * ce * dist); k.lookAt(S.fx, gy + 1, S.fz); fov = fovI; }
   } else if (modus === 'sniper') {
-    const o = turmAuge(); fov = FOV[S.zoom];
+    const o = turmAuge(); o[0] += S.tx || 0; o[2] += S.tz || 0; fov = FOV[S.zoom];
     const sw = S.zoom === 2 ? .0022 : S.zoom === 1 ? .001 : 0, yaw = S.yaw + Math.sin(S.zeit * .9) * sw + Math.sin(S.zeit * 2.3) * sw * .4, pit = S.pitch + Math.cos(S.zeit * 1.1) * sw;
     k.position.set(o[0], o[1], o[2]); k.lookAt(o[0] + Math.sin(yaw) * Math.cos(pit), o[1] + Math.sin(pit), o[2] + Math.cos(yaw) * Math.cos(pit));
     S.kick = (S.kick || 0) * Math.exp(-dt * 9);
@@ -706,16 +708,18 @@ function hud(modus) {
     titel = (Z.runde === 1 ? W('Verstecken', 'Hide') : W('Vorrücken und verstecken', 'Advance and hide')) + ' · ' + W('Runde ', 'Round ') + Z.runde;
     if (!lebt) { info = W('Du schaust zu.', 'You are spectating.'); unten = TOUCH ? W('Freie Kamera: links fliegen, rechts umsehen.', 'Free camera: fly on the left, look on the right.') : W('Lageansicht: WASD verschieben, Maus drehen, Mausrad zoomen. Gelb ist das Blickfeld des Snipers, Rot sein überwachtes Gebiet.', 'Overview: WASD to pan, mouse to rotate, wheel to zoom. Yellow is the sniper\'s field of view, red his watched area.'); }
     else if ((Z.sek != null && imSektor(S.x, S.z, Z.sek)) || (Z.sek2 != null && imSektor(S.x, S.z, Z.sek2))) info = W('Du bist im überwachten Gebiet. Raus da!', 'You are in the watched area. Get out!');
+    else if (Z.sr && Math.hypot(S.x, S.z) > Z.sr) { info = W('ZONE WIRD GESPERRT! Lauf nach innen, noch ', 'ZONE IS LOCKING! Run inwards, ') + Math.ceil(Z.st) + W(' s', ' s left'); if (Math.ceil(Z.st) !== S.sperrPiep) { S.sperrPiep = Math.ceil(Z.st); ton.piep(Z.st < 4 ? 1500 : 900, .08); } }
+    else if (Z.sn2 && Math.hypot(S.x, S.z) > Z.sn2) info = W('Hinweis: Diese Zone wird zu Beginn der nächsten Runde gesperrt. Rücke weiter vor!', 'Heads up: this zone locks at the start of the next round. Move further in!');
     else if (S.grenze > 0) info = W('Zonengrenze. Weiter geht es nächste Runde.', 'Zone limit. You can go further next round.');
     else info = Z.runde === 1 ? W('Such dir ein Versteck in Zone 4.', 'Find a hiding place in zone 4.') : me.zs === 2 ? W('Erreiche die letzte Zone am Turm!', 'Reach the last zone at the tower!') : W('Du darfst bis Zone ', 'You may advance to zone ') + Math.max(1, me.zs - 1) + '.';
     if (lebt) unten = (S.schnell || E.tasten.has('ShiftLeft') ? W('Schnell kriechen: laut und mit Spur', 'Fast crawl: loud and leaves a trail') : W('Langsam kriechen: leise, keine Spur. Büsche knacken trotzdem.', 'Slow crawl: quiet, no trail. Bushes still snap.')) + (TOUCH ? '' : W(' Mausrad: Kamera zoomen.', ' Wheel: zoom camera.'));
   } else if (p === 'sniper') {
     if (!sn && !lebt) unten = TOUCH ? W('Freie Kamera: links fliegen, rechts umsehen, + und − vor und zurück. Gelb ist das Blickfeld des Snipers.', 'Free camera: fly on the left, look on the right, + and − forward and back. Yellow is the sniper\'s field of view.') : W('Freie Kamera: Maus umsehen, WASD fliegen, Leertaste hoch, C runter, Shift schnell. Gelb ist das Blickfeld des Snipers.', 'Free camera: mouse look, WASD fly, Space up, C down, Shift fast. Yellow is the sniper\'s field of view.');
-    titel = (Z.fin ? W('FINALE · ', 'FINAL · ') : '') + (sn ? W('Finde die Schleicher', 'Find the sneakers') : lebt ? (me.a ? W('AUFGEKLÄRT: Sprinte raus!', 'EXPOSED: sprint out!') : W('Still liegen oder wegrollen', 'Hold still or roll away')) : W('Der Sniper sucht', 'The sniper is searching'));
+    titel = (Z.fin ? W('FINALE · ', 'FINAL · ') : '') + (sn ? W('Finde die Schleicher', 'Find the sneakers') : lebt ? (me.a ? W('AUFGEKLÄRT: Sprinte raus!', 'EXPOSED: sprint out!') : (me.ge ? W('AUFGEDECKT: Still liegen!', 'SPOTTED: hold still!') : W('Kriechen erlaubt, aber nicht in seinem Blick', 'You may crawl, but not while he looks your way'))) : W('Der Sniper sucht', 'The sniper is searching'));
     info = (sn ? W('Schüsse: ', 'Shots: ') + Z.schuesse : W('Sniper hat noch ', 'Sniper has ') + Z.schuesse + W(' Schuss', ' shots left')) + ' · ' + W('Runde ', 'Round ') + Z.runde;
-    if (!sn && lebt && S.flare > .45) info = W('Das Zielfernrohr blitzt: Er schaut in deine Richtung.', 'The scope is glinting: he is looking your way.');
+    if (!sn && lebt && S.flare > .45) info = W('Das Zielfernrohr blitzt: Er schaut in deine Richtung. Nicht bewegen!', 'The scope is glinting: he is looking your way. Do not move!');
     if (!sn && lebt && !me.a && !TOUCH) unten = W('Q und E: zur Seite wegrollen (alle 2,5 s, hinterlässt eine Spur). G halten: Steinwurf zielen, loslassen: werfen (ab der zweiten Zone).', 'Q and E: roll aside (every 2.5 s, leaves a trail). Hold G: aim the stone, release: throw (from the second zone on).');
-    if (sn && !TOUCH) unten = W('Rechte Maustaste: zielen. Linksklick: schießen. Nachgeladen wird von selbst. Mausrad: 3× oder 8×.', 'Right mouse: aim. Left click: fire. Reloading is automatic. Wheel: 3× or 8×.');
+    if (sn && !TOUCH) unten = W('WASD: im Turm bewegen. Rechte Maustaste: zielen. Linksklick: schießen. Mausrad: 3× oder 8×. Wer sich in deinem Blick bewegt, wird rot markiert.', 'WASD: move inside the tower. Right mouse: aim. Left click: fire. Wheel: 3× or 8×. Anyone moving in your view gets marked red.');
   }
   const o = $('oben').children; txt(o[0], titel); txt(o[1], String(zeit)); o[1].classList.toggle('knapp', zeit <= 5); txt(o[2], info);
   txt($('unten'), unten); zeig($('unten'), !!unten);
@@ -763,23 +767,28 @@ function bild(jetzt) {
       if (vx || vy || hoch) freiBewege(vy * v, vx * v, hoch * v);
     }
     S.bf += (Z.bf - S.bf) * Math.min(1, dt * 6);
-    const flucht = p === 'sniper' && me && me.a && me.l;
-    if ((p === 'bewegen' || flucht) && modus === 'schleicher') {
+    const flucht = p === 'sniper' && me && me.a && me.l, lauer = p === 'sniper' && me && me.l && !me.a && !me.zu;
+    if ((p === 'bewegen' || flucht || lauer) && modus === 'schleicher') {
       let mx = E.mx + pad[0] + (E.tasten.has('KeyD') ? 1 : 0) - (E.tasten.has('KeyA') ? 1 : 0), my = E.my + pad[1] + (E.tasten.has('KeyW') ? 1 : 0) - (E.tasten.has('KeyS') ? 1 : 0);
       const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
       S.grenze = Math.max(0, S.grenze - dt);
-      const schnell = S.schnell || E.tasten.has('ShiftLeft') || E.tasten.has('ShiftRight');
+      const schnell = !lauer && (S.schnell || E.tasten.has('ShiftLeft') || E.tasten.has('ShiftRight'));
+      const eil = p === 'bewegen' && Z.sr > 0 && Math.hypot(S.x, S.z) > Z.sr - .5;
       if (l > .05) {
-        S.h = flucht ? 2 : 0;
-        const v = (flucht ? K.V_SPRINT : schnell ? K.V_SCHNELL : K.V_LANGSAM) * dt, fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), dx = (fx * my - fz * mx) * v, dz = (fz * my + fx * mx) * v, o = { x: S.x, z: S.z };
+        S.h = flucht || eil ? 2 : 0;
+        const v = (flucht || eil ? K.V_SPRINT : schnell ? K.V_SCHNELL : K.V_LANGSAM) * dt, fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), dx = (fx * my - fz * mx) * v, dz = (fz * my + fx * mx) * v, o = { x: S.x, z: S.z };
         if (bewege(welt, o, dx, dz, flucht ? zonenInnen(zone(Math.hypot(S.x, S.z))) : minRadius(Z.runde, me.zs)) && !flucht) S.grenze = 1.5;
         const weg = Math.hypot(o.x - S.x, o.z - S.z); S.x = o.x; S.z = o.z;
         S.rot += wDiff(Math.atan2(dx, dz), S.rot) * Math.min(1, dt * 8);
         S.schrittWeg += weg; if (S.schrittWeg > (flucht ? 1.7 : .8)) { S.schrittWeg = 0; ton.schritt(flucht ? 2 : schnell ? 1 : 0); }
-      } else if (flucht) S.h = 0;
+      } else if (flucht || S.h === 2) S.h = 0;
       S.sendeT -= dt; if (S.sendeT <= 0) { S.sendeT = .1; anHost({ t: 'pos', x: +S.x.toFixed(2), z: +S.z.toFixed(2), r: +S.rot.toFixed(2), h: S.h, s: schnell ? 1 : 0 }); }
     }
-    if (sn && p === 'sniper') { S.blickT -= dt; if (S.blickT <= 0) { S.blickT = .2; anHost({ t: 'blick', w: Math.atan2(Math.cos(S.yaw), Math.sin(S.yaw)), f: +Math.atan(Math.tan(G.kamera.fov * Math.PI / 360) * G.kamera.aspect).toFixed(3) }); } }
+    if (sn && p === 'sniper') { S.blickT -= dt; if (S.blickT <= 0) { S.blickT = .2; anHost({ t: 'blick', w: Math.atan2(Math.cos(S.yaw), Math.sin(S.yaw)), f: +Math.atan(Math.tan(G.kamera.fov * Math.PI / 360) * G.kamera.aspect).toFixed(3), ox: +(S.tx || 0).toFixed(2), oz: +(S.tz || 0).toFixed(2) }); } }
+    if (sn && modus === 'sniper' && (p === 'sniper' || p === 'bewegen') && !film) { // der Schütze geht auf seiner Plattform umher
+      const mx = E.mx + pad[0] + (E.tasten.has('KeyD') ? 1 : 0) - (E.tasten.has('KeyA') ? 1 : 0), my = E.my + pad[1] + (E.tasten.has('KeyW') ? 1 : 0) - (E.tasten.has('KeyS') ? 1 : 0), l = Math.hypot(mx, my);
+      if (l > .05 && !darfGebiet()) { const v = (S.zoom ? .7 : 1.6) * dt / Math.max(1, l), fx2 = Math.sin(S.yaw), fz2 = Math.cos(S.yaw); S.tx = Math.max(-.95, Math.min(.95, (S.tx || 0) + (fx2 * my - fz2 * mx) * v)); S.tz = Math.max(-.95, Math.min(.95, (S.tz || 0) + (fz2 * my + fx2 * mx) * v)); }
+    }
     if (!sn && p === 'sniper') S.bw += wDiff(Z.bw, S.bw) * Math.min(1, dt * 6);
     if (!sn && p === 'sniper' && me && me.l && !me.zu) {
       flare = klemme(1 - Math.abs(wDiff(S.bw, Math.atan2(S.z, S.x))) / .32, 0, 1);
@@ -790,12 +799,12 @@ function bild(jetzt) {
   }
   G.setzeFlare(flare, Math.hypot(S.x, S.z));
   const zeigeBlick = !!Z && S.schirm === 'spiel' && Z.phase === 'sniper' && (modus === 'ueber' || modus === 'frei') && !istSniper();
-  G.setzeBlickfeld(zeigeBlick ? S.bw : null, S.bf);
+  G.setzeBlickfeld(zeigeBlick ? S.bw : null, S.bf); rehTick(dt); { const to = Z && Z.to && !film ? (istSniper() ? [S.tx || 0, S.tz || 0] : Z.to) : [0, 0], sc = G._n.schuetze; sc.position.x += (to[0] - sc.position.x) * Math.min(1, dt * 8); sc.position.z += (to[1] - sc.position.z) * Math.min(1, dt * 8); }
   // Figuren
   const druck = [];
   const ueber = modus === 'ueber', frei = modus === 'frei', darfSehen = !istSniper() || (Z && (Z.phase === 'ende' || Z.phase === 'lobby'));
   for (const [id, f] of figuren) {
-    const eigen = id === ich && Z && f.lebt && (Z.phase === 'bewegen' || (Z.phase === 'sniper' && f.auf));
+    const eigen = id === ich && Z && f.lebt && (Z.phase === 'bewegen' || Z.phase === 'sniper');
     if (eigen) { f.x = S.x; f.z = S.z; f.rot = S.rot; f.h = S.h; }
     else if (f.da) { const a = Math.min(1, dt * 10); f.x += (f.tx - f.x) * a; f.z += (f.tz - f.z) * a; f.rot += wDiff(f.trot, f.rot) * a; }
     const y = hoehe(f.x, f.z), sichtbar = !!f.da && modus !== 'laden', leiche = !f.lebt && S.zeit - (f.totT ?? -99) > 2.6;
@@ -804,7 +813,7 @@ function bild(jetzt) {
     if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y, f.z); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? -f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.h);
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
-    f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
+    f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich);
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : 1.5), f.z); const sk = ueber ? 4.5 : frei ? 2.2 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
     // Lagemeldung unter dem Namen: Peilung vom Turm, Entfernung, Zone
     if ((frei || ueber) && darfSehen && f.lebt) { if (S.zeit - (f.lageT || 0) > .5) { f.lageT = S.zeit; const r = Math.hypot(f.x, f.z), peil = (Math.round((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360)) % 360; f.tag.userData.zeile(String(peil).padStart(3, '0') + '° ' + String(Math.round(r)).padStart(3, '0') + ' M Z' + zone(r)); } } else f.tag.userData.zeile('');
@@ -848,6 +857,12 @@ G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); v
 // Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
 veredle(G, welt, TOUCH, aktKarte).catch(e => console.warn('Natur-Assets nicht geladen', e));
 M.beiDeko = () => { for (const f of figuren.values()) f.lk = ''; if (vorschau) vorschauNeu(); };
+let reh = null; ladeReh().then(r => { reh = r; }).catch(e => console.warn('Reh nicht geladen', e));
+function rehTick(dt) { // Reh folgt dem Stand vom Host, weich nachgeführt
+  if (!reh) return; const d = Z && Z.rh && S.schirm === 'spiel' && Z.phase !== 'lobby' && !film ? Z.rh : null; if (reh.grp.parent !== G.szene) G.szene.add(reh.grp); reh.grp.visible = !!d && !(Z.phase === 'spawn'); if (!d) return;
+  if (reh.x == null || Math.hypot(d[0] - reh.x, d[1] - reh.z) > 25) { reh.x = d[0]; reh.z = d[1]; reh.r = d[2]; } const a = Math.min(1, dt * 6); reh.x += (d[0] - reh.x) * a; reh.z += (d[1] - reh.z) * a; reh.r += wDiff(d[2], reh.r) * a;
+  reh.grp.position.set(reh.x, hoehe(reh.x, reh.z), reh.z); reh.grp.rotation.y = reh.r; const g = d[3] === 2 ? .75 : d[3] === 1 ? .32 : 0; reh.gang.value += (g - reh.gang.value) * Math.min(1, dt * 5); reh.zeit.value += dt * (d[3] === 2 ? 15 : 6.5);
+}
 ladeModelle().then(() => ladeWaffe('l118a1')).then(() => {
   for (const f of figuren.values()) f.lk = '';
   vorschauNeu(); gewehrNeu();

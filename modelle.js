@@ -3,11 +3,11 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.30.2';
-import { rng } from './logik.js?v=0.30.2';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.31.0';
+import { rng } from './logik.js?v=0.31.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
-  ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true } };
+  ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
 const L = new GLTFLoader(), lade = u => new Promise((ok, nein) => L.load(u, ok, undefined, nein));
 export const M = { bereit: false, figur: null, clips: {}, waffen: {} };
 
@@ -37,6 +37,12 @@ export async function ladeModelle() {
   const einheit = (g, nr = 0) => { const o = []; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (m.isMesh) o.push(m); }); o.sort((a, b) => a.geometry.attributes.position.count - b.geometry.attributes.position.count); const m = o[Math.min(nr, o.length - 1)], geo = m.geometry.clone(); geo.applyMatrix4(m.matrixWorld); geo.computeBoundingBox(); const bb = geo.boundingBox, gr = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z); const f = 1 / Math.max(gr.x, gr.y, gr.z); geo.scale(f, f, f); const mat = m.material; mat.side = THREE.DoubleSide; mat.alphaTest = mat.map && mat.transparent ? .4 : mat.alphaTest; mat.transparent = false; mat.normalMap = null; mat.roughness = 1; mat.metalness = 0; return { geo, mat }; };
   Promise.all([lade('./modelle/n_aeste.glb'), lade('./modelle/n_busch.glb')]).then(([a, bu]) => { M.deko = { aeste: einheit(a), aesteAlle: [einheit(a, 0), einheit(a, 1), einheit(a, 2)], laub: einheit(bu) }; { const mt = M.deko.aeste.mat; mt.color.setRGB(1.25, 1.2, 1.1); new THREE.TextureLoader().load('./tex/aeste_n.webp', t => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; mt.normalMap = t; mt.normalScale = new THREE.Vector2(1.6, 1.6); mt.needsUpdate = true; }); } if (M.beiDeko) M.beiDeko(); }).catch(() => { });
 }
+// Reh aus Emberfolk: ein Netz mit Farben je Ecke, die Beine schwingen im Shader um ihre Gelenke
+export async function ladeReh() { const g = await lade('./modelle/reh.glb'); let m = null; g.scene.traverse(o => { if (o.isMesh) m = o; }); m.geometry.computeVertexNormals();
+  const zeit = { value: 0 }, gang = { value: 0 }, mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xc9a47e }); mat.onBeforeCompile = sh => { sh.uniforms.uT = zeit; sh.uniforms.uGang = gang;
+    sh.vertexShader = 'attribute float _bein;\nuniform float uT;\nuniform float uGang;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n if (_bein > .5) { float vorn = step(_bein, 2.5), py = mix(.98, .94, vorn), pz = mix(-.525, .525, vorn); float w = sin(uT + _bein * 1.7 + vorn * 3.14159) * uGang * smoothstep(py, py - .5, position.y); float dy = transformed.y - py, dz = transformed.z - pz; transformed.y = py + dy * cos(w) - dz * sin(w); transformed.z = pz + dy * sin(w) + dz * cos(w); }\n transformed.y += abs(sin(uT)) * uGang * .06;'); };
+  const netz = new THREE.Mesh(m.geometry, mat); netz.castShadow = true; netz.scale.setScalar(.62); const grp = new THREE.Group(); grp.add(netz); return { grp, zeit, gang }; }
+const wolken = new Map();
 export async function ladeWaffe(id) {
   if (!WAFFEN[id]) id = 'l118a1';
   if (!M.waffen[id]) { const g = await lade('./modelle/waffe_' + (WAFFEN[id].datei || id) + '.glb'); g.scene.updateMatrixWorld(true); const ers = [];
@@ -44,6 +50,14 @@ export async function ladeWaffe(id) {
     for (const o of ers) { const geo = o.geometry.clone(); geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); const m = new THREE.Mesh(geo, o.material); m.name = o.name; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m); o.parent.remove(o); }
     let sz = g.scene; { const gr = new THREE.Box3().setFromObject(sz).getSize(new THREE.Vector3()); if (gr.z > gr.x || WAFFEN[id].um) { const h = new THREE.Group(); sz.rotation.y = (gr.z > gr.x ? Math.PI / 2 : 0) + (WAFFEN[id].um ? Math.PI : 0); h.add(sz); h.updateMatrixWorld(true); sz = h; } } // Längsachse immer x
     if (WAFFEN[id].eigen) { const t = await new Promise(ok => new THREE.TextureLoader().load('./tex/waffe_' + (WAFFEN[id].datei || id) + '.jpg', ok, undefined, () => ok(null))); if (t) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; sz.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.map = t; if (WAFFEN[id].farbton) o.material.color.setRGB(...WAFFEN[id].farbton); o.material.needsUpdate = true; } }); } }
+    if (WAFFEN[id].eigen) { sz.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(sz), lang = bx.max.x - bx.min.x, v = new THREE.Vector3(); // lose Kleinteile unter der Waffe (einzelne Patronen im Modell) entfernen
+      sz.traverse(o => { if (!o.isMesh) return; const geo = o.geometry = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), at = geo.attributes.position, n = at.count, el = new Int32Array(n), map = new Map(), find = i => { while (el[i] !== i) { el[i] = el[el[i]]; i = el[i]; } return i; };
+        for (let i = 0; i < n; i++) { const k = Math.round(at.getX(i) * 2e4) + '_' + Math.round(at.getY(i) * 2e4) + '_' + Math.round(at.getZ(i) * 2e4), j = map.get(k); if (j == null) { map.set(k, i); el[i] = i; } else el[i] = j; }
+        for (let i = 0; i < n; i += 3) { const a = find(i), b = find(i + 1), c = find(i + 2); el[b] = a; el[c] = a; }
+        const teile = new Map(); for (let i = 0; i < n; i++) { const r = find(i); let t = teile.get(r); if (!t) teile.set(r, t = new THREE.Box3()); t.expandByPoint(v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld)); }
+        const weg = new Set(); for (const [r, t] of teile) if (t.getSize(v).length() < lang * .06 && (t.min.y + t.max.y) / 2 < bx.min.y + (bx.max.y - bx.min.y) * .42 && t.max.x < bx.max.x - lang * .2 && t.min.x > bx.min.x + lang * .2) weg.add(r);
+        if (weg.size) { const ix = []; for (let i = 0; i < n; i += 3) if (!weg.has(find(i))) ix.push(i, i + 1, i + 2); geo.setIndex(ix); } }); }
+    if (WAFFEN[id].neig) { const h = new THREE.Group(); h.add(sz); h.rotation.z = WAFFEN[id].neig; const h2 = new THREE.Group(); h2.add(h); h2.updateMatrixWorld(true); sz = h2; } // Lauf waagerecht stellen
     M.waffen[id] = sz; }
   return id;
 }
@@ -54,7 +68,7 @@ export function baueWaffenModell(cfg) {
   const quelle = M.waffen[id].clone(true), g = new THREE.Group(), box = new THREE.Box3().setFromObject(quelle), gr = box.getSize(new THREE.Vector3()), s = WAFFEN[id].laenge / gr.x;
   if (id === 'alligator' && (!cfg.t || cfg.t === 'schwarz')) cfg = Object.assign({}, cfg, { t: 'oliv' }); // Oliv ist die Standardtarnung der Snipex Alligator
   quelle.updateMatrixWorld(true);
-  const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz', eigen = !!WAFFEN[id].eigen, art = cfg.t === 'wald' ? 'fleck' : cfg.t === 'sand' ? 'wueste' : cfg.t === 'oliv' ? 'oliv' : TARN_DEF[cfg.t] ? cfg.t : null;
+  const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz', eigen = !!WAFFEN[id].eigen, art = cfg.t === 'wald' ? 'fleck' : cfg.t === 'sand' ? 'wueste' : cfg.t === 'oliv' ? 'oliv' : cfg.t === 'geschenk' ? 'geschenk' : TARN_DEF[cfg.t] ? cfg.t : null;
   quelle.traverse(o => { if (!o.isMesh) return; o.castShadow = false; const m = o.material = o.material.clone(); m.metalness = .2; m.roughness = .75; const hell = m.color.r * .3 + m.color.g * .6 + m.color.b * .1;
     if (art) { m.map = tarnMuster(art); m.color.setRGB(1, 1, 1); o.geometry = musterUV(o.geometry, 2.4 * WAFFEN[id].laenge / gr.x * o.getWorldScale(new THREE.Vector3()).x); } // Tarnmuster färbt die ganze Waffe
     else if (eigen && !hatTarn) { m.emissive.setRGB(0, 0, 0); return; } // eigenes Holz- und Metallbild behalten
@@ -66,9 +80,25 @@ export function baueWaffenModell(cfg) {
     m.emissive.copy(m.color).multiplyScalar(.1); if (m.map) m.emissiveMap = m.map; });
   quelle.position.set(-(box.min.x + gr.x * .36), -(box.min.y + gr.y * .42), -(box.min.z + box.max.z) / 2);
   const dreh = new THREE.Group(); dreh.add(quelle); dreh.scale.set(s, s * (WAFFEN[id].dick || 1), s * (WAFFEN[id].dick || 1)); dreh.rotation.y = Math.PI / 2; g.add(dreh);
-  const vorn = gr.x * .64 * s, laufY = gr.y * .12 * s, dunkel = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .6 });
-  if (cfg.m === 'daempfer') { const z = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .24, 12), dunkel); z.rotation.x = Math.PI / 2; z.position.set(0, laufY, -vorn - .1); g.add(z); }
-  else if (cfg.m === 'bremse') { const z = new THREE.Mesh(new THREE.BoxGeometry(.05, .04, .08), dunkel); z.position.set(0, laufY, -vorn - .03); g.add(z); }
+  const vorn = gr.x * .64 * s, hintenL = gr.x * .36 * s, dunkel = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .6 });
+  // Punktwolke der Waffe im eigenen Maß: daraus Laufmündung und Querschnitte, damit Aufsätze wirklich am Modell sitzen
+  g.updateMatrixWorld(true); let pts = wolken.get(id); if (!pts) { pts = []; const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), zf = rng(7); quelle.traverse(o => { if (!o.isMesh) return; const at = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : at.count;
+      for (let i = 0; i + 2 < n; i += 3) { A.fromBufferAttribute(at, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(at, ix ? ix.getX(i + 1) : i + 1).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(at, ix ? ix.getX(i + 2) : i + 2).applyMatrix4(o.matrixWorld);
+        const fl = B.clone().sub(A).cross(C.clone().sub(A)).length() / 2, k = Math.min(400, 1 + Math.ceil(fl / 4e-5)); for (let j = 0; j < k; j++) { let u = zf(), v = zf(); if (u + v > 1) { u = 1 - u; v = 1 - v; } pts.push(A.x + (B.x - A.x) * u + (C.x - A.x) * v, A.y + (B.y - A.y) * u + (C.y - A.y) * v, A.z + (B.z - A.z) * u + (C.z - A.z) * v); } } }); wolken.set(id, pts); }
+  const schnitt = (z, d = .02) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, n = 0; for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i + 2] - z) < d) { n++; if (pts[i] < x0) x0 = pts[i]; if (pts[i] > x1) x1 = pts[i]; if (pts[i + 1] < y0) y0 = pts[i + 1]; if (pts[i + 1] > y1) y1 = pts[i + 1]; } return n > 2 ? { x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, b: x1 - x0, h: y1 - y0 } : null; };
+  let zVorn = 1e9; for (let i = 2; i < pts.length; i += 3) if (pts[i] < zVorn) zVorn = pts[i];
+  const mund = schnitt(zVorn + .012, .014) || { cx: 0, cy: gr.y * .12 * s, b: .03, h: .03 }, laufY = mund.cy;
+  if (cfg.m === 'daempfer') { // sitzt mittig auf der Mündung und überdeckt sie ein Stück, damit nichts übersteht
+    const rad = Math.max(.02, Math.min(.034, Math.max(mund.b, mund.h) * .62)), lang = .2 + rad * 2, z = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, lang, 16), dunkel); z.rotation.x = Math.PI / 2; z.position.set(mund.cx, mund.cy, zVorn - lang / 2 + .045); g.add(z);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.06, rad * 1.06, .012, 16), new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: .5 })); ring.rotation.x = Math.PI / 2; ring.position.set(mund.cx, mund.cy, zVorn + .04); g.add(ring); }
+  if (WAFFEN[id].eigen) { // Mosin-Nagant und Kar98k: Zielfernrohr mit zwei Ringmontagen auf dem Systemkasten
+    const sl = schnitt(.03, .05) || { cx: 0, y1: laufY + .03 }, glas = new THREE.MeshStandardMaterial({ color: 0x18222c, roughness: .2, metalness: .3 }), yy = sl.y1 + .032, zf = new THREE.Group();
+    const rohr = (r0, r1, l, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, 14), dunkel); m.rotation.x = Math.PI / 2; m.position.set(0, 0, z); zf.add(m); };
+    rohr(.0125, .0125, .2, 0); rohr(.0125, .019, .045, -.12); rohr(.019, .019, .03, -.155); rohr(.017, .0125, .03, .112); rohr(.017, .017, .025, .138);
+    for (const z of [-.171, .151]) { const l = new THREE.Mesh(new THREE.CircleGeometry(z < 0 ? .0175 : .0155, 14), glas); l.position.set(0, 0, z); if (z < 0) l.rotation.y = Math.PI; zf.add(l); }
+    const turm = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .02, 10), dunkel); turm.position.set(0, .018, 0); zf.add(turm);
+    for (const z of [-.06, .06]) { const fuss = new THREE.Mesh(new THREE.BoxGeometry(.014, .034, .014), dunkel); fuss.position.set(0, -.02, z); zf.add(fuss); const rg = new THREE.Mesh(new THREE.TorusGeometry(.0145, .004, 6, 14), dunkel); rg.position.set(0, 0, z); zf.add(rg); }
+    zf.position.set(sl.cx, yy, .03); g.add(zf); }
   if (cfg.s === 'band') { const b = new THREE.Mesh(new THREE.PlaneGeometry(.03, .2), new THREE.MeshStandardMaterial({ color: 0xc2382a, side: THREE.DoubleSide })); b.position.set(.02, laufY - .1, -vorn * .8); b.rotation.y = .6; g.add(b); }
   else if (cfg.s === 'anhaenger') { const k = new THREE.Mesh(new THREE.IcosahedronGeometry(.018, 1), new THREE.MeshStandardMaterial({ color: 0xe0b83a, metalness: .8, roughness: .3 })); k.position.set(.03, -.08, .28); g.add(k); }
   else if (cfg.s === 'lichter') { // weihnachtliche Lichterkette um Waffe und Zielfernrohr
@@ -78,11 +108,16 @@ export function baueWaffenModell(cfg) {
     g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(draht), new THREE.LineBasicMaterial({ color: 0x0c2a12 })));
   }
   else if (cfg.s === 'kerben') for (let i = 0; i < 5; i++) { const k = new THREE.Mesh(new THREE.BoxGeometry(.004, .04, .008), new THREE.MeshStandardMaterial({ color: 0xe8e2d0 })); k.position.set(.028, -.01, .2 + i * .025); g.add(k); }
-  if (cfg.t === 'geschenk') { // Geschenkpapier: goldene Bänder und eine Schleife
-    const gold = new THREE.MeshStandardMaterial({ color: 0xe6c040, metalness: .6, roughness: .35 }), hinten = gr.x * .36 * s;
-    for (const t of [.1, .3, .5]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.075, .13, .016), gold); b.position.set(0, laufY - .055, hinten - (hinten + vorn) * t); g.add(b); }
-    for (const t of [.7, .9]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, .014), gold); b.position.set(0, laufY, hinten - (hinten + vorn) * t); g.add(b); }
-    for (const sgn of [-1, 1]) { const sch = new THREE.Mesh(new THREE.TorusGeometry(.028, .008, 6, 12), gold); sch.position.set(sgn * .028, laufY + .03, hinten - (hinten + vorn) * .3); sch.rotation.set(0, Math.PI / 2, 0); sch.rotation.z = sgn * .5; g.add(sch); }
+  if (cfg.t === 'geschenk') { // Geschenkpapier: rote metallische Schnur läuft in Ringen und schräg um die Waffe, oben sitzt eine Schleife
+    const schnur = new THREE.MeshStandardMaterial({ color: 0xe01822, metalness: .6, roughness: .2, emissive: 0x4a0408 });
+    { const N = 72, hb = [], hh = [], mx = [], my = [], zz = []; let letzt = { cx: 0, cy: laufY, b: .03, h: .03 };
+      for (let i = 0; i < N; i++) { const z = hintenL - .012 - (hintenL + vorn - .024) * i / (N - 1), sl = schnitt(z, .012) || letzt; letzt = sl; zz.push(z); hb.push(Math.min(.05, sl.b / 2)); hh.push(Math.min(.11, sl.h / 2)); mx.push(sl.cx); my.push(sl.cy); }
+      const glatt = a => a.map((_, i) => { let su = 0, n = 0; for (let j = -3; j <= 3; j++) if (a[i + j] != null) { su += a[i + j]; n++; } return su / n; }), B = glatt(hb), H = glatt(hh), X = glatt(mx), Y = glatt(my), pk = [], windungen = Math.round(WAFFEN[id].laenge * 9);
+      for (let i = 0; i < N * 6; i++) { const u = i / (N * 6 - 1), f = u * (N - 1), i0 = Math.min(N - 2, Math.floor(f)), t = f - i0, li = (a) => a[i0] + (a[i0 + 1] - a[i0]) * t, w = u * windungen * 6.2832; pk.push(new THREE.Vector3(li(X) + Math.cos(w) * (li(B) + .006), li(Y) + Math.sin(w) * (li(H) + .006), li(zz))); }
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pk), N * 14, .0042, 5, false), schnur)); }
+    const ob = schnitt(hintenL - (hintenL + vorn) * .33, .022); if (ob) { const z = hintenL - (hintenL + vorn) * .33, sch = new THREE.Group(), auge = new THREE.TorusGeometry(.026, .0045, 6, 14);
+      for (const sgn of [-1, 1]) { const o = new THREE.Mesh(auge, schnur); o.position.set(sgn * .03, .014, 0); o.rotation.set(Math.PI / 2 - .9, 0, sgn * .45); o.scale.set(1.25, .7, 1); sch.add(o); const e = new THREE.Mesh(new THREE.CylinderGeometry(.004, .003, .06, 6), schnur); e.position.set(sgn * .018, -.012, .02); e.rotation.set(.9, 0, sgn * .5); sch.add(e); }
+      const kn = new THREE.Mesh(new THREE.SphereGeometry(.009, 8, 6), schnur); sch.add(kn); sch.position.set(ob.cx, ob.y1 + .012, z); g.add(sch); }
   }
   return g;
 }
@@ -147,6 +182,9 @@ export function tarnMuster(art) {
     const bahn = (farbe, n, dick) => { x.strokeStyle = farbe; x.lineCap = 'round'; x.lineJoin = 'round'; for (let i = 0; i < n; i++) { const y0 = R() * G, ph = R() * 6.28, am = 18 + R() * 34, la = 2 + Math.floor(R() * 2), x0 = R() * G, len = G * (.45 + R() * .5); rund((ox, oy) => { for (let k = 0; k < 2; k++) { x.lineWidth = dick * (k ? .55 : 1) * (.7 + R() * .1); x.beginPath(); for (let u = 0; u <= 1.001; u += .04) { const px = x0 + u * len + ox, py = y0 + Math.sin(u * 6.283 * la * .5 + ph) * am + (k ? dick * .5 * Math.sin(u * 9 + ph) : 0) + oy; u ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); } }); } };
     bahn('#dccba2', 7, 54); bahn('#8c6a45', 7, 46); bahn('#6b4c31', 6, 26); bahn('#dccba2', 4, 22);
     for (let i = 0; i < 34; i++) { const cx = R() * G, cy = R() * G, n = 2 + Math.floor(R() * 5); for (let j = 0; j < n; j++) { const px = cx + (R() - .5) * 46, py = cy + (R() - .5) * 46, g = 2.6 + R() * 3.4, dr = R() * 3, st = .6 + R() * .3; x.fillStyle = '#efe6cf'; klecks(px + g * .45, py + g * .4, g * 1.05, st, dr); x.fillStyle = '#18130e'; klecks(px, py, g, st, dr); } }
+  } else if (art === 'geschenk') { // helles Geschenkpapier mit dunkelgrünen Streifen und feinen goldenen Linien
+    x.fillStyle = '#e8e0cc'; x.fillRect(0, 0, G, G); x.save(); x.translate(G / 2, G / 2); x.rotate(Math.PI / 4); x.translate(-G, -G);
+    const tt = G * Math.SQRT1_2 / 4; for (let i = 0; i < 24; i++) { const px = i * tt; x.fillStyle = '#0f4a22'; x.fillRect(px, 0, tt * .34, G * 2); x.fillStyle = '#d9b64a'; x.fillRect(px + tt * .34, 0, tt * .035, G * 2); x.fillRect(px - tt * .035, 0, tt * .035, G * 2); x.fillStyle = 'rgba(15,74,34,.5)'; x.fillRect(px + tt * .64, 0, tt * .05, G * 2); } x.restore();
   } else { // Oliv: von Hand gesprühter Anstrich mit weichen dunklen und hellen Wolken und Streifen
     x.fillStyle = '#4b5333'; x.fillRect(0, 0, G, G); try { x.filter = 'blur(9px)'; } catch (e) { }
     for (const [farbe, n] of [['rgba(38,44,26,.75)', 26], ['rgba(104,108,66,.6)', 20], ['rgba(70,58,38,.55)', 14]]) { x.fillStyle = farbe; for (let i = 0; i < n; i++) klecks(R() * G, R() * G, 16 + R() * 30, .25 + R() * .3, .5 + (R() - .5) * .7); }
@@ -236,6 +274,9 @@ export function baueSchuetzenModell(waffenCfg) {
     w.position.copy(a).addScaledVector(r, .06); w.position.y += .055; w.quaternion.setFromRotationMatrix(mLook.lookAt(a, b.copy(a).add(r), oben));
   }
   mixer.update(0); halte();
-  const o = { grp, fig, waffe: w, knochen: n => fig.getObjectByName('mixamorig' + n), frei: false, nach: null, tick(dt) { mixer.update(dt); if (o.nach) o.nach(dt); if (!o.frei) halte(); } };
+  const mRel = new THREE.Matrix4(), mW = new THREE.Matrix4(), mI = new THREE.Matrix4(); let hand = false;
+  const o = { grp, fig, waffe: w, knochen: n => fig.getObjectByName('mixamorig' + n), frei: false, nach: null,
+    einhand(an) { if (an && w && hr) { grp.updateMatrixWorld(true); w.updateMatrixWorld(true); mRel.copy(hr.matrixWorld).invert().multiply(w.matrixWorld); } hand = !!an && !!w && !!hr; },
+    tick(dt) { mixer.update(dt); if (o.nach) o.nach(dt); if (hand) { grp.updateMatrixWorld(true); mW.multiplyMatrices(hr.matrixWorld, mRel); mI.copy(grp.matrixWorld).invert().multiply(mW); mI.decompose(w.position, w.quaternion, w.scale); } else if (!o.frei) halte(); } };
   return o;
 }

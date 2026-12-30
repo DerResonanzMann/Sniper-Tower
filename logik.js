@@ -4,7 +4,7 @@ export const K = {
   T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 45, T_FINAL: 15, T_SEKWAHL: 7, RUNDEN: Infinity,
   V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
-  P_TREFFER: 5, P_KOPF: 5, P_ZONE: 2, P_ERSTER: 5,
+  P_TREFFER: 5, P_KOPF: 5, P_KNAPP: 5, T_SPERRE: 10, P_ZONE: 2, P_ERSTER: 5,
 };
 export const HOEHE = [0.4, 1.1, 1.8]; // 0 liegen, 2 stehen (nur aufgeklärt)
 
@@ -51,9 +51,9 @@ export function baueWelt(seed = 7, karte = 'wald') {
   };
   const baum = (x, z) => baeume.push({ x, z, r: .2 + R() * .18, h: 12 + R() * 6, k: R() });
   const NR = K.GR.length, je = (dichten, fn, f) => { for (let i = 0; i < NR; i++) ring(K.GR[i], i ? K.GR[i - 1] : K.R, dichten[i === 0 ? 0 : i === NR - 1 ? 2 : 1] * f, fn); };
-  je([42, 60, 95], baum, fb); ring(11, K.GR[NR - 1], 260 * fb, baum);
+  je([64, 90, 140], baum, fb); ring(11, K.GR[NR - 1], 380 * fb, baum);
   const nSpiel = baeume.length;
-  ring(K.R + 2, K.R + 70, 30 * fb, baum); // Kulisse außerhalb der Spielfläche
+  ring(K.R + 2, K.R + 70, 40 * fb, baum); // Kulisse außerhalb der Spielfläche
   const busch = (x, z) => buesche.push({ x, z, r: .8 + R() * .8, h: 1 + R() * .8, k: R() });
   je([20, 26, 36], busch, fu); ring(10, K.GR[NR - 1], 60 * fu, busch);
   const fels = (x, z) => felsen.push({ x, z, r: .5 + R() * .7, k: R() });
@@ -190,7 +190,7 @@ export class Partie {
     this.sniper = wahl.id; this.letzterSniper = this.sniper; for (const p of alle) p.lose = 0;
     for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: startZone(), fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.minen = []; this.minenGelegt = 0;
-    this.sek = null; this.sek2 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.finale = false; this.erster = null;
+    this.sek = null; this.sek2 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.turmO = null; this.reh = null; this.sperrR = 0; this.sperrDa = false; this.finale = false; this.erster = null;
     { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], ruinen: ['klar', 'nebel', 'nebel', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)];
       // der Host kann Wetter und Tageszeit festlegen
       const k = this.karte || 'wald', ww = this.wahlWetter; if (ww === 'klar' || ww === 'nebel') this.wetter = ww; else if (ww === 'niederschlag') this.wetter = k === 'winter' ? 'schneefall' : 'regen'; else if (ww === 'unwetter') this.wetter = k === 'winter' ? 'schneesturm' : k === 'steppe' ? 'sturm' : 'gewitter';
@@ -211,12 +211,14 @@ export class Partie {
     p.x = r * Math.cos(a); p.z = r * Math.sin(a); p.rot = Math.atan2(-p.x, -p.z); p.spawn = true;
     bewege(this.w, p, 0, 0, K.GR[0]);
   }
+  // Ab Runde 3 schließt jede Runde die jeweils äußerste offene Zone (von außen gezählt: Zone 1, dann 2 …); zwei Zonen am Turm bleiben immer offen
+  sperrRadius(runde) { const i = Math.min(runde - 3, K.GR.length - 2); return runde >= 3 && i >= 0 ? K.GR[i] : 0; }
   zuBewegen() {
-    this.runde++; this.phase = 'bewegen'; this.t = K.T_MOVE; this.spuren = this.spuren.slice(-1400); this.laerm = []; this.sek = null; this.sek2 = null; this.finale = false;
+    this.runde++; this.phase = 'bewegen'; this.t = K.T_MOVE; this.sperrR = this.sperrRadius(this.runde); this.sperrT = K.T_SPERRE; this.sperrDa = false; for (const p of this.sp.values()) p.gesehen = 0; this.spuren = this.spuren.slice(-1400); this.laerm = []; this.sek = null; this.sek2 = null; this.finale = false;
     this.sekBot = K.T_MOVE - 1 - this.Z() * 3;
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
-      p.fertig = false; p.wurf = false; p.rollT = null; p.zs = this.runde === 1 ? startZone() : zone(Math.hypot(p.x, p.z)); p.ziel = null; p.lauf = 0; p.auf = false; p.h = 0;
+      p.fertig = false; p.wurf = false; p.rollT = null; p.umweg = null; p.zs = this.runde === 1 ? startZone() : zone(Math.hypot(p.x, p.z)); p.ziel = null; p.lauf = 0; p.auf = false; p.h = 0;
     }
   }
   // Überwachtes Gebiet: ab Runde 2, nur in den ersten Sekunden der Blindphase
@@ -234,7 +236,13 @@ export class Partie {
     for (const p of this.lebende()) { p.h = 0; p.auf = this.imGebiet(p.x, p.z); p.ziel = null; if (p.auf) this.sende(p.id, { t: 'aufgeklaert' }); }
     this.plan = this.sp.get(this.sniper)?.bot ? this.botSniperPlan() : [];
   }
-  laermEreignis(p, s) {
+  // Das Reh zieht zwischen der zweiten und der vorletzten Zone umher und flieht vor Lärm
+  rehTick(dt) { const N = K.GR.length, r0 = K.GR[N - 1] + 3, r1 = Math.max(r0 + 6, K.GR[0] - 3); let h = this.reh; if (!h) { const a = this.Z() * 6.2832, r = (r0 + r1) / 2; h = this.reh = { x: Math.cos(a) * r, z: Math.sin(a) * r, rot: 0, tx: 0, tz: 0, warte: 0, flucht: 0, neu: true }; }
+    h.flucht = Math.max(0, h.flucht - dt);
+    if (h.neu || (Math.hypot(h.tx - h.x, h.tz - h.z) < 1 && (h.warte -= dt) <= 0)) { h.neu = false; const a = Math.atan2(h.z, h.x) + (this.Z() - .5) * 1.6, r = r0 + this.Z() * (r1 - r0); h.tx = Math.cos(a) * r; h.tz = Math.sin(a) * r; h.warte = 2 + this.Z() * 7; }
+    const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz); h.v = 0; if (d > 1) { const v = (h.flucht > 0 ? 7.5 : 1.3) * dt, s = Math.min(v, d) / d; h.x += dx * s; h.z += dz * s; h.v = h.flucht > 0 ? 2 : 1; h.rot += wDiff(Math.atan2(dx, dz), h.rot) * Math.min(1, dt * 5); } }
+  rehSchreck(x, z) { const h = this.reh; if (!h || Math.hypot(h.x - x, h.z - z) > 34) return; const N = K.GR.length, r0 = K.GR[N - 1] + 3, r1 = Math.max(r0 + 6, K.GR[0] - 3); let a = Math.atan2(h.z - z, h.x - x) + (this.Z() - .5) * .8; let tx = h.x + Math.cos(a) * 30, tz = h.z + Math.sin(a) * 30; const r = Math.hypot(tx, tz), rr = klemme(r, r0, r1); tx *= rr / (r || 1); tz *= rr / (r || 1); h.tx = tx; h.tz = tz; h.flucht = 4.5; h.warte = 3; }
+  laermEreignis(p, s) { this.rehSchreck(p.x, p.z);
     const w = Math.atan2(p.z, p.x) + (this.Z() - .5) * (s === 2 ? .25 : .6), r = Math.max(K.INNEN, Math.hypot(p.x, p.z) + (this.Z() - .5) * (s === 2 ? 6 : 12));
     this.laerm.push({ w, s, t: this.t }); this.sende(this.sniper, { t: 'laerm', w, s, r }); if (p.id) this.sende(p.id, { t: 'knack', s });
   }
@@ -272,15 +280,17 @@ export class Partie {
   pos(id, x, z, rot, h, schnell) {
     const p = this.sp.get(id);
     if (!p || !p.lebt || id === this.sniper || p.zuschauer || ![x, z, rot].every(isFinite)) return;
-    const frei = this.phase === 'bewegen', flucht = this.phase === 'sniper' && p.auf;
-    if (!frei && !flucht) return;
-    h = flucht && h === 2 ? 2 : 0;
-    let dx = x - p.x, dz = z - p.z; const d = Math.hypot(dx, dz), max = h === 2 ? 1.6 : .7;
+    const frei = this.phase === 'bewegen', flucht = this.phase === 'sniper' && p.auf, lauer = this.phase === 'sniper' && !p.auf;
+    if (!frei && !flucht && !lauer) return;
+    const eil = frei && this.sperrR && !this.sperrDa && Math.hypot(p.x, p.z) > this.sperrR - .5; // aus einer Zone, die gerade gesperrt wird, darf man aufstehen und rennen
+    h = (flucht || eil) && h === 2 ? 2 : 0;
+    let dx = x - p.x, dz = z - p.z; const d = Math.hypot(dx, dz), max = h === 2 ? 1.6 : lauer ? .3 : .7;
     if (d > max) { dx *= max / d; dz *= max / d; }
     const ax = p.x, az = p.z;
     bewege(this.w, p, dx, dz, frei ? minRadius(this.runde, p.zs) : zonenInnen(zone(Math.hypot(p.x, p.z))));
     p.rot = rot; p.h = h;
     const weg = Math.hypot(p.x - ax, p.z - az);
+    if (lauer) { if (weg > .02 && this.imBlick(p)) { if (!(p.gesehen > 0)) this.sende(id, { t: 'gesehen' }); p.gesehen = 4; } return; }
     if (flucht) {
       if (h === 2 && weg > .01) { p.weg += weg; if (p.weg > 1.5) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 2, id }); } }
       if (!this.imGebiet(p.x, p.z, .02)) { p.auf = false; p.h = 0; this.sende(id, { t: 'entkommen' }); }
@@ -300,17 +310,19 @@ export class Partie {
     }
   }
   setzeFertig(id) { const p = this.sp.get(id); if (p && this.phase === 'bewegen') p.fertig = true; }
-  setzeBlick(id, w, f) { if (id === this.sniper && isFinite(w)) { this.blickW = w; if (isFinite(f)) this.blickF = klemme(f, .02, .9); } }
+  setzeBlick(id, w, f, ox, oz) { if (id === this.sniper && isFinite(w)) { this.blickW = w; if (isFinite(f)) this.blickF = klemme(f, .02, .9); if (isFinite(ox) && isFinite(oz)) this.turmO = [klemme(ox, -1, 1), klemme(oz, -1, 1)]; } }
+  imBlick(p) { return Math.abs(wDiff(Math.atan2(p.z, p.x), this.blickW)) < this.blickF + .04; }
   schuss(id, d) {
     if (this.phase !== 'sniper' || id !== this.sniper || this.schuesse <= 0) return;
     const L = Math.hypot(d[0], d[1], d[2]); if (!(L > 0)) return;
-    const o = turmAuge(), t = strahl(this.w, o, [d[0] / L, d[1] / L, d[2] / L], 160, this.lebende());
+    const o = turmAuge(); if (this.turmO && !this.sp.get(id)?.bot) { o[0] += this.turmO[0]; o[2] += this.turmO[1]; } const t = strahl(this.w, o, [d[0] / L, d[1] / L, d[2] / L], 160, this.lebende());
     this.feuer(t.p, t.typ === 'spieler' ? t.id : null, !!t.kopf);
   }
   feuer(p, opfer, kopf = false) {
     this.schuesse--;
     if (opfer) { const q = this.sp.get(opfer); q.lebt = false; q.auf = false; this.punkt(this.sp.get(this.sniper), K.P_TREFFER + (kopf ? K.P_KOPF : 0)); }
     this.sende(null, { t: 'schuss', p, treffer: opfer, kopf: opfer && kopf ? 1 : 0, rest: this.schuesse });
+    if (!opfer && p) for (const q of this.lebende()) if (Math.hypot(q.x - p[0], q.z - p[2]) < 4.5) { this.punkt(q, K.P_KNAPP); this.sende(q.id, { t: 'knapp' }); } // knapp daneben: Punkte für den Schleicher
     if (!opfer && p) for (const q of this.lebende()) if (q.bot && Math.hypot(q.x - p[0], q.z - p[2]) < 3.5 && this.Z() < .6) this.rolle(q.id, this.Z() < .5 ? -1 : 1); // Bots weichen nach einem knappen Fehlschuss aus
     if (!this.lebende().length || this.schuesse <= 0) this.t = Math.min(this.t, 2.5);
   }
@@ -321,6 +333,7 @@ export class Partie {
   zurLobby() { this.phase = 'lobby'; this.ende = null; for (const p of this.sp.values()) p.zuschauer = false; }
 
   tick(dt) {
+    if (this.phase !== 'lobby' && this.phase !== 'ende') this.rehTick(dt);
     const sn = this.sp.get(this.sniper); if (this.phase === 'bewegen' || this.phase === 'sniper') this.pruefeMinen();
     switch (this.phase) {
       case 'spawn': {
@@ -332,6 +345,7 @@ export class Partie {
       }
       case 'bewegen': {
         this.botsBewegen(dt); this.t -= dt;
+        if (this.sperrR && !this.sperrDa) { this.sperrT -= dt; if (this.sperrT <= 0) { this.sperrDa = true; for (const p of this.lebende()) if (Math.hypot(p.x, p.z) > this.sperrR) { p.lebt = false; p.auf = false; this.sende(null, { t: 'zoneTot', id: p.id }); } if (!this.lebende().length) return this.schluss('sniper', 'alle'); } }
         if (sn?.bot && this.runde >= 2 && this.sek == null && this.t < this.sekBot) {
           const l = this.laerm.length && this.Z() < .75 ? this.laerm[this.laerm.length - 1].w : this.Z() * 6.2832;
           this.setzeSektor(this.sniper, l + (this.Z() - .5) * .3);
@@ -342,7 +356,7 @@ export class Partie {
         break;
       }
       case 'sniper': {
-        this.t -= dt; this.botsFliehen(dt);
+        this.t -= dt; this.botsFliehen(dt); for (const p of this.sp.values()) if (p.gesehen > 0) p.gesehen -= dt;
         const dauer = this.finale ? K.T_FINAL : K.T_SNIPE;
         if (sn?.bot) { const n = this.plan[0], q = n && this.sp.get(n.id); if (q) { this.blickW += wDiff(Math.atan2(q.z, q.x), this.blickW) * Math.min(1, dt * 1.5); this.blickF += (.1 - this.blickF) * Math.min(1, dt * 2); } else { // suchen wie ein Mensch: Stelle anpeilen, kurz hineinzoomen und verweilen, dann weiter
           const bb = this.botBlick || (this.botBlick = { w: this.blickW, f: .45, t: 0 }); bb.t -= dt;
@@ -382,17 +396,23 @@ export class Partie {
       if (this.imGebiet(x, z, .05)) wert -= 3;
       if (wert > bw) { bw = wert; best = { x, z, d, schnell }; }
     }
+    if (!best && r0 > minR + 1) { const f = Math.max(minR + .6, r0 - budget * .95) / r0; best = { x: p.x * f, z: p.z * f, d: r0 * (1 - f), schnell: true }; } // nichts in Reichweite: geradewegs weiter nach innen
     return best || { x: p.x, z: p.z, d: 0, schnell: false };
   }
   botsBewegen(dt) {
+    const naechste = this.sperrR && !this.sperrDa ? this.sperrR : 0;
     for (const p of this.lebende()) {
       if (!p.bot) continue;
       if (!p.ziel) p.ziel = this.botZiel(p);
+      { const r = Math.hypot(p.x, p.z); if (naechste && r > naechste - 1 && !p.ziel.raus) { const f = (naechste - 3.5) / r; p.ziel = { x: p.x * f, z: p.z * f, schnell: true, raus: true, weiter: p.ziel }; } else if (p.ziel.raus && r < naechste - 3 && p.ziel.weiter) p.ziel = p.ziel.weiter; } // Bots räumen Zonen, die gesperrt werden
+      if (p.umweg) { const u = p.umweg, ux = u.x - p.x, uz = u.z - p.z, ud = Math.hypot(ux, uz); u.t -= dt; if (u.t <= 0 || ud < .4) p.umweg = null; else { const st = Math.min((p.ziel.raus ? K.V_SPRINT * .8 : K.V_SCHNELL) * dt, ud) / ud; this.pos(p.id, p.x + ux * st, p.z + uz * st, Math.atan2(ux, uz), p.ziel.raus ? 2 : 0, true); continue; } }
       const z = p.ziel, dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
       if (d < .25) continue;
-      const v = (z.schnell ? K.V_SCHNELL : K.V_LANGSAM) * dt, s = Math.min(v, d) / d, vx = p.x, vz = p.z;
-      this.pos(p.id, p.x + dx * s, p.z + dz * s, Math.atan2(dx, dz), 0, z.schnell);
-      if (Math.hypot(p.x - vx, p.z - vz) < v * .3 && d > .5) this.pos(p.id, p.x - dz / d * v, p.z + dx / d * v, p.rot, 0, z.schnell);
+      const hh = z.raus ? 2 : 0, v = (z.raus ? K.V_SPRINT * .8 : z.schnell ? K.V_SCHNELL : K.V_LANGSAM) * dt, s = Math.min(v, d) / d, vx = p.x, vz = p.z;
+      this.pos(p.id, p.x + dx * s, p.z + dz * s, Math.atan2(dx, dz), hh, z.schnell);
+      if (Math.hypot(p.x - vx, p.z - vz) < v * .3 && d > .5) { p.fest = (p.fest || 0) + dt; // hängt zwischen Hindernissen: erst seitlich vorbei, dann ein Stück zurück und außen herum
+        if (p.fest > .5) { p.fest = 0; p.seite = -(p.seite || 1); p.dreh = ((p.dreh || 0) + 1) % 4; const w0 = Math.atan2(dz, dx) + p.seite * (1.3 + p.dreh * .45); p.umweg = { x: p.x + Math.cos(w0) * 3.2, z: p.z + Math.sin(w0) * 3.2, t: 1.4 }; }
+        else this.pos(p.id, p.x - dz / d * v * (p.seite || 1), p.z + dx / d * v * (p.seite || 1), p.rot, hh, z.schnell); } else p.fest = Math.max(0, (p.fest || 0) - dt * .5);
     }
   }
   botsFliehen(dt) {
@@ -427,10 +447,10 @@ export class Partie {
   bild(fuer) {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
     return {
-      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, schuesse: this.schuesse, ende: this.ende,
+      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], schuesse: this.schuesse, ende: this.ende,
       ww: this.wahlWetter || 'zufall', wz: this.wahlZeit || 'zufall', ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
       sp: [...this.sp.values()].map(p => {
-        const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
+        const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, ge: p.gesehen > 0 ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
         if (p.id !== this.sniper && !blind && (this.phase !== 'spawn' || p.spawn)) { o.x = +p.x.toFixed(2); o.z = +p.z.toFixed(2); o.r = +p.rot.toFixed(2); o.h = p.h; }
         return o;
       }),
