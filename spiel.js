@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.33.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.33.0';
-import { ton } from './ton.js?v=0.33.0';
-import { veredle } from './natur.js?v=0.33.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.33.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.33.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.33.1';
+import { ton } from './ton.js?v=0.33.1';
+import { veredle } from './natur.js?v=0.33.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.33.1';
 
-export const VERSION = '0.33.0';
+export const VERSION = '0.33.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -733,7 +733,7 @@ function zeichneKarte(c, mitSpielern) {
   g.fillStyle = '#e2452f'; g.fillRect(m - 5, m - 5, 10, 10);
   g.fillStyle = '#fff'; g.font = `700 ${Math.round(w / 12)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / 16; g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m); g.textBaseline = 'alphabetic';
   if (w >= 400) { g.font = `700 ${Math.round(w / 34)}px ui-monospace,Consolas,monospace`; g.fillStyle = '#c9d49acc'; const rl = [K.R, ...K.GR, K.INNEN], n = rl.length - 1; for (let i = 0; i < n; i++) { const rm = (rl[i] + rl[i + 1]) / 2 * s; g.fillText('Z' + (n - i), m + rm * .7071, m - rm * .7071); } g.fillStyle = '#ffd96a'; g.fillText(W('TURM', 'TOWER'), m, m + w / 26); } // Zonen beschriften, damit man weiß, wohin man tippt
-  for (const l of Z.li || []) { g.beginPath(); g.arc(m + l[0] * s, m + l[1] * s, 10 * s, 0, 7); g.fillStyle = '#fff3a055'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.moveTo(m, m); g.lineTo(m + l[0] * s, m + l[1] * s); g.strokeStyle = '#fff3a044'; g.stroke(); }
+  for (const l of Z.li || []) { g.beginPath(); g.arc(m + l[0] * s, m + l[1] * s, 19 * s, 0, 7); g.fillStyle = '#fff3a055'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.moveTo(m, m); g.lineTo(m + l[0] * s, m + l[1] * s); g.strokeStyle = '#fff3a044'; g.stroke(); }
   for (const mn of Z.mi || []) { g.fillStyle = '#17190c'; g.strokeStyle = '#d9b84a'; g.lineWidth = 2; g.beginPath(); g.arc(m + mn[0] * s, m + mn[1] * s, w / 60, 0, 7); g.fill(); g.stroke(); }
   if (!mitSpielern) return;
   const me = meinSp();
@@ -804,7 +804,7 @@ function hud(modus) {
     { const wl = werkzeuge(); if (!wl.includes(S.werkzeug)) S.werkzeug = wl[0] || ''; const namen = { gebiet: W('Überwachtes Gebiet', 'Watched area') + ' ' + (Z.sek == null ? '1/2' : '2/2'), licht: W('Scheinwerfer', 'Spotlight') + ' (' + (Z.li || []).length + '/3)', mine: W('Mine legen', 'Place mine') + ' (' + (profil.minen || 0) + ')' };
       const html = wl.map(k => `<button data-w="${k}" class="${k === S.werkzeug ? 'an' : ''}">${namen[k]}</button>`).join(''); if ($('blindWerkzeug')._h !== html) { $('blindWerkzeug')._h = html; $('blindWerkzeug').innerHTML = html; } zeig($('blindWerkzeug'), wl.length > 0); $('kompass').style.cursor = wl.length ? 'crosshair' : '';
       if (S.werkzeug === 'mine') txt($('blindText'), W('Tipp auf die Karte: dort liegt dann eine Mine. Vorrat: ', 'Tap the map to place a mine there. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.'));
-      else if (S.werkzeug === 'licht') txt($('blindText'), W('Tipp auf die Karte: dorthin strahlt ein Scheinwerfer vom Turm (etwa 10 m Lichtkreis). Einer je Runde, höchstens drei gleichzeitig, der älteste erlischt.', 'Tap the map: a spotlight from the tower lights that spot (about a 10 m circle). One per round, three at most, the oldest goes out.')); }
+      else if (S.werkzeug === 'licht') txt($('blindText'), W('Tipp auf die Karte: dorthin strahlt ein Scheinwerfer vom Turm (Lichtkreis mit etwa 19 m Radius). Einer je Runde, höchstens drei gleichzeitig, der älteste erlischt.', 'Tap the map: a spotlight from the tower lights that spot (a circle of about 19 m radius). One per round, three at most, the oldest goes out.')); }
     zeig($('blindWarn'), S.warn); txt($('blindWarn'), W('WARNUNG: Ein Schleicher ist in der letzten Zone! Du hast gleich nur 10 Sekunden.', 'WARNING: a sneaker is in the last zone! You will only get 10 seconds.'));
     zeichneKompass();
   }

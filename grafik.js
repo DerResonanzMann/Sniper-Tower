@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.33.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.33.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -373,10 +373,11 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const lichter = []; // Scheinwerfer vom Turm: drei Spots, erst bei Bedarf angelegt (sonst müssten alle Stoffe sie ständig mitrechnen)
   function setzeLichter(liste) { if (!liste.length && !lichter.length) return;
     while (lichter.length < 3) { const l = new THREE.SpotLight(0xfff2cf, 0, 0, .1, .45, 0); l.position.set(0, hoehe(0, 0) + K.TURM + 3.2, 0); szene.add(l, l.target);
-      const kegel = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2cf, transparent: true, opacity: .05, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); kegel.geometry.translate(0, -.5, 0); kegel.geometry.rotateX(-Math.PI / 2); kegel.visible = false; kegel.renderOrder = 5; szene.add(kegel); lichter.push({ l, kegel, key: '' }); }
-    lichter.forEach((o, i) => { const p = liste[i], key = p ? p[0] + '|' + p[1] : ''; if (key === o.key) return; o.key = key; o.kegel.visible = !!p; o.l.intensity = p ? 7 : 0; if (!p) return;
-      const y = hoehe(p[0], p[1]); o.l.target.position.set(p[0], y, p[1]); o.l.target.updateMatrixWorld(); const d = o.l.position.distanceTo(o.l.target.position); o.l.angle = Math.atan(11 / d);
-      o.kegel.position.copy(o.l.position); o.kegel.lookAt(p[0], y, p[1]); o.kegel.scale.set(11, 11, d); }); }
+      const kegel = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2cf, transparent: true, opacity: .035, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); kegel.geometry.translate(0, -.5, 0); kegel.geometry.rotateX(-Math.PI / 2); kegel.visible = false; kegel.renderOrder = 5; szene.add(kegel); lichter.push({ l, kegel, key: '' }); }
+    lichter.forEach((o, i) => { const p = liste[i], key = p ? p[0] + '|' + p[1] : ''; if (key === o.key) return; o.key = key; o.kegel.visible = !!p; o.l.intensity = p ? 6 : 0; if (!p) return;
+      // Das Licht fällt steil von oben auf die Stelle (wie von einem hohen Mast am Turm aus gedacht): so liegt der Lichtkreis am Boden und nicht in den Baumkronen
+      const y = hoehe(p[0], p[1]), r = Math.hypot(p[0], p[1]) || 1, H = 30, R = 19; o.l.position.set(p[0] - p[0] / r * 9, y + H, p[1] - p[1] / r * 9); o.l.target.position.set(p[0], y, p[1]); o.l.target.updateMatrixWorld(); o.l.angle = Math.atan(R / H); o.l.penumbra = .55;
+      const tx = 0, ty = hoehe(0, 0) + K.TURM + 3.2, d = Math.hypot(p[0], y - ty, p[1]); o.kegel.position.set(tx, ty, 0); o.kegel.lookAt(p[0], y, p[1]); o.kegel.scale.set(R * .6, R * .6, d); }); }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
   // ---- Ruinen: Mauerstücke aus Ziegel und Putz
