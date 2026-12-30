@@ -88,52 +88,70 @@ export function baueSzene(canvas, welt) {
   }
   faerbeBoden(null);
 
-  // ---- Bäume: Kiefern mit vier Kronenstufen und Laubbäume mit runden Kronen
-  const nb = welt.baeume.length, jitterGeo = (geo, seed, st) => { const p = geo.attributes.position, RJ = rng(seed), c = new Float32Array(p.count * 3); let lo = 1e9, hi = -1e9; for (let i = 0; i < p.count; i++) { lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)); }
-    const merk = new Map(); for (let i = 0; i < p.count; i++) { const k = p.getX(i).toFixed(3) + p.getY(i).toFixed(3) + p.getZ(i).toFixed(3); let f = merk.get(k); if (!f) merk.set(k, f = 1 - st + RJ() * st * 2); const t = (p.getY(i) - lo) / (hi - lo); p.setXYZ(i, p.getX(i) * f, p.getY(i) * (1 + (f - 1) * .3), p.getZ(i) * f); const hell = .62 + t * .5; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = hell; }
-    geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); geo.computeVertexNormals(); return geo; };
-  const stammGeo = new THREE.CylinderGeometry(.75, 1.15, 1, 8); stammGeo.translate(0, .5, 0);
-  const staemme = new THREE.InstancedMesh(stammGeo, new THREE.MeshLambertMaterial(), nb); staemme.castShadow = true; staemme.receiveShadow = true;
-  const stufeGeo = jitterGeo(new THREE.ConeGeometry(1, 1, 9, 1, true).toNonIndexed(), 31, .16); stufeGeo.translate(0, .5, 0);
-  const laubGeo = jitterGeo(new THREE.IcosahedronGeometry(1, 1), 33, .2);
-  const istLaub = b => b.k > .74, nadelMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), laubMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  // ---- Texturen für Nadeln, Laub und Rinde (im Browser gemalt)
+  const tex = (w, h, mal, wdh) => { const c = document.createElement('canvas'); c.width = w; c.height = h; mal(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } return t; };
+  const nadelTex = tex(512, 256, x => { const RT = rng(61); x.lineCap = 'round';
+    for (let b = 0; b < 46; b++) { let px = RT() * 512, py = 0; const L = 150 + RT() * 106, drift = (RT() - .5) * .5;
+      for (let s = 0; s < L; s += 3) { px += drift * 3 + (RT() - .5) * 1.5; py = s; const v = 95 + Math.floor(RT() * 110 + s / L * 50), n = 7 + RT() * 7;
+        x.strokeStyle = `rgb(${v * .8 | 0},${v},${v * .7 | 0})`; x.lineWidth = 1.6;
+        for (const sgn of [-1, 1]) for (const ox of [0, 512, -512]) { x.beginPath(); x.moveTo(px + ox, py); x.lineTo(px + ox + sgn * n * (.6 + RT() * .5), py + n * (.5 + RT() * .6)); x.stroke(); }
+        if (s % 12 === 0) { x.strokeStyle = 'rgb(70,60,45)'; x.lineWidth = 2; x.beginPath(); x.moveTo(px, py); x.lineTo(px + drift * 12, py + 12); x.stroke(); } } }
+    for (let i = 0; i < 900; i++) { const v = 90 + Math.floor(RT() * 100); x.strokeStyle = `rgb(${v * .8 | 0},${v},${v * .7 | 0})`; x.lineWidth = 1.6; const px = RT() * 512, py = RT() * 80, n = 8 + RT() * 6; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (RT() - .5) * n * 1.6, py + n); x.stroke(); } }, [2, 1]);
+  const laubTex = tex(256, 256, x => { const RT = rng(63);
+    for (let i = 0; i < 1500; i++) { const v = 110 + Math.floor(RT() * 145), px = RT() * 256, py = RT() * 256, a = RT() * 3.14, l = 6 + RT() * 6;
+      x.fillStyle = `rgb(${v * .78 | 0},${v},${v * .55 | 0})`; for (const ox of [0, 256, -256]) for (const oy of [0, 256, -256]) { x.beginPath(); x.ellipse(px + ox, py + oy, l, l * .42, a, 0, 7); x.fill(); } } }, [3, 2]);
+  const rindeTex = tex(128, 256, x => { const RT = rng(65); x.fillStyle = '#b9b9b9'; x.fillRect(0, 0, 128, 256);
+    for (let i = 0; i < 420; i++) { const v = 70 + Math.floor(RT() * 150); x.strokeStyle = `rgba(${v},${v},${v},.75)`; x.lineWidth = 1 + RT() * 3; const px = RT() * 128, py = RT() * 256, l = 14 + RT() * 50; x.beginPath(); x.moveTo(px, py); x.bezierCurveTo(px + (RT() - .5) * 8, py + l * .3, px + (RT() - .5) * 8, py + l * .7, px + (RT() - .5) * 6, py + l); x.stroke(); } }, [2, 5]);
+
+  // ---- Bäume: Kiefern aus Astschichten mit Nadeltextur, Laubbäume mit Blätterkronen
+  const nb = welt.baeume.length, jitterGeo = (geo, seed, st) => { const p = geo.attributes.position, RJ = rng(seed), merk = new Map();
+    for (let i = 0; i < p.count; i++) { const k = p.getX(i).toFixed(3) + p.getY(i).toFixed(3) + p.getZ(i).toFixed(3); let f = merk.get(k); if (!f) merk.set(k, f = 1 - st + RJ() * st * 2); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); }
+    // glatte Normalen: vom Mittelpunkt nach außen
+    const n = geo.attributes.normal, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return geo; };
+  const stammGeo = new THREE.CylinderGeometry(.72, 1.18, 1, 9, 1); stammGeo.translate(0, .5, 0);
+  const stammMat = new THREE.MeshLambertMaterial({ map: rindeTex });
+  const staemme = new THREE.InstancedMesh(stammGeo, stammMat, nb); staemme.castShadow = true; staemme.receiveShadow = true;
+  const stufeGeo = new THREE.ConeGeometry(1, 1, 11, 1, true); stufeGeo.translate(0, .5, 0);
+  const laubGeo = jitterGeo(new THREE.IcosahedronGeometry(1, 2), 33, .12);
+  const istLaub = b => b.k > .74, nadelMat = new THREE.MeshLambertMaterial({ map: nadelTex, alphaTest: .42, side: THREE.DoubleSide }), laubMat = new THREE.MeshLambertMaterial({ map: laubTex, alphaTest: .5, side: THREE.DoubleSide });
+  const TP = 7, TPA = 5; // Astschichten je Kiefer: Spielfläche und Kulisse
   // Kronen der Spielfläche getrennt, damit Zuschauer von oben hineinsehen können
-  const satz = liste => { const nl = liste.filter(istLaub).length, o = { nadel: new THREE.InstancedMesh(stufeGeo, nadelMat, Math.max(1, (liste.length - nl) * 4)), laub: new THREE.InstancedMesh(laubGeo, laubMat, Math.max(1, nl * 4)), ni: 0, li: 0 }; o.nadel.castShadow = o.laub.castShadow = true; o.nadel.frustumCulled = o.laub.frustumCulled = false; return o; };
-  const innen = satz(welt.baeume.slice(0, welt.nSpiel)), aussen = satz(welt.baeume.slice(welt.nSpiel)), nadel = { material: nadelMat };
+  const satz = (liste, tp, nl5) => { const nl = liste.filter(istLaub).length, o = { tp, nl5, nadel: new THREE.InstancedMesh(stufeGeo, nadelMat, Math.max(1, (liste.length - nl) * tp)), laub: new THREE.InstancedMesh(laubGeo, laubMat, Math.max(1, nl * nl5)), ni: 0, li: 0 }; o.nadel.castShadow = o.laub.castShadow = true; o.nadel.receiveShadow = o.laub.receiveShadow = true; o.nadel.frustumCulled = o.laub.frustumCulled = false; return o; };
+  const innen = satz(welt.baeume.slice(0, welt.nSpiel), TP, 5), aussen = satz(welt.baeume.slice(welt.nSpiel), TPA, 3), nadel = { material: nadelMat };
   welt.baeume.forEach((b, i) => {
     const y = hoehe(b.x, b.z), RB = rng(i * 7 + 3), lb = istLaub(b), S0 = i < welt.nSpiel ? innen : aussen;
     dummy.position.set(b.x, y - .3, b.z); dummy.rotation.set((RB() - .5) * .05, b.k * 6, (RB() - .5) * .05); dummy.scale.set(b.r, b.h * (lb ? .8 : 1) + .3, b.r); dummy.updateMatrix(); staemme.setMatrixAt(i, dummy.matrix);
-    staemme.setColorAt(i, lb ? farbe.setHex(0xb9b3a2).multiplyScalar(.8 + RB() * .3) : farbe.setHex(0x6a4f3a).multiplyScalar(.7 + RB() * .5));
+    staemme.setColorAt(i, lb ? farbe.setHex(0xe6e2d6).multiplyScalar(.85 + RB() * .2) : farbe.setHex(0x8a6a4e).multiplyScalar(.75 + RB() * .4));
     if (lb) {
-      const kr = 2 + RB() * 1.2; farbe.setHex(RB() < .5 ? 0x6b9440 : 0x7fa046).multiplyScalar(.8 + RB() * .3);
-      for (let t = 0; t < 4; t++) { const a = RB() * 6.28, o = t ? kr * .55 : 0; dummy.position.set(b.x + Math.cos(a) * o, y + b.h * (t ? .6 + RB() * .2 : .74), b.z + Math.sin(a) * o); dummy.rotation.set(RB() * 3, RB() * 6, 0); dummy.scale.set(kr * (t ? .7 : 1), kr * (t ? .6 : .85), kr * (t ? .7 : 1)); dummy.updateMatrix(); S0.laub.setMatrixAt(S0.li, dummy.matrix); S0.laub.setColorAt(S0.li, farbe); S0.li++; }
+      const kr = 2.1 + RB() * 1.2; farbe.setHex(RB() < .5 ? 0x56752f : 0x637f36).multiplyScalar(.85 + RB() * .3);
+      for (let t = 0; t < S0.nl5; t++) { const a = RB() * 6.28, o = t ? kr * .6 : 0; dummy.position.set(b.x + Math.cos(a) * o, y + b.h * (t ? .56 + RB() * .24 : .72), b.z + Math.sin(a) * o); dummy.rotation.set(RB() * 3, RB() * 6, 0); dummy.scale.set(kr * (t ? .68 : 1), kr * (t ? .58 : .85), kr * (t ? .68 : 1)); dummy.updateMatrix(); S0.laub.setMatrixAt(S0.li, dummy.matrix); S0.laub.setColorAt(S0.li, farbe); S0.li++; }
     } else {
-      const kr = 2.4 + RB() * 1.4; farbe.setHex(RB() < .5 ? 0x365a30 : 0x2f4f33).multiplyScalar(.85 + RB() * .4);
-      for (let t = 0; t < 4; t++) { dummy.position.set(b.x, y + b.h * (.5 + t * .125), b.z); dummy.rotation.set((RB() - .5) * .12, RB() * 6, (RB() - .5) * .12); const s = kr * (1 - t * .21); dummy.scale.set(s, b.h * (.22 + (t === 3 ? .08 : 0)), s); dummy.updateMatrix(); S0.nadel.setMatrixAt(S0.ni, dummy.matrix); S0.nadel.setColorAt(S0.ni, farbe); S0.ni++; }
+      const kr = 2.5 + RB() * 1.3; farbe.setHex(RB() < .5 ? 0x4c7040 : 0x416544).multiplyScalar(.9 + RB() * .35);
+      for (let t = 0; t < S0.tp; t++) { const u = t / (S0.tp - 1); dummy.position.set(b.x, y + b.h * (.42 + u * .5), b.z); dummy.rotation.set((RB() - .5) * .14, RB() * 6, (RB() - .5) * .14); const s = kr * (1 - u * .78) * (.9 + RB() * .2); dummy.scale.set(s, b.h * (.13 + u * .05) + s * .25, s); dummy.updateMatrix(); S0.nadel.setMatrixAt(S0.ni, dummy.matrix); S0.nadel.setColorAt(S0.ni, farbe); S0.ni++; }
     }
   });
   innen.nadel.count = innen.ni; innen.laub.count = innen.li; aussen.nadel.count = aussen.ni; aussen.laub.count = aussen.li;
   { // Ferner Wald bis zu den Hügeln, nur Kulisse
-    const NW = 3400, RW = rng(77), fs = new THREE.InstancedMesh(stammGeo, staemme.material, NW), fk = new THREE.InstancedMesh(stufeGeo, nadel.material, NW * 2); let n = 0;
+    const NW = 3000, RW = rng(77), fs = new THREE.InstancedMesh(stammGeo, stammMat, NW), fk = new THREE.InstancedMesh(stufeGeo, nadelMat, NW * 3); let n = 0;
     while (n < NW) { const r = Math.sqrt((K.R + 68) ** 2 + RW() * (640 ** 2 - (K.R + 68) ** 2)), a = RW() * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a), y = hoehe(x, z) + weitH(r, a), h = 13 + RW() * 8, kr = 3 + RW() * 2.2;
-      dummy.position.set(x, y - .3, z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(.32, h, .32); dummy.updateMatrix(); fs.setMatrixAt(n, dummy.matrix); fs.setColorAt(n, farbe.setHex(0x5a4636));
-      farbe.setHex(RW() < .5 ? 0x33562f : 0x2c4a30).multiplyScalar(.8 + RW() * .4);
-      for (let t = 0; t < 2; t++) { dummy.position.set(x, y + h * (.42 + t * .25), z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(kr * (1 - t * .35), h * .36, kr * (1 - t * .35)); dummy.updateMatrix(); fk.setMatrixAt(n * 2 + t, dummy.matrix); fk.setColorAt(n * 2 + t, farbe); }
+      dummy.position.set(x, y - .3, z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(.32, h, .32); dummy.updateMatrix(); fs.setMatrixAt(n, dummy.matrix); fs.setColorAt(n, farbe.setHex(0x8a6a4e));
+      farbe.setHex(RW() < .5 ? 0x4c7040 : 0x416544).multiplyScalar(.85 + RW() * .35);
+      for (let t = 0; t < 3; t++) { const s = kr * (1 - t * .3); dummy.position.set(x, y + h * (.4 + t * .2), z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(s, h * .24 + s * .25, s); dummy.updateMatrix(); fk.setMatrixAt(n * 3 + t, dummy.matrix); fk.setColorAt(n * 3 + t, farbe); }
       n++; }
     fs.frustumCulled = fk.frustumCulled = false; szene.add(fs, fk);
   }
   const kronen = new THREE.Group(); kronen.add(innen.nadel, innen.laub); szene.add(staemme, kronen, aussen.nadel, aussen.laub);
 
-  // ---- Büsche: dunkler Kern und Blätterkarten außen herum
-  const blattTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), RT = rng(17); for (let i = 0; i < 70; i++) { const px = 12 + RT() * 104, py = 14 + RT() * 104, d = Math.hypot(px - 64, py - 70); if (d > 58) continue; const v = 150 + Math.floor(RT() * 105); x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.ellipse(px, py, 5 + RT() * 6, 2.5 + RT() * 3, RT() * 3.14, 0, 7); x.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; })();
-  const buschGeo = jitterGeo(new THREE.IcosahedronGeometry(1, 1), 11, .2), kartenGeo = bueschelGeo();
-  const buesche = new THREE.InstancedMesh(buschGeo, new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), welt.buesche.length); buesche.castShadow = true; buesche.receiveShadow = true;
-  const blaetter = new THREE.InstancedMesh(kartenGeo, new THREE.MeshLambertMaterial({ map: blattTex, alphaTest: .5 }), welt.buesche.length * 4); blaetter.frustumCulled = false;
+  // ---- Büsche: Blätterkugel und Zweigkarten außen herum
+  const blattTex = tex(128, 128, x => { const RT = rng(17); for (let i = 0; i < 150; i++) { const px = 8 + RT() * 112, py = 10 + RT() * 112, d = Math.hypot(px - 64, py - 72); if (d > 60) continue; const v = 120 + Math.floor(RT() * 135); x.fillStyle = `rgb(${v * .78 | 0},${v},${v * .55 | 0})`; x.beginPath(); x.ellipse(px, py, 4 + RT() * 4, 1.8 + RT() * 2, RT() * 3.14, 0, 7); x.fill(); } });
+  const buschGeo = jitterGeo(new THREE.IcosahedronGeometry(1, 2), 11, .14), kartenGeo = bueschelGeo();
+  const buesche = new THREE.InstancedMesh(buschGeo, laubMat, welt.buesche.length); buesche.castShadow = true; buesche.receiveShadow = true;
+  const blaetter = new THREE.InstancedMesh(kartenGeo, new THREE.MeshLambertMaterial({ map: blattTex, alphaTest: .5 }), welt.buesche.length * 6); blaetter.frustumCulled = false; blaetter.receiveShadow = true;
   welt.buesche.forEach((b, i) => {
     const y = hoehe(b.x, b.z), RB = rng(i * 5 + 1);
-    dummy.position.set(b.x, y + b.h * .38, b.z); dummy.rotation.set(b.k, b.k * 9, 0); dummy.scale.set(b.r * .82, b.h * .52, b.r * .82); dummy.updateMatrix();
-    buesche.setMatrixAt(i, dummy.matrix); buesche.setColorAt(i, pal(.62));
-    for (let k = 0; k < 4; k++) { const a = RB() * 6.28, o = k ? b.r * .45 : 0, s = b.r * (k ? 1.5 : 2.1); dummy.position.set(b.x + Math.cos(a) * o, y - .05, b.z + Math.sin(a) * o); dummy.rotation.set((RB() - .5) * .3, RB() * 3.14, (RB() - .5) * .3); dummy.scale.set(s, b.h * (k ? .95 : 1.25), s); dummy.updateMatrix(); blaetter.setMatrixAt(i * 4 + k, dummy.matrix); blaetter.setColorAt(i * 4 + k, pal(.95)); }
+    dummy.position.set(b.x, y + b.h * .4, b.z); dummy.rotation.set(b.k, b.k * 9, 0); dummy.scale.set(b.r * .9, b.h * .56, b.r * .9); dummy.updateMatrix();
+    buesche.setMatrixAt(i, dummy.matrix); buesche.setColorAt(i, pal(1.05));
+    for (let k = 0; k < 6; k++) { const a = RB() * 6.28, o = k ? b.r * .55 : 0, s = b.r * (k ? 1.3 : 2); dummy.position.set(b.x + Math.cos(a) * o, y - .05, b.z + Math.sin(a) * o); dummy.rotation.set((RB() - .5) * .4, RB() * 3.14, (RB() - .5) * .4); dummy.scale.set(s, b.h * (k ? .9 : 1.25), s); dummy.updateMatrix(); blaetter.setMatrixAt(i * 6 + k, dummy.matrix); blaetter.setColorAt(i * 6 + k, pal(1.15)); }
   });
   szene.add(buesche, blaetter);
 
@@ -144,10 +162,10 @@ export function baueSzene(canvas, welt) {
   szene.add(farn);
 
   // ---- Felsen
-  const felsen = new THREE.InstancedMesh(jitterGeo(new THREE.DodecahedronGeometry(1, 1), 41, .14), new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), welt.felsen.length); felsen.castShadow = true; felsen.receiveShadow = true;
+  const felsen = new THREE.InstancedMesh(jitterGeo(new THREE.IcosahedronGeometry(1, 2), 41, .13), new THREE.MeshLambertMaterial({ map: rindeTex }), welt.felsen.length); felsen.castShadow = true; felsen.receiveShadow = true;
   welt.felsen.forEach((f, i) => {
     dummy.position.set(f.x, hoehe(f.x, f.z) + f.r * .3, f.z); dummy.rotation.set(f.k * 3, f.k * 7, f.k); dummy.scale.set(f.r, f.r * .85, f.r); dummy.updateMatrix();
-    felsen.setMatrixAt(i, dummy.matrix); felsen.setColorAt(i, farbe.setHex(0x7b7a70).multiplyScalar(.8 + f.k * .35));
+    felsen.setMatrixAt(i, dummy.matrix); felsen.setColorAt(i, farbe.setHex(0xa8a69a).multiplyScalar(.8 + f.k * .35));
   });
   szene.add(felsen);
 
@@ -303,28 +321,42 @@ export const ANZUG_FARBEN = {
   herbst: [0x7a5a2c, 0x8a6a34, 0x5d6a30, 0x94552a, 0x6b4a26],
   moor: [0x4a4a34, 0x55523a, 0x3d4230, 0x60583c],
 };
-const figMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const figMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+let faserMat = null;
+function faserMaterial() {
+  if (faserMat) return faserMat;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), RT = rng(71); x.lineCap = 'round';
+  for (let i = 0; i < 26; i++) { const v = 130 + Math.floor(RT() * 125); x.strokeStyle = `rgb(${v},${v},${v})`; x.lineWidth = 1.4 + RT() * 2.2; let px = 4 + RT() * 56; const L = 60 + RT() * 68; x.beginPath(); x.moveTo(px, 0); for (let s = 12; s < L; s += 12) { px += (RT() - .5) * 9; x.lineTo(px, s); } x.stroke(); }
+  x.fillStyle = '#9a9a9a'; x.fillRect(0, 0, 64, 10);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  return faserMat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .4, vertexColors: true, side: THREE.DoubleSide });
+}
+const figDeko = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const rotMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.BackSide, transparent: true, opacity: .6, depthTest: false, depthWrite: false });
 export function baueFigur(seed, look) {
   const R = rng(seed + 99), P = ANZUG_FARBEN[look && look.f] || ANZUG_FARBEN.wald, deko = (look && look.d) || [];
   const f = () => new THREE.Color(P[Math.floor(R() * P.length)]).multiplyScalar(.7 + R() * .45), fx = hex => new THREE.Color(hex).multiplyScalar(.8 + R() * .35);
   const box = new THREE.BoxGeometry(1, 1, 1), kug = new THREE.IcosahedronGeometry(1, 1), blatt = new THREE.PlaneGeometry(1, 1), kegel = new THREE.ConeGeometry(1, 1, 5);
-  const zyl = new THREE.CylinderGeometry(1, 1, 1, 8), streifen = (liste, n, x0, x1, y0, y1, rad) => { for (let i = 0; i < n; i++) { const a = R() * 6.2832, y = y0 + R() * (y1 - y0), rr = rad * (.85 + R() * .4), l = .2 + R() * .3; liste.push({ g: blatt, m: M4(x0 + R() * (x1 - x0) + Math.cos(a) * rr, y - l * .3, Math.sin(a) * rr * .8, (R() - .5) * .5, Math.PI / 2 - a + (R() - .5), (R() - .5) * .5, .05 + R() * .06, l, 1), c: f() }); } };
+  const zyl = new THREE.CylinderGeometry(1, 1, 1, 8), streifen = (liste, n, x0, x1, y0, y1, rad) => { for (let i = 0; i < n; i++) { const a = R() * 6.2832, y = y0 + R() * (y1 - y0), rr = rad * (.85 + R() * .4), l = .2 + R() * .3; const l2 = l * 1.5; liste.push({ g: blatt, m: M4(x0 + R() * (x1 - x0) + Math.cos(a) * rr, y - l2 * .3, Math.sin(a) * rr * .8, (R() - .5) * .6, Math.PI / 2 - a + (R() - .5), (R() - .5) * .5, .14 + R() * .12, l2, 1), c: f() }); } };
+  const fasernB = [], fasernO = [];
   const beine = [{ g: zyl, m: M4(-.13, .4, 0, 0, 0, 0, .1, .8, .11), c: f() }, { g: zyl, m: M4(.13, .4, 0, 0, 0, 0, .1, .8, .11), c: f() }, { g: box, m: M4(-.13, .04, .06, 0, 0, 0, .13, .09, .28), c: fx(0x2c2a22) }, { g: box, m: M4(.13, .04, .06, 0, 0, 0, .13, .09, .28), c: fx(0x2c2a22) }];
-  streifen(beine, 34, -.13, -.13, .12, .85, .13); streifen(beine, 34, .13, .13, .12, .85, .13);
+  streifen(fasernB, 30, -.13, -.13, .12, .85, .13); streifen(fasernB, 30, .13, .13, .12, .85, .13);
   const ober = [{ g: zyl, m: M4(0, .36, 0, 0, 0, 0, .25, .72, .17), c: f() }, { g: kug, m: M4(0, .9, 0, 0, 0, 0, .15, .17, .16), c: f() }, { g: kug, m: M4(0, .76, -.02, 0, 0, 0, .27, .16, .2), c: f() },
     { g: zyl, m: M4(-.32, .4, 0, 0, 0, .1, .075, .64, .08), c: f() }, { g: zyl, m: M4(.32, .4, 0, 0, 0, -.1, .075, .64, .08), c: f() }];
-  streifen(ober, 90, 0, 0, .05, .8, .27); streifen(ober, 26, 0, 0, .82, 1.08, .17); streifen(ober, 20, -.32, -.32, .15, .75, .1); streifen(ober, 20, .32, .32, .15, .75, .1);
+  streifen(fasernO, 80, 0, 0, .05, .85, .27); streifen(fasernO, 26, 0, 0, .86, 1.12, .17); streifen(fasernO, 18, -.32, -.32, .15, .78, .1); streifen(fasernO, 18, .32, .32, .15, .78, .1);
+  const dekoB = [], dekoO = [];
   // Schmuck aus der Karte: ragt aus dem Rücken (liegend nach oben)
-  const ruecken = (n, fn) => { for (let i = 0; i < n; i++) { const x = (R() - .5) * .5, y = -.7 + R() * 1.7; (y < 0 ? beine : ober).push(fn(x, y < 0 ? y + .8 : y)); } };
+  const ruecken = (n, fn) => { for (let i = 0; i < n; i++) { const x = (R() - .5) * .5, y = -.7 + R() * 1.7; (y < 0 ? dekoB : dekoO).push(fn(x, y < 0 ? y + .8 : y)); } };
   if (deko.includes('gras')) ruecken(18, (x, y) => { const l = .35 + R() * .35; return { g: blatt, m: M4(x, y, -.14 - l / 2, -Math.PI / 2 + (R() - .5) * .7, 0, R() * 3, .05, l, 1), c: fx(R() < .5 ? 0x8a9a4a : 0x6e8440) }; });
   if (deko.includes('kiefer')) ruecken(9, (x, y) => ({ g: kegel, m: M4(x, y, -.2, (R() - .5) * 1.2, R() * 6, Math.PI / 2 + (R() - .5), .07, .42, .07), c: fx(0x2f4a2b) }));
   if (deko.includes('farn')) ruecken(8, (x, y) => ({ g: blatt, m: M4(x, y, -.28, -Math.PI / 2 + (R() - .5), R() - .5, R() * 6, .22, .45, 1), c: fx(0x4f7a2f) }));
   if (deko.includes('laub')) ruecken(22, (x, y) => ({ g: blatt, m: M4(x * 1.1, y, -.17 - R() * .08, -Math.PI / 2 + (R() - .5) * 1.4, 0, R() * 6, .13, .13, 1), c: fx(R() < .5 ? 0x8a6a34 : 0xa38a3a) }));
   if (deko.includes('aeste')) ruecken(7, (x, y) => ({ g: box, m: M4(x, y, -.2, (R() - .5) * .8, R() * 6, Math.PI / 2 + (R() - .5) * .8, .03, .55 + R() * .3, .03), c: fx(0x5b4a3a) }));
-  const grp = new THREE.Group(), k = new THREE.Group(), gb = verschmelze(beine), go = verschmelze(ober), mb = new THREE.Mesh(gb, figMat), og = new THREE.Group(), mo = new THREE.Mesh(go, figMat);
+  const dekoMat = figDeko, grp = new THREE.Group(), k = new THREE.Group(), gb = verschmelze(beine), go = verschmelze(ober), mb = new THREE.Mesh(gb, figMat), og = new THREE.Group(), mo = new THREE.Mesh(go, figMat);
+  const gfb = verschmelze(fasernB.concat(dekoB.length ? [] : [])), gfo = verschmelze(fasernO), fb = new THREE.Mesh(gfb, faserMaterial()), fo = new THREE.Mesh(gfo, faserMaterial());
+  const extra = []; if (dekoB.length) { const m = new THREE.Mesh(verschmelze(dekoB), dekoMat); k.add(m); extra.push(m.geometry); } if (dekoO.length) { const m = new THREE.Mesh(verschmelze(dekoO), dekoMat); og.add(m); extra.push(m.geometry); }
   const rb = new THREE.Mesh(gb, rotMat), ro = new THREE.Mesh(go, rotMat); rb.scale.setScalar(1.12); ro.scale.setScalar(1.12); rb.renderOrder = ro.renderOrder = 8; rb.visible = ro.visible = false;
-  og.add(mo, ro); og.position.y = .8; k.add(mb, rb, og); grp.add(k);
+  og.add(mo, ro, fo); og.position.y = .8; k.add(mb, rb, fb, og); grp.add(k);
   let aktuell = -1, tot = false;
   function haltung(h) {
     h = h === 2 ? 2 : 0; if (h === aktuell) return; aktuell = h;
@@ -333,7 +365,7 @@ export function baueFigur(seed, look) {
     else if (h === 0) { k.rotation.x = Math.PI / 2; k.position.set(0, .2, -.9); }
   }
   haltung(0);
-  return { grp, haltung, setzeTot(v) { if (tot !== v) { tot = v; const a = aktuell; aktuell = -1; haltung(a); } }, umrandung(v) { rb.visible = ro.visible = v; }, weg() { gb.dispose(); go.dispose(); } };
+  return { grp, haltung, setzeTot(v) { if (tot !== v) { tot = v; const a = aktuell; aktuell = -1; haltung(a); } }, umrandung(v) { rb.visible = ro.visible = v; }, weg() { gb.dispose(); go.dispose(); gfb.dispose(); gfo.dispose(); extra.forEach(e => e.dispose()); } };
 }
 
 // ---------------------------------------------------------------- Gewehr

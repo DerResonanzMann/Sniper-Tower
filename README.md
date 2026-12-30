@@ -1,10 +1,65 @@
 # Sniper Tower
 
-Play: https://derresonanzmann.github.io/Sniper-Tower/
+**Play in your browser: https://derresonanzmann.github.io/Sniper-Tower/**
 
-Browser game: one shooter in a tower, everyone else crawls through the forest in ghillie suits.
-Solo against bots or online with up to 8 players via invite link. Version 0.4.0 (prototype).
+A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-- `index.html`, `spiel.js` (client, UI, network), `grafik.js` (Three.js scene), `logik.js` (rules, world, bots), `ton.js` (sounds)
-- `lib/`: three.js (MIT) and PeerJS (MIT)
-- Tests: `node test/sim.mjs` simulates full matches with bots.
+Version 0.5.0 (prototype)
+
+## How a match works
+
+1. **Lobby.** The sniper is drawn at random.
+2. **Start point.** Sneakers pick a free start point in the outer zone on the 3D map and see where their team starts. The sniper is blind.
+3. **Hide (15 s).** Sneakers crawl and hide. Each round they may advance one zone.
+4. **Search (30 s, 5 shots).** The sniper looks through the scope. Every hit is a kill. Sneakers lie still.
+5. **Final.** When a sneaker reaches the last zone, the sniper is warned and gets only 10 seconds. If a sneaker survives there, the sneakers win.
+
+The sniper wins by finding everyone, or when nobody has reached the tower after 8 rounds.
+
+## Rules worth knowing
+
+- **Crawling:** slow is silent and leaves no trail. Fast is loud and leaves a trail in the grass.
+- **Branches:** crawling through a bush snaps a branch. The blind sniper hears the direction on his compass.
+- **Watched area:** from round 2 the sniper marks a 45° wedge. Anyone still inside when the timer ends is exposed, gets a red outline and may get up and sprint until they are out.
+- **Lens flare:** the scope glints at the tower when the sniper looks your way.
+- **Spectating:** eliminated players see the sniper's field of view and can zoom and move the camera.
+
+## Points
+
+| Event | Points |
+| --- | --- |
+| Sniper: each hit | 5 |
+| Sneaker: each zone survived | 2 |
+| Sneaker: first in the last zone | 5 |
+
+Spend points in the **locker** (suit colours, grass and branches) and at the **weapon table** (camo, muzzle, scope, charm). They are saved in your browser.
+
+## Controls
+
+| | Keyboard and mouse | Controller | Touch |
+| --- | --- | --- | --- |
+| Crawl | WASD | Left stick | Left half of the screen |
+| Look | Mouse | Right stick | Drag |
+| Crawl faster | Shift | RB | Button |
+| Ready | Enter | Start | Button |
+| Fire | Left click or Space | RT | Button |
+| Scope zoom | Wheel or Q | LT | Button |
+| Camera zoom | Wheel, + and − | | + and − buttons |
+
+## Languages
+
+German and English, switchable in the menu.
+
+## Tech
+
+Plain JavaScript modules, no build step.
+
+- `index.html`, `spiel.js`: page, UI, input, network
+- `grafik.js`: Three.js scene, all models and textures are generated in code
+- `logik.js`: rules, world and bots (runs in Node too)
+- `ton.js`: sounds, synthesised with Web Audio
+- `lib/`: [three.js](https://threejs.org) (MIT) and [PeerJS](https://peerjs.com) (MIT)
+
+Run locally with any static server, for example `python3 -m http.server`. `node test/sim.mjs` simulates full matches with bots.
+
+Online play connects players directly through PeerJS. The player who opens the lobby is the host and has to stay in the game.
