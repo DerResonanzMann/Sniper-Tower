@@ -4,7 +4,7 @@ import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius,
 import { ton } from './ton.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.11.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);

@@ -247,8 +247,8 @@ export function baueSzene(canvas, welt) {
   const richtSchilder = [];
   function setzeRichtungen(namen) { // [N, NO, O, SO, S, SW, W, NW]
     for (const s of richtSchilder) { ueber.remove(s); s.material.map.dispose(); s.material.dispose(); } richtSchilder.length = 0;
-    for (const r of [...K.GR, K.R]) for (let i = 0; i < 8; i++) {
-      const haupt = i % 2 === 0; if (!haupt && r !== K.R) continue;
+    for (const r of [K.GR[K.GR.length - 1]]) for (let i = 0; i < 8; i++) { // nur am Ring der letzten Zone vor dem Turm
+      const haupt = i % 2 === 0;
       const a = i * Math.PI / 4, x = Math.sin(a) * r, z = -Math.cos(a) * r, s = schild(namen[i], haupt ? '#f6efc6' : '#cfc79a');
       const g = r * (haupt ? .5 : .36); s.scale.set(g, g / 8, 1); s.material.opacity = .8; s.position.set(x, hoehe(x, z) + 1.2 + g / 16, z); ueber.add(s); richtSchilder.push(s);
     }
