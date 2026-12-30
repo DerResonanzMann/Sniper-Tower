@@ -5,7 +5,7 @@ import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.22.0';
+export const VERSION = '0.23.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -777,8 +777,8 @@ function bild(jetzt) {
     f.tag.visible = sichtbar && (darfSehen || leiche) && (ueber || id !== ich);
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche || modus === 'frei' ? 2.6 : 1.5), f.z); const sk = ueber ? 4.5 : modus === 'frei' ? 1.5 : .7; f.tag.scale.set(6.4 * sk, .8 * sk, 1);
   }
-  G.setzeDruck(druck); if (!film) G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden');
-  G.turmSichtbar(modus !== 'sniper');
+  G.setzeDruck(druck); if (!film) G.setzeSchuetze(Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus !== 'laden' && modus !== 'sniper');
+  G.turmSichtbar(true);
   G.ueber.visible = ueber || modus === 'sniper'; G.zonenAnsicht(ueber, modus === 'sniper' ? .24 : .9); G.nebel(ueber, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }

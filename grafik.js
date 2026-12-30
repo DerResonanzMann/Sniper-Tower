@@ -175,11 +175,11 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
 
   // ---- Gras (bei allen gleich, keine Einstellung schaltet es ab)
   const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 }, windU = { value: 1 }, druckU = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) };
-  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.uniforms.uWind = windU; sh.vertexShader = 'uniform float uWind;\nuniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0; vec2 weg = vec2(0.0);\n for (int i = 0; i < 16; i++) { float dd = distance(ipos, uDruck[i].xy); druck = min(druck, mix(1.0, smoothstep(0.3, 1.3, dd), uDruck[i].z)); weg += uDruck[i].z * normalize(ipos - uDruck[i].xy + vec2(0.001)) * (1.0 - smoothstep(0.6, 2.6, dd)); }\n transformed.y *= mix(0.22, 1.0, druck);\n transformed.xz += weg * position.y * (0.55 + 0.12 * sin(uZeit * 9.0 + ipos.x * 3.0));\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * uWind * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * uWind * position.y;\n#endif'); };
+  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.uniforms.uWind = windU; sh.vertexShader = 'uniform float uWind;\nuniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0; vec2 weg = vec2(0.0);\n for (int i = 0; i < 16; i++) { float dd = distance(ipos, uDruck[i].xy); druck = min(druck, mix(1.0, smoothstep(0.3, 1.3, dd), uDruck[i].z)); weg += uDruck[i].z * normalize(ipos - uDruck[i].xy + vec2(0.001)) * (1.0 - smoothstep(0.6, 2.6, dd)); }\n transformed.y *= mix(0.22, 1.0, druck);\n transformed.xz += weg * position.y * (0.55 + 0.12 * sin(uZeit * 9.0 + ipos.x * 3.0));\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * uWind * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * uWind * position.y;\n { vec3 zk = cameraPosition - (modelMatrix * vec4(ipos.x, 0.0, ipos.y, 1.0)).xyz; transformed *= 1.0 - smoothstep(0.7, 0.92, abs(normalize(zk).y)); }\n#endif'); };
   const N1 = Math.min(125000, Math.round(76000 * (K.R / 92) ** 2)), N2 = 16000, N3 = 11000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2 + N3);
   let gi = 0;
   const setze = (x, z) => {
-    const h = gras(x, z) * (.8 + R() * .4) * .85 * (KT === 'winter' && R() < .74 ? 0 : 1), b = .9 + R() * .8; // Gras niedriger, damit liegende Schleicher herausragen
+    const h = gras(x, z) * (.8 + R() * .4) * (KT === 'winter' ? 1.25 : .85) * (KT === 'winter' && R() < .8 ? 0 : 1), b = .9 + R() * .8; // Gras niedriger, damit liegende Schleicher herausragen
     dummy.position.set(x, hoehe(x, z) - .03, z); dummy.rotation.set(0, R() * 3.14, 0); dummy.scale.set(b, h, b); dummy.updateMatrix();
     grasM.setMatrixAt(gi, dummy.matrix); const rg = region(x, z), P2 = KT === 'steppe' ? ANZUG_FARBEN.trocken : KT === 'winter' ? ANZUG_FARBEN.schneegras : rg > .38 ? ANZUG_FARBEN.trocken : rg < -.42 ? ANZUG_FARBEN.kiefer : PAL;
     grasM.setColorAt(gi, farbe.setHex(P2[Math.floor(R() * P2.length)]).multiplyScalar((R() < .12 ? 1.2 : 1) * (.8 + R() * .35))); gi++;
@@ -290,20 +290,16 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const spurMat = new THREE.MeshLambertMaterial({ map: grasMat.map, alphaTest: .4 });
   const spuren = new THREE.InstancedMesh(bGeo, spurMat, 1600); spuren.count = 0; spuren.frustumCulled = false; szene.add(spuren);
   function setzeSpuren(liste) {
-    const n = Math.min(liste.length, 1600); rillen.count = 0;
-    if (KT !== 'wald') { // Schnee und Sand: durchgehende Kriechrinne je Spieler
-      const pos = [], col = [], idx = [], je = new Map(), c0 = KT === 'winter' ? [.36, .44, .66] : [.2, .14, .07], c1 = KT === 'winter' ? [.52, .6, .8] : [.3, .22, .12];
+    const n = Math.min(liste.length, 1600);
+    // Spurkarte neu malen: gepresster Boden als weiche Linien je Spieler. Der Bodenshader dunkelt dort ab und kippt die Normalen, so wirkt die Rinne plastisch und wird richtig beleuchtet.
+    { const f = SPG / (2 * SPR), je = new Map(); spurX.filter = 'none'; spurX.globalCompositeOperation = 'source-over'; spurX.fillStyle = '#000'; spurX.fillRect(0, 0, SPG, SPG); spurX.lineCap = spurX.lineJoin = 'round';
       for (let i = 0; i < n; i++) { const e = liste[i], k = e[3] == null ? 'x' : e[3]; if (!je.has(k)) je.set(k, []); je.get(k).push(e); }
-      for (const pfad of je.values()) for (let i = 0; i < pfad.length; i++) {
-        const a = pfad[Math.max(0, i - 1)], b = pfad[Math.min(pfad.length - 1, i + 1)], p = pfad[i]; let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-        const sprung = i > 0 && Math.hypot(p[0] - pfad[i - 1][0], p[1] - pfad[i - 1][1]) > 3.2, basis = pos.length / 3, w = .46;
-        for (let q = 0; q < 5; q++) { const o = (q - 2) / 2 * w, x = p[0] - dz * o, z = p[1] + dx * o, mitte = q === 2, rand = q === 0 || q === 4; pos.push(x, hoehe(x, z) + .22, z); const c = mitte ? c0 : c1; col.push(c[0], c[1], c[2], rand ? 0 : mitte ? .95 : .75); }
-        if (i > 0 && !sprung) for (let q = 0; q < 4; q++) { const u = basis - 5 + q, v = basis + q; idx.push(u, v, u + 1, u + 1, v, v + 1); }
-      }
-      rinne.geometry.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); rinne.geometry = g; spuren.count = 0; return; }
+      for (const [breite, alpha, blur] of [[1.5, .4, 2.5], [.7, .95, .8]]) { try { spurX.filter = `blur(${blur}px)`; } catch (e) { } spurX.strokeStyle = `rgba(255,255,255,${alpha})`; spurX.lineWidth = Math.max(1.6, breite * f);
+        for (const pfad of je.values()) { spurX.beginPath(); for (let i = 0; i < pfad.length; i++) { const px = (pfad[i][0] + SPR) * f, pz = (pfad[i][1] + SPR) * f, sprung = i === 0 || Math.hypot(pfad[i][0] - pfad[i - 1][0], pfad[i][1] - pfad[i - 1][1]) > 3.2; if (sprung) { spurX.moveTo(px, pz); spurX.lineTo(px + .01, pz); } else spurX.lineTo(px, pz); } spurX.stroke(); } }
+      spurX.filter = 'none'; spurTex.needsUpdate = true; if (KT !== 'wald') { spuren.count = 0; return; } }
     for (let i = 0; i < n; i++) {
       const [x, z, s] = liste[i], stark = s === 2;
-      dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 2.3 : 1.7, stark ? .42 : .3, stark ? 2.3 : 1.7); dummy.updateMatrix();
+      dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 2.3 : 1.7, stark ? .42 : .3, stark ? 2.3 : 1.7); if (s === 0) dummy.scale.setScalar(0); dummy.updateMatrix();
       spuren.setMatrixAt(i, dummy.matrix); spuren.setColorAt(i, farbe.setHex(stark ? 0x3a3a22 : 0x4c4c2c));
     }
     spuren.count = n; spuren.instanceMatrix.needsUpdate = true; if (spuren.instanceColor) spuren.instanceColor.needsUpdate = true;
@@ -365,7 +361,15 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     const mg = verschmelze(teile.map(t => ({ g: t.g, m: t.m }))); const mauer = new THREE.Mesh(mg, new THREE.MeshLambertMaterial({ map: mtx })); mauer.castShadow = true; mauer.receiveShadow = true; szene.add(mauer);
   }
   // ---- Kriechspuren in Schnee und Sand: flache, dunklere Mulden
-  const rillen = { count: 0 }, rinne = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); rinne.frustumCulled = false; rinne.renderOrder = 2; szene.add(rinne);
+  const SPG = 1024, SPR = K.R + 4, spurC = document.createElement('canvas'); spurC.width = spurC.height = SPG; const spurX = spurC.getContext('2d', { willReadFrequently: false }); spurX.fillStyle = '#000'; spurX.fillRect(0, 0, SPG, SPG);
+  const spurTex = new THREE.CanvasTexture(spurC); spurTex.flipY = false; spurTex.generateMipmaps = false; spurTex.minFilter = THREE.LinearFilter; spurTex.magFilter = THREE.LinearFilter;
+  const spurU = { value: spurTex }, spurM = { value: new THREE.Vector3(1 / (2 * SPR), KT === 'winter' ? .62 : .5, KT === 'winter' ? 2.6 : 2) }, spurF = { value: KT === 'winter' ? new THREE.Color(.6, .68, .9) : KT === 'steppe' ? new THREE.Color(.62, .5, .36) : new THREE.Color(.5, .42, .34) };
+  function spurShader(mat) { mat.onBeforeCompile = sh => { sh.uniforms.uSpur = spurU; sh.uniforms.uSpurM = spurM; sh.uniforms.uSpurF = spurF;
+    sh.vertexShader = 'varying vec2 vSpurXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSpurXZ = position.xz;');
+    sh.fragmentShader = 'uniform sampler2D uSpur;\nuniform vec3 uSpurM;\nuniform vec3 uSpurF;\nvarying vec2 vSpurXZ;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n vec2 suv = vSpurXZ * uSpurM.x + .5; float sd = texture2D(uSpur, suv).r; diffuseColor.rgb *= mix(vec3(1.0), uSpurF, sd * uSpurM.y);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float se = 1.4 / 1024.0; float sgx = texture2D(uSpur, suv + vec2(se, 0.0)).r - texture2D(uSpur, suv - vec2(se, 0.0)).r; float sgz = texture2D(uSpur, suv + vec2(0.0, se)).r - texture2D(uSpur, suv - vec2(0.0, se)).r; normal = normalize(normal + (viewMatrix * vec4(sgx, 0.0, sgz, 0.0)).xyz * uSpurM.z); }'); }; mat.needsUpdate = true; return mat; }
+  spurShader(boden.material);
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden
   const schwadenTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
   const schwadenMat = new THREE.MeshBasicMaterial({ map: schwadenTex, color: 0xe8eef2, transparent: true, opacity: .11, depthWrite: false, side: THREE.DoubleSide }), NSW = 170, schwaden = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), schwadenMat, NSW), schwadenGr = new THREE.Group();
@@ -406,7 +410,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     akt.geometry.attributes.position.needsUpdate = true;
   }
   const vW = new THREE.Vector3();
-  return { setzeWetter, setzeTageszeit, _n: { zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { setzeWetter, setzeTageszeit, _n: { spurShader, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur

@@ -52,10 +52,12 @@ export function baueWaffenModell(cfg) {
   if (id === 'alligator' && (!cfg.t || cfg.t === 'schwarz')) cfg = Object.assign({}, cfg, { t: 'oliv' }); // Oliv ist die Standardtarnung der Snipex Alligator
   const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz';
   quelle.traverse(o => { if (!o.isMesh) return; o.castShadow = false; const m = o.material = o.material.clone(); m.metalness = .2; m.roughness = .75; const hell = m.color.r * .3 + m.color.g * .6 + m.color.b * .1;
-    if (hell > .5) m.color.setHex(0x1c1e20); // helles Zielfernrohr dunkel färben
+    if (hell > .5) m.color.setHex(0x30353a); // helles Zielfernrohr dunkel färben
     else if (hatTarn && hell > .028 && (cfg.t === 'wald' || cfg.t === 'sand')) { m.map = tarnMuster(cfg.t === 'wald' ? 'fleck' : 'wueste'); m.color.setRGB(1, 1, 1); o.geometry = musterUV(o.geometry, 55 / (WAFFEN[id].laenge / gr.x * 100)); }
     else if (hatTarn && hell > .028) m.color.setHex(tarn[0]); else if (hatTarn && (cfg.t === 'gold' || cfg.t === 'geschenk')) m.color.setHex(cfg.t === 'geschenk' ? tarn[0] : tarn[1]);
-    else m.color.multiplyScalar(2.2); });
+    else m.color.multiplyScalar(3.2);
+    if (!m.map && Math.max(m.color.r, m.color.g, m.color.b) < .1) m.color.setRGB(.1, .105, .115);
+    m.emissive.copy(m.color).multiplyScalar(.3); if (m.map) m.emissiveMap = m.map; });
   quelle.position.set(-(box.min.x + gr.x * .36), -(box.min.y + gr.y * .42), -(box.min.z + box.max.z) / 2);
   const dreh = new THREE.Group(); dreh.add(quelle); dreh.scale.setScalar(s); dreh.rotation.y = Math.PI / 2; g.add(dreh);
   const vorn = gr.x * .64 * s, laufY = gr.y * .12 * s, dunkel = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .6 });

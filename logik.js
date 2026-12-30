@@ -208,7 +208,7 @@ export class Partie {
     bewege(this.w, p, 0, 0, K.GR[0]);
   }
   zuBewegen() {
-    this.runde++; this.phase = 'bewegen'; this.t = K.T_MOVE; this.spuren = karteAkt !== 'wald' ? this.spuren.slice(-1400) : []; this.laerm = []; this.sek = null; this.finale = false;
+    this.runde++; this.phase = 'bewegen'; this.t = K.T_MOVE; this.spuren = this.spuren.slice(-1400); this.laerm = []; this.sek = null; this.finale = false;
     this.sekBot = K.T_MOVE - 1 - this.Z() * 3;
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
@@ -284,7 +284,7 @@ export class Partie {
     const b = buschBei(this.w, p.x, p.z), bi = b ? b.i : -1;
     if (bi >= 0 && bi !== p.busch) this.laermEreignis(p, 2);
     p.busch = bi;
-    if (!schnell && karteAkt !== 'wald') { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // in Schnee und Sand hinterlässt auch langsames Kriechen eine Spur
+    if (!schnell) { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // in Schnee und Sand hinterlässt auch langsames Kriechen eine Spur
     if (schnell) {
       p.weg += weg; if (p.weg > (karteAkt !== 'wald' ? .7 : 1.3)) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id }); }
       p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); }
@@ -403,7 +403,7 @@ export class Partie {
     const L = [];
     for (const p of this.lebende()) {
       const c = deckung(this.w, p.x, p.z, 0), dist = Math.hypot(p.x, p.z), a = Math.atan2(p.z, p.x);
-      let spur = 0; for (const s of this.spuren) if (s.id === p.id && Math.hypot(s.x - p.x, s.z - p.z) < 4) spur = .3;
+      let spur = 0; for (const s of this.spuren) if (s.s > 0 && s.id === p.id && Math.hypot(s.x - p.x, s.z - p.z) < 4) spur = .3;
       let ohr = 0; for (const l of this.laerm) if (Math.abs(wDiff(l.w, a)) < .35) ohr = Math.max(ohr, l.s === 2 ? .2 : .1);
       const sicht = p.auf ? .95 : c >= 1 ? (spur + ohr) * .25 : klemme(.06 + (1 - c) * .7 + spur + ohr + (1 - dist / K.R) * .25, 0, .93);
       if (this.Z() < sicht) L.push({ p, sicht, c });
