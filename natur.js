@@ -3,6 +3,7 @@
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { K, hoehe, rng } from './logik.js';
+import { weissTextur } from './modelle.js';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -80,8 +81,8 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
 
   // ---- Baumkronen aus fotorealen Zweigkarten
   const kronenMat = (vorlage, map) => { vorlage.map = map; vorlage.alphaTest = .42; vorlage.side = THREE.FrontSide; vorlage.needsUpdate = true; return vorlage; };
-  const mTI = kronenMat(N.nadelInnen, tanneT), mKI = kronenMat(N.laubInnen, kieferT), mTA = mTI.clone(), mKA = mKI.clone(); mTA.transparent = mKA.transparent = false; mTA.opacity = mKA.opacity = 1; mTA.depthWrite = mKA.depthWrite = true;
-  N.nadelMat.map = fernT; N.nadelMat.needsUpdate = true; // ferner Wald (Kulisse)
+  const mTI = kronenMat(N.nadelInnen, winter ? weissTextur(tanneT) : tanneT), mKI = kronenMat(N.laubInnen, winter ? weissTextur(kieferT) : kieferT), mTA = mTI.clone(), mKA = mKI.clone(); mTA.transparent = mKA.transparent = false; mTA.opacity = mKA.opacity = 1; mTA.depthWrite = mKA.depthWrite = true;
+  N.nadelMat.map = winter ? weissTextur(fernT) : fernT; N.nadelMat.needsUpdate = true; // ferner Wald (Kulisse)
   for (const o of [N.innen.nadel, N.innen.laub, N.aussen.nadel, N.aussen.laub]) o.visible = false;
   const weiss = new THREE.Color(1, 1, 1.03);
   const VAR = 3, geoT = [], geoK = []; for (let i = 0; i < VAR; i++) { geoT.push(kroneGeo('tanne', 100 + i, mobil)); geoK.push(kroneGeo('kiefer', 200 + i, mobil)); }
@@ -91,7 +92,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
     const innen = key[0] === 'i', kie = key[1] === 'k', geo = (kie ? geoK : geoT)[+key[2]], mesh = new THREE.InstancedMesh(geo, innen ? (kie ? mKI : mTI) : (kie ? mKA : mTA), liste.length);
     liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), y = hoehe(b.x, b.z), kr = (kie ? 3.1 : 2.9) + RB() * 1.3;
       dummy.position.set(b.x, y, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(kr, b.h * (kie ? .98 : 1.08), kr); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
-      farbe.setRGB(.66 + RB() * .2, .84 + RB() * .2, .66 + RB() * .2).multiplyScalar((kie ? 1.02 : .92) * (.82 + RB() * .3)); if (winter) farbe.lerp(weiss, .78 + RB() * .15).multiplyScalar(1.75); else if (steppe) farbe.setRGB(farbe.r * 1.25, farbe.g * 1.05, farbe.b * .8); mesh.setColorAt(n, farbe); });
+      farbe.setRGB(.66 + RB() * .2, .84 + RB() * .2, .66 + RB() * .2).multiplyScalar((kie ? 1.02 : .92) * (.82 + RB() * .3)); if (winter) farbe.setRGB(.92, 1, .96).multiplyScalar(.95 + RB() * .2); else if (steppe) farbe.setRGB(farbe.r * 1.25, farbe.g * 1.05, farbe.b * .8); mesh.setColorAt(n, farbe); });
     mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; (innen ? N.kronen : szene).add(mesh);
   }
 
@@ -99,13 +100,13 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   N.buesche.visible = false; N.blaetter.visible = false;
   const instanzen = (teil, liste, setze, schatten = true) => { if (!liste.length) return null; const m = new THREE.InstancedMesh(teil.geo, teil.mat, liste.length); liste.forEach((o, n) => { setze(o, n); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); }); m.castShadow = schatten; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); return m; };
   { const mB = mTA.clone(), geoB = [kroneGeo('busch', 301), kroneGeo('busch', 302), kroneGeo('busch', 303)];
-    geoB.forEach((g, vi) => { const l = welt.buesche.filter((b, i) => i % 3 === vi), m = new THREE.InstancedMesh(g, mB, l.length); l.forEach((b, n) => { const RB = rng(b.i * 5 + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.12, b.h * 1.2, b.r * 1.12); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); farbe.setRGB(.8 + RB() * .25, .95 + RB() * .2, .75 + RB() * .2).multiplyScalar(1.1); if (winter) farbe.lerp(weiss, .75).multiplyScalar(1.6); else if (steppe) farbe.setRGB(farbe.r * 1.3, farbe.g * 1.05, farbe.b * .75); m.setColorAt(n, farbe); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); }); }
+    geoB.forEach((g, vi) => { const l = welt.buesche.filter((b, i) => i % 3 === vi), m = new THREE.InstancedMesh(g, mB, l.length); l.forEach((b, n) => { const RB = rng(b.i * 5 + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.12, b.h * 1.2, b.r * 1.12); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); farbe.setRGB(.8 + RB() * .25, .95 + RB() * .2, .75 + RB() * .2).multiplyScalar(1.1); if (winter) farbe.setRGB(.92, 1, .96).multiplyScalar(.95 + RB() * .15); else if (steppe) farbe.setRGB(farbe.r * 1.3, farbe.g * 1.05, farbe.b * .75); m.setColorAt(n, farbe); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); }); }
   busch.forEach(t => pflanzenMat(t.mat));
   if (!winter) busch.forEach((t, vi) => instanzen(t, welt.buesche.filter((b, i) => i % busch.length === vi), b => { dummy.position.set(b.x, hoehe(b.x, b.z) - .06, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.3, b.h * .8, b.r * 1.3); }, false));
 
   // ---- Felsen mit Moos
   N.felsen.visible = false;
-  const fels = [...fels1, ...fels2]; fels.forEach(t => { t.mat.roughness = 1; t.mat.metalness = 0; if (mobil) t.mat.normalMap = null; });
+  const fels = [...fels1, ...fels2]; fels.forEach(t => { t.mat.roughness = 1; t.mat.metalness = 0; if (mobil) t.mat.normalMap = null; if (winter) { t.mat.map = weissTextur(t.mat.map, .7); t.mat.needsUpdate = true; } });
   fels.forEach((t, vi) => instanzen(t, welt.felsen.filter((f, i) => i % fels.length === vi), f => { dummy.position.set(f.x, hoehe(f.x, f.z) - f.r * .18, f.z); dummy.rotation.set(0, f.k * 30, 0); dummy.scale.setScalar(f.r * 1.2); }));
 
   // ---- Farn, Kräuter, Stümpfe, liegende Stämme, Äste (nur Kulisse, überall gleich)
@@ -118,7 +119,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   kraut.forEach(t => pflanzenMat(t.mat)); const krautKlein = kraut.slice().sort((a, b) => a.geo.index.count - b.geo.index.count)[0];
   { const g = krautKlein.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); }
   instanzen(krautKlein, streu(winter ? 0 : mobil ? 200 : 900, 12, K.R + 20), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .02, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.6 + o.s * 1.6); }, false);
-  for (const t of [...stumpf1, ...stumpf2, ...stamm, ...aeste]) { t.mat.roughness = 1; t.mat.metalness = 0; if (mobil) t.mat.normalMap = null; }
+  for (const t of [...stumpf1, ...stumpf2, ...stamm, ...aeste]) { t.mat.roughness = 1; t.mat.metalness = 0; if (mobil) t.mat.normalMap = null; if (winter) { t.mat.map = weissTextur(t.mat.map, .6); t.mat.needsUpdate = true; } }
   const stumpfOrte = streu(mobil ? 16 : 46, 12, K.R + 25, 1.6);
   [...stumpf1, ...stumpf2].forEach((t, vi) => instanzen(t, stumpfOrte.filter((o, i) => i % 2 === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .1, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(.42 + o.s * .25); }));
   { const t = stamm[0], g = t.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
@@ -127,7 +128,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
     instanzen(t, orte.filter((o, i) => i % aeste.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .02, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.2 + o.s * 1.2); }, false); }); }
 
   // ---- Gras: Foto-Büschel statt gemalter Halme; die Farbflecken der Karte bleiben als leichte Tönung
-  N.grasMat.map = grasT; N.grasMat.alphaTest = .3; N.grasMat.needsUpdate = true;
+  N.grasMat.map = winter ? weissTextur(grasT, .55) : grasT; N.grasMat.alphaTest = .3; N.grasMat.needsUpdate = true;
   { const c = N.grasM.instanceColor.array; for (let i = 0; i < c.length; i += 3) { const mx = Math.max(c[i], c[i + 1], c[i + 2], .001), f = .62; c[i] = (c[i] / mx * f + (1 - f)) * 1.25; c[i + 1] = (c[i + 1] / mx * f + (1 - f)) * 1.25; c[i + 2] = (c[i + 2] / mx * f + (1 - f)) * (winter ? 1.3 : 1.1); } N.grasM.instanceColor.needsUpdate = true; }
 
   G.renderer.toneMappingExposure = winter ? 1.3 : 1.42;

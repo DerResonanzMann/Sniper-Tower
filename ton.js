@@ -24,6 +24,12 @@ export const ton = {
       if (ac.state === 'suspended') ac.resume();
     } catch (e) { ac = null; }
   },
+  regen(v) { if (!ac) return; if (!this._rg) { const s = ac.createBufferSource(); s.buffer = rauschPuffer(3); s.loop = true; const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1500; this._rg = ac.createGain(); this._rg.gain.value = 0; s.connect(f).connect(this._rg).connect(aus); s.start(); } this._rg.gain.setTargetAtTime(v, ac.currentTime, 1.2); },
+  grille() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 3; i++) sinus(t + i * .07, .05, 4300 + Math.random() * 200, 4200, .035); },
+  eule() { if (!ac) return; const t = ac.currentTime; sinus(t, .35, 420, 380, .09); sinus(t + .5, .6, 400, 330, .09); },
+  kraehe() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 2; i++) { sinus(t + i * .32, .2, 620, 480, .07, 'sawtooth'); rausch(t + i * .32, .2, 1100, 3, .08); } },
+  donner(vol = 1) { if (!ac) return; const t = ac.currentTime + .15 + Math.random() * .8; rausch(t, 3.2, 220, .3, 1.1 * vol, 'lowpass', 45); rausch(t + .25, 2.4, 140, .4, .8 * vol, 'lowpass', 40); sinus(t, 1.4, 62, 28, .7 * vol); },
+  wind(v) { if (windG) windG.gain.setTargetAtTime(v, ac.currentTime, 1.5); },
   schuss(verz = 0, nah = 1) {
     if (!ac) return; const t = ac.currentTime + verz, v = .35 + .65 * nah;
     rausch(t, .12, 2600, .7, 1.1 * v, 'bandpass', 500); sinus(t, .22, 150, 38, .9 * v); rausch(t + .03, 1.4, 900, .4, .35 * v, 'lowpass', 160);

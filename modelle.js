@@ -1,5 +1,6 @@
 // Sniper Tower – geladene Modelle: Soldat mit Mixamo-Animationen und die Scharfschützengewehre
 import * as THREE from './lib/three.module.js';
+import { mergeGeometries } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
 import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js';
@@ -9,6 +10,17 @@ export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 
 const L = new GLTFLoader(), lade = u => new Promise((ok, nein) => L.load(u, ok, undefined, nein));
 export const M = { bereit: false, figur: null, clips: {}, waffen: {} };
 
+// Schnee: Textur aufhellen und entfärben (Alpha bleibt), einmal je Textur
+const weissCache = new Map();
+export function weissTextur(tex, staerke = .78) {
+  if (!tex || !tex.image) return tex; const key = tex.uuid + staerke; if (weissCache.has(key)) return weissCache.get(key);
+  const im = tex.image, w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  const d = g.getImageData(0, 0, w, h), p = d.data;
+  for (let i = 0; i < p.length; i += 4) { const l = (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) / 255, k = staerke * Math.min(1, Math.max(0, l * 2.6 - .12)), z = 255 * (.8 + .2 * Math.min(1, l * 2)); p[i] = p[i] * (1 - k) + z * .97 * k; p[i + 1] = p[i + 1] * (1 - k) + z * .985 * k; p[i + 2] = p[i + 2] * (1 - k) + z * k; } // helle Stellen werden zu Schnee, dunkle bleiben grün
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.flipY = tex.flipY; t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset); t.anisotropy = tex.anisotropy; t.needsUpdate = true;
+  weissCache.set(key, t); return t;
+}
 function ortsfest(clip) { // Vorwärtsbewegung aus der Animation nehmen, die Spielfigur wird vom Spiel bewegt
   for (const t of clip.tracks) if (/Hips\.position$/.test(t.name)) { const v = t.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } }
   return clip;
@@ -34,6 +46,7 @@ export async function ladeWaffe(id) {
 export function baueWaffenModell(cfg) {
   const id = cfg && M.waffen[cfg.w] ? cfg.w : null; if (!id) return null;
   const quelle = M.waffen[id].clone(true), g = new THREE.Group(), box = new THREE.Box3().setFromObject(quelle), gr = box.getSize(new THREE.Vector3()), s = WAFFEN[id].laenge / gr.x;
+  if (id === 'alligator' && (!cfg.t || cfg.t === 'schwarz')) cfg = Object.assign({}, cfg, { t: 'oliv' }); // Oliv ist die Standardtarnung der Snipex Alligator
   const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz';
   quelle.traverse(o => { if (!o.isMesh) return; o.castShadow = false; const m = o.material = o.material.clone(); m.metalness = .2; m.roughness = .75; const hell = m.color.r * .3 + m.color.g * .6 + m.color.b * .1;
     if (hell > .5) m.color.setHex(0x1c1e20); // helles Zielfernrohr dunkel färben
@@ -62,6 +75,10 @@ export function baueWaffenModell(cfg) {
   return g;
 }
 
+// Schmuck am Anzug aus denselben Fotos wie die Umgebung (Grasbüschel, Tannenzweige)
+const dekoTex = {}; const dekoLader = new THREE.TextureLoader();
+function dekoMat(art, schnee) { const key = art + (schnee ? 's' : ''); if (dekoTex[key]) return dekoTex[key]; const m = new THREE.MeshLambertMaterial({ alphaTest: .35, side: THREE.DoubleSide, color: art === 'farn' ? 0x9fd070 : 0xffffff });
+  dekoLader.load(art === 'kiefer' ? './tex/tanne_a_s.webp' : './tex/gras.webp', t => { t.colorSpace = THREE.SRGBColorSpace; m.map = schnee ? weissTextur(t, .6) : t; m.needsUpdate = true; }); return dekoTex[key] = m; }
 const KNOCHEN = [ // Name, Länge in Metern, Radius, Anzahl Fasern
   ['Hips', .1, .2, 16], ['Spine', .11, .2, 18], ['Spine1', .12, .21, 22], ['Spine2', .16, .22, 26], ['Head', .2, .12, 20],
   ['LeftArm', .27, .075, 12], ['LeftForeArm', .26, .06, 10], ['RightArm', .27, .075, 12], ['RightForeArm', .26, .06, 10],
@@ -76,7 +93,7 @@ export function baueSkinFigur(seed, look) {
   // Uniform in der Anzugfarbe einfärben
   const ton = new THREE.Color(P[0]).lerp(new THREE.Color(P[P.length - 1]), .5); const hl = Math.max(ton.r, ton.g, ton.b); ton.multiplyScalar(.95 / hl);
   ton.lerp(new THREE.Color(0xffffff), .25); // der Stoff hat ein eigenes Tarnmuster, die Farbwahl tönt es
-  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(.8); m.roughness = 1; m.metalness = 0; mats.push(m); o.frustumCulled = false; } });
+  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .82); m.color.setRGB(1.12, 1.13, 1.16); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; mats.push(m); o.frustumCulled = false; } });
   const kn = n => fig.getObjectByName('mixamorig' + n);
   for (const [name, meter, rad, anz] of KNOCHEN) {
     const b = kn(name); if (!b) continue;
@@ -88,18 +105,21 @@ export function baueSkinFigur(seed, look) {
       dazu(blatt, M4(Math.cos(a) * r0, t * len - l * .2, Math.sin(a) * r0, (R() - .5) * .7, Math.PI / 2 - a + (R() - .5) * .8, (R() - .5) * .6, w, -l, 1), f()); }
     if (/^Spine/.test(name)) { // Schmuck am Rücken (-z des Knochens)
       const n3 = k => Math.ceil(k / 3), rz = () => -(rad + .05) * u;
-      if (deko.includes('gras')) for (let i = 0; i < n3(18); i++) { const l = (.35 + R() * .35) * u; dazu(blatt, M4((R() - .5) * .4 * u, R() * len, rz() - l / 2, -Math.PI / 2 + (R() - .5) * .7, 0, R() * 3, .16 * u, l, 1), fx(R() < .5 ? 0x8a9a4a : 0x6e8440)); }
-      if (deko.includes('farn')) for (let i = 0; i < n3(8); i++) dazu(blatt, M4((R() - .5) * .4 * u, R() * len, rz() - .15 * u, -Math.PI / 2 + (R() - .5), R() - .5, R() * 6, .22 * u, .45 * u, 1), fx(0x4f7a2f));
+      const foto = (art, anz, br, la) => { const gl = []; for (let i = 0; i < anz; i++) { const l = la * (.8 + R() * .5) * u, g = blatt.clone(); g.applyMatrix4(basis.clone().multiply(M4((R() - .5) * .42 * u, R() * len, rz() - l * .45, -Math.PI / 2 + (R() - .5) * .8, (R() - .5) * .8, R() * 6, br * u, l, 1))); gl.push(g); } const mg = mergeGeometries(gl); geos.push(mg); b.add(new THREE.Mesh(mg, dekoMat(art, look && look.f === 'schnee'))); };
+      if (deko.includes('gras')) foto('gras', n3(10), .42, .46);
+      if (deko.includes('farn')) foto('farn', n3(7), .5, .38);
+      if (deko.includes('kiefer')) foto('kiefer', n3(8), .34, .5);
       if (deko.includes('laub')) for (let i = 0; i < n3(22); i++) dazu(blatt, M4((R() - .5) * .45 * u, R() * len, rz() - R() * .06 * u, -Math.PI / 2 + (R() - .5) * 1.4, 0, R() * 6, .13 * u, .13 * u, 1), fx(R() < .5 ? 0x8a6a34 : 0xa38a3a));
     }
     if (teile.length) { const geo = verschmelze(teile); geos.push(geo); b.add(new THREE.Mesh(geo, faserMaterial())); }
     if (/^Spine2/.test(name)) { const fest = [];
-      if (deko.includes('kiefer')) for (let i = 0; i < 7; i++) fest.push({ g: kegel, m: basis.clone().multiply(M4((R() - .5) * .4 * u, (R() - .6) * .4 * u, -(rad + .08) * u, (R() - .5) * 1.2, R() * 6, Math.PI / 2 + (R() - .5), .07 * u, .42 * u, .07 * u)), c: fx(0x2f4a2b) });
+      if (false) for (let i = 0; i < 7; i++) fest.push({ g: kegel, m: basis.clone().multiply(M4((R() - .5) * .4 * u, (R() - .6) * .4 * u, -(rad + .08) * u, (R() - .5) * 1.2, R() * 6, Math.PI / 2 + (R() - .5), .07 * u, .42 * u, .07 * u)), c: fx(0x2f4a2b) });
       if (deko.includes('aeste')) for (let i = 0; i < 6; i++) fest.push({ g: stab, m: basis.clone().multiply(M4((R() - .5) * .4 * u, (R() - .6) * .4 * u, -(rad + .08) * u, (R() - .5) * .8, R() * 6, Math.PI / 2 + (R() - .5) * .8, .03 * u, (.5 + R() * .3) * u, .03 * u)), c: fx(0x5b4a3a) });
       if (fest.length) { const gf = verschmelze(fest); geos.push(gf); b.add(new THREE.Mesh(gf, new THREE.MeshLambertMaterial({ vertexColors: true }))); } }
   }
   grp.add(fig);
   const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck);
+  if (look && look.f === 'schnee') fleck.visible = false; // im Schnee keine dunkle Platte unter der Figur
   const ring = new THREE.Mesh(new THREE.RingGeometry(.75, .95, 24), rotRing); ring.rotation.x = -Math.PI / 2; ring.position.y = .5; ring.renderOrder = 9; ring.visible = false; grp.add(ring);
   const mixer = new THREE.AnimationMixer(fig), akt = {};
   for (const k of ['ruhe', 'vor', 'tod', 'stehen']) { akt[k] = mixer.clipAction(M.clips[k]); akt[k].play(); akt[k].setEffectiveWeight(0); }

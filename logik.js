@@ -168,6 +168,7 @@ export class Partie {
     for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: 4, fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.minen = []; this.minenGelegt = 0;
     this.sek = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.finale = false; this.erster = null;
+    { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)]; }
     this.phase = 'spawn'; this.t = K.T_SPAWN;
     for (const p of this.schleicher()) if (p.bot) this.zufallsSpawn(p);
     return true;
@@ -231,10 +232,10 @@ export class Partie {
     this.spuren.push({ x: p.x, z: p.z, s: 2, id }); this.sende(null, { t: 'rolle', id, d: s, x: p.x, z: p.z });
   }
   // Stein werfen: einmal je Runde ein Geräusch an einer anderen Stelle, um den Sniper abzulenken
-  wurf(id, rot) {
+  wurf(id, rot, weit = 16) {
     const p = this.sp.get(id); if (!p || !p.lebt || id === this.sniper || (this.phase !== 'bewegen' && this.phase !== 'sniper') || !(p.steine > 0) || !isFinite(rot)) return;
-    p.steine--; let x = p.x + Math.sin(rot) * 16, z = p.z + Math.cos(rot) * 16; const rr = Math.hypot(x, z); if (rr > K.R - 1) { x *= (K.R - 1) / rr; z *= (K.R - 1) / rr; }
-    this.laermEreignis({ x, z, id: null }, 2); this.sende(id, { t: 'wurf', x, z });
+    p.steine--; weit = klemme(isFinite(weit) ? weit : 16, 6, 24); let x = p.x + Math.sin(rot) * weit, z = p.z + Math.cos(rot) * weit; const rr = Math.hypot(x, z); if (rr > K.R - 1) { x *= (K.R - 1) / rr; z *= (K.R - 1) / rr; }
+    this.laermEreignis({ x, z, id: null }, 2); this.sende(null, { t: 'wurf', x, z, id, vx: p.x, vz: p.z });
   }
   // Position eines Schleichers übernehmen (vom Client oder vom Bot)
   pos(id, x, z, rot, h, schnell) {
@@ -311,7 +312,10 @@ export class Partie {
       case 'sniper': {
         this.t -= dt; this.botsFliehen(dt);
         const dauer = this.finale ? K.T_FINAL : K.T_SNIPE;
-        if (sn?.bot) { const n = this.plan[0], q = n && this.sp.get(n.id); if (q) { this.blickW += wDiff(Math.atan2(q.z, q.x), this.blickW) * Math.min(1, dt * 1.5); this.blickF += (.1 - this.blickF) * Math.min(1, dt * 2); } else { this.blickW += dt * .5; this.blickF += (.45 - this.blickF) * Math.min(1, dt * 2); } }
+        if (sn?.bot) { const n = this.plan[0], q = n && this.sp.get(n.id); if (q) { this.blickW += wDiff(Math.atan2(q.z, q.x), this.blickW) * Math.min(1, dt * 1.5); this.blickF += (.1 - this.blickF) * Math.min(1, dt * 2); } else { // suchen wie ein Mensch: Stelle anpeilen, kurz hineinzoomen und verweilen, dann weiter
+          const bb = this.botBlick || (this.botBlick = { w: this.blickW, f: .45, t: 0 }); bb.t -= dt;
+          if (bb.t <= 0) { const L = this.lebende(), r = this.Z(); const zl = L.length ? L[Math.floor(this.Z() * L.length) % L.length] : null; bb.w = zl && r < .5 ? Math.atan2(zl.z, zl.x) + (this.Z() - .5) * 1.3 : this.laerm.length && r < .75 ? this.laerm[Math.floor(this.Z() * this.laerm.length)].w + (this.Z() - .5) * .5 : this.blickW + (this.Z() - .5) * 2.6; bb.f = this.Z() < .55 ? .1 + this.Z() * .08 : .4; bb.t = 1.1 + this.Z() * 2.4; }
+          this.blickW += wDiff(bb.w, this.blickW) * Math.min(1, dt * 2.4) + Math.sin(this.t * 3.1) * dt * .04; this.blickF += (bb.f - this.blickF) * Math.min(1, dt * 2.2); } }
         while (this.plan.length && this.schuesse > 0 && dauer - this.t >= this.plan[0].nach) {
           const s = this.plan.shift(), q = this.sp.get(s.id); if (!q || !q.lebt) continue;
           const y = hoehe(q.x, q.z) + HOEHE[q.h] * .5;
@@ -392,7 +396,7 @@ export class Partie {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
     return {
       t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, schuesse: this.schuesse, ende: this.ende,
-      ka: this.karte || 'wald', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
+      ka: this.karte || 'wald', we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3),
       sp: [...this.sp.values()].map(p => {
         const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, k: p.look, ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
         if (p.id !== this.sniper && !blind && (this.phase !== 'spawn' || p.spawn)) { o.x = +p.x.toFixed(2); o.z = +p.z.toFixed(2); o.r = +p.rot.toFixed(2); o.h = p.h; }

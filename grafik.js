@@ -50,7 +50,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   const szene = new THREE.Scene(); szene.background = new THREE.Color(HIMMEL); szene.fog = new THREE.Fog(HIMMEL, 60, 330);
   const kamera = new THREE.PerspectiveCamera(55, 1, .1, 1400); szene.add(kamera);
-  szene.add(new THREE.HemisphereLight(0xd6e8ff, 0x56633a, 1.55));
+  const hemi = new THREE.HemisphereLight(0xd6e8ff, 0x56633a, 1.55); szene.add(hemi);
   const sonne = new THREE.DirectionalLight(0xffe3b3, 3.1); sonne.position.set(95, 120, 60); szene.add(sonne, sonne.target);
   sonne.castShadow = true; sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.bias = -.0006; sonne.shadow.normalBias = .35;
   { const c = sonne.shadow.camera, w = K.R + 12; c.left = -w; c.right = w; c.top = w; c.bottom = -w; c.near = 20; c.far = 340; c.updateProjectionMatrix(); }
@@ -173,8 +173,8 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   szene.add(felsen);
 
   // ---- Gras (bei allen gleich, keine Einstellung schaltet es ab)
-  const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 }, druckU = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) };
-  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.vertexShader = 'uniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0;\n for (int i = 0; i < 16; i++) { druck = min(druck, mix(1.0, smoothstep(0.35, 1.75, distance(ipos, uDruck[i].xy)), uDruck[i].z)); }\n transformed.y *= mix(0.1, 1.0, druck);\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * position.y;\n#endif'); };
+  const bGeo = bueschelGeo(), grasMat = new THREE.MeshLambertMaterial({ map: grasTextur(), alphaTest: .35, alphaToCoverage: true }), zeitU = { value: 0 }, windU = { value: 1 }, druckU = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) };
+  grasMat.onBeforeCompile = sh => { sh.uniforms.uZeit = zeitU; sh.uniforms.uDruck = druckU; sh.uniforms.uWind = windU; sh.vertexShader = 'uniform float uWind;\nuniform float uZeit;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float druck = 1.0;\n for (int i = 0; i < 16; i++) { druck = min(druck, mix(1.0, smoothstep(0.35, 1.75, distance(ipos, uDruck[i].xy)), uDruck[i].z)); }\n transformed.y *= mix(0.1, 1.0, druck);\n transformed.x += sin(uZeit * 1.2 + instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23) * .07 * uWind * position.y;\n transformed.z += cos(uZeit * .9 + instanceMatrix[3][0] * .19) * .04 * uWind * position.y;\n#endif'); };
   const N1 = 76000, N2 = 16000, grasM = new THREE.InstancedMesh(bGeo, grasMat, N1 + N2);
   let gi = 0;
   const setze = (x, z) => {
@@ -288,7 +288,8 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const spurMat = new THREE.MeshLambertMaterial({ map: grasMat.map, alphaTest: .4 });
   const spuren = new THREE.InstancedMesh(bGeo, spurMat, 1600); spuren.count = 0; spuren.frustumCulled = false; szene.add(spuren);
   function setzeSpuren(liste) {
-    const n = Math.min(liste.length, 1600);
+    const n = Math.min(liste.length, 1600); rillen.count = 0;
+    if (KT !== 'wald') { for (let i = 0; i < n; i++) { const [x, z, s] = liste[i]; dummy.position.set(x, hoehe(x, z) + .05 + (i % 7) * .002, z); dummy.rotation.set(-Math.PI / 2, 0, i * 1.3); dummy.scale.setScalar(s === 2 ? 1.05 : .8); dummy.updateMatrix(); rillen.setMatrixAt(i, dummy.matrix); } rillen.count = n; rillen.instanceMatrix.needsUpdate = true; if (KT === 'winter') { spuren.count = 0; return; } }
     for (let i = 0; i < n; i++) {
       const [x, z, s] = liste[i], stark = s === 2;
       dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 2.3 : 1.7, stark ? .42 : .3, stark ? 2.3 : 1.7); dummy.updateMatrix();
@@ -321,7 +322,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   }
   function raeumeMarker() { for (const m of marker) szene.remove(m); marker.length = 0; }
   function tickEffekte(dt) {
-    zeitU.value += dt; himmel.position.copy(kamera.position);
+    zeitU.value += dt * (.6 + windU.value * .4); himmel.position.copy(kamera.position); wetterTick(dt);
     if (schuetzeTick && schuetze.visible && turm.visible) schuetzeTick(dt);
     rueck *= Math.exp(-dt * 7); if (!schuetze.userData.film) schuetze.rotation.x = -rueck * .14; schuetze.position.y = K.TURM + .08 + Math.sin(zeitU.value * 1.3) * .008;
     for (let i = effekte.length - 1; i >= 0; i--) {
@@ -339,10 +340,52 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();
   let durchAlt = false;
-  function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
+  function nebel(weit, durch) { szene.fog.near = weit ? 320 : 60; szene.fog.far = weit ? 1150 : 330; if (wf) { szene.fog.near = Math.min(szene.fog.near, weit ? wf[0] * 6 : wf[0]); szene.fog.far = Math.min(szene.fog.far, weit ? wf[1] * 4.5 : wf[1]); } if (durch !== durchAlt) { durchAlt = durch; for (const m of [nadelInnen, laubInnen]) { m.transparent = durch; m.opacity = durch ? .22 : 1; m.depthWrite = !durch; m.alphaToCoverage = !durch; m.needsUpdate = true; } innen.nadel.castShadow = innen.laub.castShadow = true; } }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
-  return { _n: { schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  // ---- Kriechspuren in Schnee und Sand: flache, dunklere Mulden
+  const rillen = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 16), new THREE.MeshBasicMaterial({ color: KT === 'winter' ? 0x8d9bb6 : 0x4e3d22, transparent: true, opacity: KT === 'winter' ? .6 : .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 1600); rillen.count = 0; rillen.frustumCulled = false; rillen.renderOrder = 2; szene.add(rillen);
+  // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden
+  const schwadenTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+  const schwadenMat = new THREE.MeshBasicMaterial({ map: schwadenTex, color: 0xe8eef2, transparent: true, opacity: .11, depthWrite: false, side: THREE.DoubleSide }), NSW = 170, schwaden = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), schwadenMat, NSW), schwadenGr = new THREE.Group();
+  { const RS = rng(91); for (let i = 0; i < NSW; i++) { const r = Math.sqrt(RS()) * (K.R + 30), a = RS() * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a), g = 9 + RS() * 12; dummy.position.set(x, hoehe(x, z) + .45 + RS() * .5, z); dummy.rotation.set(-Math.PI / 2, 0, RS() * 6); dummy.scale.set(g, g * (.6 + RS() * .5), 1); dummy.updateMatrix(); schwaden.setMatrixAt(i, dummy.matrix); } }
+  schwaden.frustumCulled = false; schwaden.renderOrder = 3; schwadenGr.add(schwaden); szene.add(schwadenGr);
+  // ---- Wetter: Regen, Schnee, Nebel, Gewitter, Sturm
+  const NT = 4200, BOX = 46, regenPos = new Float32Array(NT * 6), schneePos = new Float32Array(NT * 3), RW2 = rng(55);
+  for (let i = 0; i < NT; i++) { const x = (RW2() - .5) * BOX, y = RW2() * 24, z = (RW2() - .5) * BOX; regenPos.set([x, y, z, x + .03, y - .6, z], i * 6); schneePos.set([x, y, z], i * 3); }
+  const regenGeo = new THREE.BufferGeometry(); regenGeo.setAttribute('position', new THREE.BufferAttribute(regenPos, 3));
+  const schneeGeo = new THREE.BufferGeometry(); schneeGeo.setAttribute('position', new THREE.BufferAttribute(schneePos, 3));
+  const regen = new THREE.LineSegments(regenGeo, new THREE.LineBasicMaterial({ color: 0xb6c8d8, transparent: true, opacity: .38, depthWrite: false })), flocken = new THREE.Points(schneeGeo, new THREE.PointsMaterial({ color: 0xffffff, size: .11, transparent: true, opacity: .9, depthWrite: false }));
+  regen.frustumCulled = flocken.frustumCulled = false; regen.visible = flocken.visible = false; regen.renderOrder = flocken.renderOrder = 6; szene.add(regen, flocken);
+  let tagZeit = 'tag'; const sonneFarbe0 = sonne.color.clone(), hemiFarbe0 = hemi.color.clone();
+  let wetter = 'klar', wf = null, blitzT = 5, blitz = 0, windX = 0, fall = 0, himmelF = 1, hemiZiel = hemi.intensity, donnerFn = null; const hemi0 = hemi.intensity, sonne0 = sonne.intensity, basisDunst = new THREE.Color(), wetterDunst = new THREE.Color();
+  function setzeWetter(w, beiDonner) {
+    donnerFn = beiDonner || donnerFn; if (w === wetter && !setzeWetter.neu) return; setzeWetter.neu = false; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); wetter = w;
+    regen.visible = w === 'regen' || w === 'gewitter'; flocken.visible = w === 'schneefall' || w === 'schneesturm';
+    wf = { nebel: [3, 62], regen: [30, 240], gewitter: [24, 175], schneefall: [34, 230], schneesturm: [3, 58], sturm: [12, 130] }[w] || null;
+    const tf = tagZeit === 'nacht' ? .3 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * d; himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .1 : tagZeit === 'daemmerung' ? .55 : 1);
+    sonne.intensity = sonne0 * (w === 'klar' ? 1 : w === 'schneefall' ? .45 : w === 'sturm' ? .5 : .15) * (tagZeit === 'nacht' ? .16 : tagZeit === 'daemmerung' ? .7 : 1);
+    sonne.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x9db4ff) : tagZeit === 'daemmerung' ? new THREE.Color(0xff9a55) : sonneFarbe0); hemi.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x6f8cd0) : tagZeit === 'daemmerung' ? new THREE.Color(0xf0c8a8) : hemiFarbe0);
+    windU.value = { nebel: .5, regen: 1.7, gewitter: 3.2, schneefall: 1.2, schneesturm: 3.6, sturm: 3.8 }[w] || 1; windX = { regen: 2, gewitter: 7, schneefall: 1.2, schneesturm: 13, sturm: 0 }[w] || 0; fall = { regen: 24, gewitter: 30, schneefall: 2, schneesturm: 5 }[w] || 0;
+    wetterDunst.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x8f9aa2, gewitter: 0x5d666e, schneefall: 0xdde4ea, schneesturm: 0xe6ebf0, sturm: 0xc9b98a }[w] || 0xbfcbd6);
+    if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.14).lerp(new THREE.Color(0x0a1220), .5); else if (tagZeit === 'daemmerung') wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8);
+    if (tagZeit !== 'tag' && w === 'klar') { wetterDunst.copy(basisDunst); if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.12).lerp(new THREE.Color(0x0a1220), .5); else wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8); }
+    if (w === 'klar' && tagZeit === 'tag') szene.fog.color.copy(basisDunst); schwadenMat.opacity = w === 'nebel' ? .3 : w === 'klar' ? .11 : .16; if (KT === 'steppe' && w === 'klar') schwadenMat.opacity = .06;
+  }
+  function setzeTageszeit(t) { if (t === tagZeit) return; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); tagZeit = t; setzeWetter.neu = true; setzeWetter(wetter); schwadenMat.color.setHex(t === 'nacht' ? 0x5a6a80 : 0xe8eef2); }
+  function wetterTick(dt) {
+    schwadenGr.rotation.y += dt * .0035 * windU.value;
+    if (wetter !== 'klar' || tagZeit !== 'tag') { szene.fog.color.copy(wetterDunst); if (szene.background && szene.background.isColor) szene.background.copy(wetterDunst); }
+    if (himmel.material.color) himmel.material.color.setScalar(himmelF + blitz * .8);
+    if (wetter === 'gewitter') { blitzT -= dt; if (blitzT <= 0) { blitzT = 5 + Math.random() * 10; blitz = 1; if (donnerFn) donnerFn(); } }
+    blitz *= Math.exp(-dt * 7); hemi.intensity = hemiZiel + (blitz > .02 ? blitz * (4 + Math.sin(zeitU.value * 70) * 3) : 0);
+    const k = kamera.getWorldPosition(vW), akt = regen.visible ? regen : flocken.visible ? flocken : null; if (!akt) return;
+    akt.position.set(Math.round(k.x), k.y - 10, Math.round(k.z)); const p = akt.geometry.attributes.position.array, schritt = akt === regen ? 6 : 3, dy = fall * dt, dx = windX * dt, halb = BOX / 2;
+    for (let i = 0; i < p.length; i += schritt) { p[i + 1] -= dy; p[i] += dx + (akt === flocken ? Math.sin(zeitU.value * 2 + i) * dt * .6 : 0); if (schritt === 6) { p[i + 4] -= dy; p[i + 3] += dx; } if (p[i + 1] < 0) { p[i + 1] += 24; if (schritt === 6) p[i + 4] += 24; } if (p[i] > halb) { p[i] -= BOX; if (schritt === 6) p[i + 3] -= BOX; } }
+    akt.geometry.attributes.position.needsUpdate = true;
+  }
+  const vW = new THREE.Vector3();
+  return { setzeWetter, setzeTageszeit, _n: { schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur
