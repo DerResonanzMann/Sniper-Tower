@@ -5,7 +5,7 @@ import { ton } from './ton.js';
 import { veredle } from './natur.js';
 import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.14.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -243,11 +243,12 @@ function phaseWechsel(alt) {
   schirm('spiel');
   if (p === 'spawn') { S.fInit = false; G.raeumeMarker(); for (const f of figuren.values()) { f.marker = null; f.totT = null; } G.setzeSektor(null); G.setzeSpuren([]); S.laerm = []; S.warn = false; S.schnell = false; ton.start(); }
   if (p === 'bewegen') {
-    G.setzeSektor(null); G.setzeSpuren([]); S.fertig = false; S.laerm = []; S.h = 0; S.wurf = false; ton.start();
+    G.setzeSektor(null); G.setzeSpuren([]); S.fertig = false; S.laerm = []; S.h = 0; S.wurf = false; ton.start(); if (!istSniper()) fangeMaus();
     if (me && me.x != null) { S.x = me.x; S.z = me.z; S.rot = me.r; if (Z.runde === 1) { S.yaw = Math.atan2(-S.x, -S.z); S.pitch = -.45; } }
   }
   if (p === 'sniper') {
-    if (istSniper()) schallZeigen();
+    if (istSniper()) { schallZeigen(); S.zoom = 0; }
+    fangeMaus();
     ton.gong(); S.zoom = 0; if (istSniper() && Z.sek != null) G.setzeSektor(Z.sek);
     if (istSniper() && Z.runde === 1) { S.yaw = 0; S.pitch = -.2; }
     if (Z.fin) hinweis(istSniper() ? W('FINALE: Du hast nur 10 Sekunden!', 'FINAL: you only have 10 seconds!') : W('FINALE: 10 Sekunden überleben!', 'FINAL: survive 10 seconds!'), 4);
@@ -401,6 +402,17 @@ addEventListener('keyup', e => E.tasten.delete(e.code));
 addEventListener('blur', () => E.tasten.clear());
 const cv = $('c');
 cv.addEventListener('contextmenu', e => e.preventDefault());
+// Maus einfangen: automatisch beim Phasenwechsel, sonst mit dem ersten Klick (der dann NICHT schießt)
+let keinLock = false, klickVersuch = -9, zielZoom = 1;
+function fangeMaus(klick = false) { if (TOUCH || keinLock || document.pointerLockElement === cv || !cv.requestPointerLock) return; if (klick) klickVersuch = performance.now(); try { const pr = cv.requestPointerLock(); if (pr && pr.catch) pr.catch(() => { if (klick) keinLock = true; }); } catch (err) { if (klick) keinLock = true; } }
+document.addEventListener('pointerlockerror', () => { if (performance.now() - klickVersuch < 800) keinLock = true; });
+cv.addEventListener('mousedown', e => {
+  if (S.schirm !== 'spiel' || !Z) return;
+  const gefangen = document.pointerLockElement === cv, zielt = istSniper() && Z.phase === 'sniper';
+  if (e.button === 2) { if (zielt) S.zoom = zielZoom; if (!gefangen) fangeMaus(true); return; }
+  if (e.button === 0) { if (!gefangen && !keinLock && cv.requestPointerLock) { fangeMaus(true); return; } feuer(); }
+});
+addEventListener('mouseup', e => { if (e.button === 2 && Z && istSniper() && Z.phase === 'sniper') S.zoom = 0; });
 function blick(dx, dy, touch) {
   const s = (touch ? .0055 : .0023) * G.kamera.fov / 55;
   S.yaw -= dx * s; S.pitch = klemme(S.pitch - dy * s, -1.45, kamModus() === 'frei' ? 1.2 : .5);
@@ -411,10 +423,8 @@ cv.addEventListener('pointerdown', e => {
   if (modus === 'ueber' || modus === 'laden') { if (E.zug && !E.zwei) E.zwei = { id: e.pointerId, d: 0 }; else E.zug = { id: e.pointerId, x: e.clientX, y: e.clientY, weg: 0 }; return; }
   if (modus === 'schleicher' && E.blick && e.pointerType !== 'mouse' && !E.zwei && e.clientX >= innerWidth * .42) { E.zwei = { id: e.pointerId, d: 0, blick: true }; return; }
   if (e.pointerType === 'mouse') {
-    if (e.button === 2) { zoomWeiter(); return; }
-    if (e.button === 0) feuer();
-    if (document.pointerLockElement !== cv) { try { const pr = cv.requestPointerLock && cv.requestPointerLock(); if (pr && pr.catch) pr.catch(() => { }); } catch (err) { } E.blick = { id: e.pointerId, x: e.clientX, y: e.clientY, maus: true, weg: 0 }; }
-    return;
+    if (document.pointerLockElement !== cv) E.blick = { id: e.pointerId, x: e.clientX, y: e.clientY, maus: true, weg: 0 };
+    return; // Tasten der Maus laufen über mousedown/mouseup, damit Links- und Rechtsklick gleichzeitig gehen
   }
   if (e.clientX < innerWidth * .42 && !E.joy && (modus === 'schleicher' || modus === 'frei')) { E.joy = { id: e.pointerId, x: e.clientX, y: e.clientY }; const j = $('joy'); j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; zeig(j, true); }
   else if (!E.blick) E.blick = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -437,7 +447,7 @@ const los = e => {
 addEventListener('pointerup', los); addEventListener('pointercancel', los);
 function freiBewege(vor, seit, hoch) { const cp = Math.cos(S.pitch), fx = Math.sin(S.yaw), fz = Math.cos(S.yaw); S.fx += fx * cp * vor - fz * seit; S.fz += fz * cp * vor + fx * seit; S.fy += Math.sin(S.pitch) * vor + hoch; const r = Math.hypot(S.fx, S.fz), mx = K.R + 45; if (r > mx) { S.fx *= mx / r; S.fz *= mx / r; } S.fy = klemme(S.fy, hoehe(S.fx, S.fz) + .8, 70); }
 function kamZoom(f) { const m = kamModus(); if (m === 'ueber') S.uZoom = klemme(S.uZoom * f, .16, 1.25); else if (m === 'schleicher') S.kDist = klemme(S.kDist * f, .6, 3.2); else if (m === 'frei') freiBewege(f < 1 ? 5 : -5, 0, 0); }
-cv.addEventListener('wheel', e => { const m = kamModus(); if (m === 'sniper') { const z = klemme(S.zoom + (e.deltaY < 0 ? 1 : -1), 0, 2); if (z !== S.zoom) { S.zoom = z; ton.klick(); } } else kamZoom(e.deltaY < 0 ? .88 : 1.14); }, { passive: true });
+cv.addEventListener('wheel', e => { const m = kamModus(); if (m === 'sniper') { const z = klemme(zielZoom + (e.deltaY < 0 ? 1 : -1), 1, 2); if (z !== zielZoom) { zielZoom = z; ton.klick(); } if (S.zoom > 0) S.zoom = zielZoom; } else kamZoom(e.deltaY < 0 ? .88 : 1.14); }, { passive: true });
 
 const strahler = new THREE.Raycaster(), v2 = new THREE.Vector2();
 function tippe(cx, cy) {
@@ -557,7 +567,7 @@ function hud(modus) {
     info = (sn ? W('Schüsse: ', 'Shots: ') + Z.schuesse : W('Sniper hat noch ', 'Sniper has ') + Z.schuesse + W(' Schuss', ' shots left')) + ' · ' + W('Runde ', 'Round ') + Z.runde;
     if (!sn && lebt && S.flare > .45) info = W('Das Zielfernrohr blitzt: Er schaut in deine Richtung.', 'The scope is glinting: he is looking your way.');
     if (!sn && lebt && !me.a && !TOUCH) unten = W('Q und E: zur Seite wegrollen (alle 2,5 s, hinterlässt eine Spur). G: Stein werfen und ablenken.', 'Q and E: roll aside (every 2.5 s, leaves a trail). G: throw a stone as a distraction.');
-    if (sn && !TOUCH) unten = W('Maus bewegen zum Zielen. Linksklick oder Leertaste schießt immer. Mausrad zoomt.', 'Move the mouse to aim. Left click or space always fires. Wheel zooms.');
+    if (sn && !TOUCH) unten = W('Rechte Maustaste halten: zielen. Linksklick oder Leertaste: schießen. Mausrad: 3× oder 8×.', 'Hold right mouse button: aim. Left click or space: fire. Wheel: 3× or 8×.');
   }
   const o = $('oben').children; txt(o[0], titel); txt(o[1], String(zeit)); o[1].classList.toggle('knapp', zeit <= 5); txt(o[2], info);
   txt($('unten'), unten); zeig($('unten'), !!unten);
