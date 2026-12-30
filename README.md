@@ -6,7 +6,7 @@
 
 A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
 
-Version 0.24.0 (prototype)
+Version 0.25.0 (prototype)
 
 ![The sniper's view from the tower](bilder/sniper.jpg)
 
@@ -83,4 +83,7 @@ The **server browser** lists public lobbies. Hosts announce their lobby in a sma
 
 - Forest: trees, bushes, grass, ferns, rocks, stumps, logs, ground, bark and sky are built from [Poly Haven](https://polyhaven.com) assets (CC0): Pine Forest collection (fir and pine saplings, grass, fern, rock moss sets, tree stumps, dead tree trunk, dry branches, nettle, shrub), the textures Forest Ground 04 and Pine Bark, and the sky Kloofendal 48d Partly Cloudy (Pure Sky). Reduced and baked for the web.
 - Tower marksman and all animations: [Mixamo](https://www.mixamo.com) (Adobe).
+- Mosin-Nagant model (also used as a stand-in for the Kar98k): "Your average Mosin" by Septh on [OpenGameArt](https://opengameart.org/content/your-average-mosin), CC-BY 3.0, loose parts removed and converted. The AX50 is based on the L118A1 model.
+- Rifle shots: real recordings from [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) (CC0) – Tikka T3, Springfield 1917, Arisaka, Mosin-Nagant and Savage Model 10 – trimmed and pitched per calibre.
+- Ambience (all from OpenGameArt): birds by isaiah658 (CC0), crickets by Ted Kerr (CC0), rain on roof and gutter by Ogrebane (CC0), wind loop based on a recording by Jonathan Shaw (InspectorJ), CC-BY 3.0, storm wind by Flixberry Entertainment, CC-BY 3.0.
 - Ghillie suit model and the five rifle models (L118A1, CheyTac M200, Barrett MRAD ELR, Truvelo 20 mm, Snipex Alligator): third-party models supplied by the project owner, converted and optimised for the web. Author and licence credits to be added here.

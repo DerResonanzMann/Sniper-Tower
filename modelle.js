@@ -6,7 +6,8 @@ import { clone as klone } from './lib/SkeletonUtils.js';
 import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js';
 import { rng } from './logik.js';
 
-export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 } };
+export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
+  ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true } };
 const L = new GLTFLoader(), lade = u => new Promise((ok, nein) => L.load(u, ok, undefined, nein));
 export const M = { bereit: false, figur: null, clips: {}, waffen: {} };
 
@@ -38,10 +39,12 @@ export async function ladeModelle() {
 }
 export async function ladeWaffe(id) {
   if (!WAFFEN[id]) id = 'l118a1';
-  if (!M.waffen[id]) { const g = await lade('./modelle/waffe_' + id + '.glb'); g.scene.updateMatrixWorld(true); const ers = [];
+  if (!M.waffen[id]) { const g = await lade('./modelle/waffe_' + (WAFFEN[id].datei || id) + '.glb'); g.scene.updateMatrixWorld(true); const ers = [];
     g.scene.traverse(o => { if (o.isSkinnedMesh) ers.push(o); }); // Rig wird nicht gebraucht: in starre Netze umwandeln (sonst geht es beim Klonen kaputt)
     for (const o of ers) { const geo = o.geometry.clone(); geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); const m = new THREE.Mesh(geo, o.material); m.name = o.name; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m); o.parent.remove(o); }
-    M.waffen[id] = g.scene; }
+    let sz = g.scene; { const gr = new THREE.Box3().setFromObject(sz).getSize(new THREE.Vector3()); if (gr.z > gr.x || WAFFEN[id].um) { const h = new THREE.Group(); sz.rotation.y = (gr.z > gr.x ? Math.PI / 2 : 0) + (WAFFEN[id].um ? Math.PI : 0); h.add(sz); h.updateMatrixWorld(true); sz = h; } } // Längsachse immer x
+    if (WAFFEN[id].eigen) { const t = await new Promise(ok => new THREE.TextureLoader().load('./tex/waffe_' + (WAFFEN[id].datei || id) + '.jpg', ok, undefined, () => ok(null))); if (t) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; sz.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.map = t; if (WAFFEN[id].farbton) o.material.color.setRGB(...WAFFEN[id].farbton); o.material.needsUpdate = true; } }); } }
+    M.waffen[id] = sz; }
   return id;
 }
 
@@ -50,16 +53,19 @@ export function baueWaffenModell(cfg) {
   const id = cfg && M.waffen[cfg.w] ? cfg.w : null; if (!id) return null;
   const quelle = M.waffen[id].clone(true), g = new THREE.Group(), box = new THREE.Box3().setFromObject(quelle), gr = box.getSize(new THREE.Vector3()), s = WAFFEN[id].laenge / gr.x;
   if (id === 'alligator' && (!cfg.t || cfg.t === 'schwarz')) cfg = Object.assign({}, cfg, { t: 'oliv' }); // Oliv ist die Standardtarnung der Snipex Alligator
-  const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz';
+  quelle.updateMatrixWorld(true);
+  const tarn = WAFFEN_TARN[cfg.t] || null, hatTarn = cfg.t && cfg.t !== 'schwarz', eigen = !!WAFFEN[id].eigen, art = cfg.t === 'wald' ? 'fleck' : cfg.t === 'sand' ? 'wueste' : cfg.t === 'oliv' ? 'oliv' : TARN_DEF[cfg.t] ? cfg.t : null;
   quelle.traverse(o => { if (!o.isMesh) return; o.castShadow = false; const m = o.material = o.material.clone(); m.metalness = .2; m.roughness = .75; const hell = m.color.r * .3 + m.color.g * .6 + m.color.b * .1;
-    if (hell > .5) m.color.setHex(0x24282c); // helles Zielfernrohr dunkel färben
-    else if (hatTarn && hell > .028 && (cfg.t === 'wald' || cfg.t === 'sand' || cfg.t === 'oliv')) { m.map = tarnMuster(cfg.t === 'wald' ? 'fleck' : cfg.t === 'sand' ? 'wueste' : 'oliv'); m.color.setRGB(1, 1, 1); o.geometry = musterUV(o.geometry, 55 / (WAFFEN[id].laenge / gr.x * 100)); }
+    if (art) { m.map = tarnMuster(art); m.color.setRGB(1, 1, 1); o.geometry = musterUV(o.geometry, 2.4 * WAFFEN[id].laenge / gr.x * o.getWorldScale(new THREE.Vector3()).x); } // Tarnmuster färbt die ganze Waffe
+    else if (eigen && !hatTarn) { m.emissive.setRGB(0, 0, 0); return; } // eigenes Holz- und Metallbild behalten
+    else if (eigen) { m.map = null; m.color.setHex(hell > .25 || cfg.t === 'geschenk' ? tarn[0] : tarn[1]); }
+    else if (hell > .5) m.color.setHex(0x24282c); // helles Zielfernrohr dunkel färben
     else if (hatTarn && hell > .028) m.color.setHex(tarn[0]); else if (hatTarn && (cfg.t === 'gold' || cfg.t === 'geschenk')) m.color.setHex(cfg.t === 'geschenk' ? tarn[0] : tarn[1]);
     else m.color.multiplyScalar(2.4);
     if (!m.map && Math.max(m.color.r, m.color.g, m.color.b) < .05) m.color.setRGB(.05, .053, .058);
     m.emissive.copy(m.color).multiplyScalar(.1); if (m.map) m.emissiveMap = m.map; });
   quelle.position.set(-(box.min.x + gr.x * .36), -(box.min.y + gr.y * .42), -(box.min.z + box.max.z) / 2);
-  const dreh = new THREE.Group(); dreh.add(quelle); dreh.scale.setScalar(s); dreh.rotation.y = Math.PI / 2; g.add(dreh);
+  const dreh = new THREE.Group(); dreh.add(quelle); dreh.scale.set(s, s * (WAFFEN[id].dick || 1), s * (WAFFEN[id].dick || 1)); dreh.rotation.y = Math.PI / 2; g.add(dreh);
   const vorn = gr.x * .64 * s, laufY = gr.y * .12 * s, dunkel = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: .6 });
   if (cfg.m === 'daempfer') { const z = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .24, 12), dunkel); z.rotation.x = Math.PI / 2; z.position.set(0, laufY, -vorn - .1); g.add(z); }
   else if (cfg.m === 'bremse') { const z = new THREE.Mesh(new THREE.BoxGeometry(.05, .04, .08), dunkel); z.position.set(0, laufY, -vorn - .03); g.add(z); }
@@ -87,11 +93,51 @@ function dekoMat(art, schnee) { const key = art + (schnee ? 's' : ''); if (dekoT
   dekoLader.load(art === 'kiefer' ? './tex/tanne_a_s.webp' : './tex/gras.webp', t => { t.colorSpace = THREE.SRGBColorSpace; m.map = schnee ? weissTextur(t, .6) : t; m.needsUpdate = true; }); return dekoTex[key] = m; }
 // Tarnmuster für Waffen: Flecktarn (Wald) und US-Wüstentarn mit sechs Farben, 1982–1995 (Sand)
 const musterCache = {};
+// Tarnmuster moderner Armeen: [Bauart, Farben (Grund, zwei Flächenfarben, dunkler Akzent, zwei Tupfer), Name de, Name en]
+export const TARN_DEF = {
+  multicam: ['multi', ['#a59c7c', '#6c7450', '#4d583a', '#8a6e4e', '#dbd2b2', '#3d3327'], 'MultiCam', 'MultiCam'],
+  mtp: ['multi', ['#b3a77e', '#5e7045', '#3c4a2f', '#7a5a3d', '#dcd3ad', '#30271d'], 'MTP (Großbritannien)', 'MTP (UK)'],
+  mcschwarz: ['multi', ['#2c2e30', '#1c1d1f', '#3c3e41', '#242628', '#484b4e', '#0f1011'], 'MultiCam Black', 'MultiCam Black'],
+  mcalpin: ['multi', ['#e8eae9', '#ccd2d1', '#f5f6f5', '#b6bebe', '#ffffff', '#98a2a3'], 'MultiCam Alpine', 'MultiCam Alpine'],
+  marpatw: ['digital', ['#5e5c3e', '#46583a', '#6d5539', '#1d1e19', '#a59c78', '#1d1e19']], marpatd: ['digital', ['#c8b591', '#a58b67', '#dbceae', '#8a7355', '#dbceae', '#8a7355']],
+  cadpat: ['digital', ['#5c7a3b', '#3b5a2b', '#7a5a3a', '#1b2315', '#5c7a3b', '#1b2315']], ucp: ['digital', ['#a8ac9a', '#8b9280', '#cacdbe', '#70776a', '#cacdbe', '#70776a']],
+  aor1: ['digital', ['#cab58b', '#b19b71', '#ded1af', '#9b8661', '#ded1af', '#9b8661']], aor2: ['digital', ['#6b7b4b', '#4b5f39', '#8b8559', '#394a2d', '#8b8559', '#394a2d']],
+  emr: ['digitalfein', ['#5b6b3b', '#3b4b2b', '#7b6b46', '#191e15', '#5b6b3b', '#191e15']],
+  m81: ['fleckgross', ['#4f5d38', '#6a5236', '#b8a67a', '#191915']], dpm: ['pinsel', ['#b39a62', '#4c6a34', '#6a4a30', '#1b1b17']], cce: ['fleckgross', ['#7d8a52', '#6a4c30', '#4f5d38', '#191915']],
+  vegetato: ['fleckklein', ['#6f7a48', '#4a3a28', '#9a8a5a', '#2a3220']], dcu: ['bahnen', ['#c9b48e', '#a98a62', '#e0d2b0', '#a98a62']],
+  tiger: ['streifen', ['#5a6a3a', '#191915', '#7a6a42', '#3a4a2a']], m90: ['splitter', ['#4a6a3a', '#2f4a30', '#b0a56a', '#1e2a3a']],
+  kryptek: ['waben', ['#8a8262', '#5f5a44', '#3f4a34', '#2a2a24']], atacs: ['verwischt', ['#a59a7a', '#7f7a5a', '#5f6a4a', '#c0b796']] };
+{ const n = { marpatw: ['MARPAT Wald', 'MARPAT Woodland'], marpatd: ['MARPAT Wüste', 'MARPAT Desert'], cadpat: ['CADPAT (Kanada)', 'CADPAT (Canada)'], ucp: ['UCP (US Army)', 'UCP (US Army)'], aor1: ['AOR1 (US Navy)', 'AOR1 (US Navy)'], aor2: ['AOR2 (US Navy)', 'AOR2 (US Navy)'], emr: ['EMR (Russland)', 'EMR (Russia)'], m81: ['M81 Woodland', 'M81 Woodland'], dpm: ['DPM (Großbritannien)', 'DPM (UK)'], cce: ['CCE (Frankreich)', 'CCE (France)'], vegetato: ['Vegetato (Italien)', 'Vegetato (Italy)'], dcu: ['DCU Wüste (3 Farben)', 'DCU desert (3 colour)'], tiger: ['Tigerstripe', 'Tigerstripe'], m90: ['M90 (Schweden)', 'M90 (Sweden)'], kryptek: ['Kryptek', 'Kryptek'], atacs: ['A-TACS', 'A-TACS'] }; for (const k in n) TARN_DEF[k].push(...n[k]);
+  for (const k in TARN_DEF) WAFFEN_TARN[k] = [parseInt(TARN_DEF[k][1][0].slice(1), 16), parseInt(TARN_DEF[k][1][1].slice(1), 16)]; }
+export const TARN_LISTE = Object.keys(TARN_DEF).map(k => [k, 15, TARN_DEF[k][2], TARN_DEF[k][3]]);
+function gitterRauschen(R, n) { const v = new Float32Array(n * n); for (let i = 0; i < v.length; i++) v[i] = R(); return (x, y) => { x = (((x % 1) + 1) % 1) * n; y = (((y % 1) + 1) % 1) * n; const x0 = Math.floor(x) % n, y0 = Math.floor(y) % n, fx = x - Math.floor(x), fy = y - Math.floor(y), sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), x1 = (x0 + 1) % n, y1 = (y0 + 1) % n, a = v[y0 * n + x0], b = v[y0 * n + x1], c = v[y1 * n + x0], d = v[y1 * n + x1]; return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; }; }
+function rauschMuster(x, G, R, typ, pal) {
+  const rgb = pal.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]), d = x.createImageData(G, G), p = d.data;
+  const F = { digital: [7, 9, 0, 8], digitalfein: [10, 12, 0, 5], fleckgross: [4, 6, .16, 0], fleckklein: [9, 11, .1, 0], pinsel: [5, 7, .1, 0], bahnen: [3, 3, .12, 0], multi: [4, 9, .12, 0], waben: [4, 7, .1, 0], verwischt: [6, 9, .14, 0], streifen: [3, 6, .1, 0], splitter: [1, 6, 0, 0] }[typ];
+  const N1 = gitterRauschen(R, F[0]), N1b = gitterRauschen(R, F[0] * 2), N2 = gitterRauschen(R, F[1]), N3 = gitterRauschen(R, 26), Wa = gitterRauschen(R, 5), Wb = gitterRauschen(R, 5), zelle = F[3];
+  const punkte = typ === 'splitter' ? Array.from({ length: 44 }, (_, i) => [R(), R(), i % 7 === 0 ? 3 : i % 3 === 0 ? 2 : i % 2]) : null;
+  for (let py = 0; py < G; py++) for (let px = 0; px < G; px++) {
+    let u = (zelle ? Math.floor(px / zelle) * zelle : px) / G, v = (zelle ? Math.floor(py / zelle) * zelle : py) / G, c;
+    const wu = u + (Wa(u, v) - .5) * F[2], wv = v + (Wb(u, v) - .5) * F[2];
+    if (typ === 'splitter') { let best = 9, bi = 0; for (const q of punkte) { let dx = Math.abs(u - q[0]), dy = Math.abs(v - q[1]); if (dx > .5) dx = 1 - dx; if (dy > .5) dy = 1 - dy; const dd = Math.abs(dx) * 1.0 + Math.abs(dy) * .8 + Math.abs(dx - dy) * .35; if (dd < best) { best = dd; bi = q[2]; } } c = rgb[bi]; }
+    else if (typ === 'streifen') { const s = Math.sin((wv * 13 + (N1(wu, wv) - .5) * 3.2) * 6.2832), n2 = N2(wu * 2, wv); c = s > .3 ? rgb[1] : s < -.62 ? rgb[2] : n2 > .7 ? rgb[3] : rgb[0]; }
+    else { const ax = typ === 'multi' || typ === 'bahnen' ? 1 : typ === 'pinsel' ? 1 : 2, ay = typ === 'multi' ? 3 : typ === 'bahnen' ? 4 : typ === 'pinsel' ? 3 : 2;
+      const qu = typ === 'pinsel' ? wu + wv : wu, n1 = N1(qu * ax, wv * ay) * .65 + N1b(qu * ax, wv * ay) * .35 + (zelle ? (N3(u * 7, v * 7) - .5) * .16 : 0), n2 = N2(wu * (typ === 'multi' ? 1 : 2), wv * (typ === 'multi' ? 3 : 2)) + (zelle ? (N3(u * 5 + .3, v * 5) - .5) * .14 : 0), n3 = N3(wu, wv * (typ === 'multi' ? 2 : 1));
+      let i = n1 < .43 ? 0 : n1 < .56 ? 1 : 2; if (typ === 'bahnen') i = n1 < .4 ? 0 : n1 < .6 ? 2 : 1; else if (n2 > (typ === 'multi' ? .66 : .68)) i = 3;
+      if (typ === 'multi') { if (n3 > .78) i = 4; else if (n3 < .17) i = 5; } else if (rgb.length > 4 && zelle) { if (n3 > .8) i = 4; }
+      c = rgb[Math.min(i, rgb.length - 1)];
+      if (typ === 'multi' && i < 3) { const k = i === 0 ? (n1 - .36) / .07 : i === 1 ? (n1 - .5) / .06 : 1, t = Math.max(0, Math.min(1, k)), o = rgb[Math.min(i + 1, 2)]; if (i < 2) c = [c[0] + (o[0] - c[0]) * t * .55, c[1] + (o[1] - c[1]) * t * .55, c[2] + (o[2] - c[2]) * t * .55]; } }
+    const j = (py * G + px) * 4; p[j] = c[0]; p[j + 1] = c[1]; p[j + 2] = c[2]; p[j + 3] = 255; }
+  x.putImageData(d, 0, 0);
+  if (typ === 'verwischt') { try { x.filter = 'blur(5px)'; for (const ox of [0, G, -G]) for (const oy of [0, G, -G]) x.drawImage(x.canvas, ox, oy); x.filter = 'none'; } catch (e) { } }
+  if (typ === 'waben') { x.strokeStyle = 'rgba(22,22,18,.6)'; x.lineWidth = 1.6; const r = 512 / 30 / 1.5, h = r * Math.sqrt(3) / 2; for (let zy = -1; zy < G / h + 1; zy++) for (let zx = -1; zx < G / (r * 3) + 1; zx++) { const cx = zx * r * 3 + (zy & 1 ? r * 1.5 : 0), cy = zy * h; x.beginPath(); for (let k = 0; k < 7; k++) { const a = k * Math.PI / 3, qx = cx + Math.cos(a) * r, qy = cy + Math.sin(a) * r; k ? x.lineTo(qx, qy) : x.moveTo(qx, qy); } x.stroke(); } }
+}
 export function tarnMuster(art) {
   if (musterCache[art]) return musterCache[art]; const G = 512, c = document.createElement('canvas'); c.width = c.height = G; const x = c.getContext('2d'), R = rng(art === 'fleck' ? 41 : art === 'wueste' ? 43 : 47);
   const rund = fn => { for (const ox of [0, G, -G]) for (const oy of [0, G, -G]) fn(ox, oy); }; // kachelbar: alles auch über die Ränder zeichnen
   const klecks = (px, py, g, streck, dreh) => rund((ox, oy) => { x.beginPath(); x.ellipse(px + ox, py + oy, g, g * streck, dreh, 0, 7); x.fill(); });
-  if (art === 'fleck') { // Flecktarn: fünf Farben, kleine runde Punkte, die sich zu Flecken ballen und an den Rändern ausfransen
+  if (TARN_DEF[art]) rauschMuster(x, G, rng(50 + Object.keys(TARN_DEF).indexOf(art)), TARN_DEF[art][0], TARN_DEF[art][1]);
+  else if (art === 'fleck') { // Flecktarn: fünf Farben, kleine runde Punkte, die sich zu Flecken ballen und an den Rändern ausfransen
     x.fillStyle = '#5f6b3c'; x.fillRect(0, 0, G, G);
     const haufen = (farbe, n, kern, streu, punkte) => { x.fillStyle = farbe; for (let i = 0; i < n; i++) { const cx = R() * G, cy = R() * G, dreh = R() * 3.14, lang = 1.3 + R() * 1.4; klecks(cx, cy, kern * (.6 + R() * .7), .55 + R() * .35, dreh);
       for (let j = 0; j < punkte; j++) { const a = R() * 6.283, d = Math.sqrt(R()) * streu, ux = Math.cos(a) * d * lang, uy = Math.sin(a) * d, px = cx + ux * Math.cos(dreh) - uy * Math.sin(dreh), py = cy + ux * Math.sin(dreh) + uy * Math.cos(dreh); klecks(px, py, 2.2 + R() * 4.2 * (1 - d / streu * .6), .7 + R() * .3, R() * 3); } } };

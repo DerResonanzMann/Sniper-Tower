@@ -284,7 +284,7 @@ export class Partie {
     const b = buschBei(this.w, p.x, p.z), bi = b ? b.i : -1;
     if (bi >= 0 && bi !== p.busch) this.laermEreignis(p, 2);
     p.busch = bi;
-    // langsames Kriechen hinterlässt keine Spur, nur schnelles
+    if (!schnell && karteAkt !== 'wald' && karteAkt !== 'ruinen') { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // in Schnee und Sand pflügt jeder Körper eine Furche; als verräterische Spur zählt weiter nur schnelles Kriechen
     if (schnell) {
       p.weg += weg; if (p.weg > (karteAkt !== 'wald' ? .7 : 1.3)) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id }); }
       p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); }

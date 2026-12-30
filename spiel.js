@@ -3,9 +3,9 @@ import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFA
 import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 import { veredle } from './natur.js';
-import { M, WAFFEN, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js';
 
-export const VERSION = '0.24.0';
+export const VERSION = '0.25.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -29,8 +29,8 @@ const LADEN = {
     { g: 'f', titel: ['Farbe', 'Colour'], liste: [['wald', 0, 'Wald', 'Woodland'], ['trocken', 10, 'Trockenes Gras', 'Dry grass'], ['kiefer', 10, 'Kiefernwald', 'Pine forest'], ['herbst', 15, 'Herbst', 'Autumn'], ['moor', 15, 'Moor', 'Moor'], ['schnee', 10, 'Schnee', 'Snow']] },
     { g: 'd', mehr: 3, titel: ['Gräser und Äste (bis zu 3)', 'Grass and branches (up to 3)'], liste: [['gras', 8, 'Lange Gräser', 'Long grass'], ['kiefer', 8, 'Kiefernzweige', 'Pine twigs'], ['farn', 10, 'Farn', 'Fern'], ['laub', 10, 'Laub', 'Leaves'], ['aeste', 12, 'Äste', 'Sticks']] }],
   waffe: [
-    { g: 'w', titel: ['Gewehr', 'Rifle'], liste: [['l118a1', 0, 'L118A1', 'L118A1'], ['m200', 15, 'CheyTac M200', 'CheyTac M200'], ['mrad', 20, 'Barrett MRAD ELR', 'Barrett MRAD ELR'], ['truvelo', 30, 'Truvelo 20 mm', 'Truvelo 20 mm'], ['alligator', 40, 'Snipex Alligator', 'Snipex Alligator']] },
-    { g: 't', titel: ['Tarnung', 'Camo'], liste: [['schwarz', 0, 'Schwarz', 'Black'], ['oliv', 8, 'Oliv', 'Olive'], ['wald', 12, 'Wald', 'Woodland'], ['sand', 12, 'Sand', 'Sand'], ['geschenk', 20, 'Geschenkpapier', 'Gift wrap'], ['gold', 40, 'Gold', 'Gold']] },
+    { g: 'w', titel: ['Gewehr', 'Rifle'], liste: [['l118a1', 0, 'L118A1', 'L118A1'], ['m200', 15, 'CheyTac M200', 'CheyTac M200'], ['mrad', 20, 'Barrett MRAD ELR', 'Barrett MRAD ELR'], ['truvelo', 30, 'Truvelo 20 mm', 'Truvelo 20 mm'], ['alligator', 40, 'Snipex Alligator', 'Snipex Alligator'], ['ax50', 35, 'AX50', 'AX50'], ['kar98', 10, 'Kar98k', 'Kar98k'], ['mosin', 10, 'Mosin-Nagant', 'Mosin-Nagant']] },
+    { g: 't', titel: ['Tarnung', 'Camo'], liste: [['schwarz', 0, 'Schwarz', 'Black'], ['oliv', 8, 'Oliv', 'Olive'], ['wald', 12, 'Wald', 'Woodland'], ['sand', 12, 'Sand', 'Sand'], ['geschenk', 20, 'Geschenkpapier', 'Gift wrap'], ['gold', 40, 'Gold', 'Gold'], ...TARN_LISTE] },
     { g: 'm', titel: ['Mündung', 'Muzzle'], liste: [['std', 0, 'Standard', 'Standard'], ['bremse', 10, 'Mündungsbremse', 'Muzzle brake'], ['daempfer', 20, 'Schalldämpfer', 'Suppressor']] },
     { g: 'v', titel: ['Zielfernrohr', 'Scope'], liste: [['kreuz', 0, 'Fadenkreuz', 'Crosshair'], ['punkt', 10, 'Roter Punkt', 'Red dot'], ['mildot', 15, 'Mil-Dot', 'Mil-dot'], ['chevron', 15, 'Winkel', 'Chevron']] },
     { g: 's', titel: ['Schmuck', 'Charm'], liste: [['kein', 0, 'Keiner', 'None'], ['band', 10, 'Rotes Band', 'Red ribbon'], ['anhaenger', 15, 'Anhänger', 'Pendant'], ['kerben', 20, 'Kerben', 'Notches'], ['lichter', 25, 'Lichterkette', 'Fairy lights']] }],
@@ -220,7 +220,7 @@ function empfang(m) {
 function neuesBild(b) {
   if (b.ka && (b.ka !== aktKarte || (b.ri || 3) !== aktRinge)) baueNeu(b.ka, b.ri || 3);
   { const tz = b.phase === 'lobby' ? 'tag' : b.tz || 'tag'; if (tz !== S.tagZeit) { S.tagZeit = tz; G.setzeTageszeit(tz); if (tz !== 'tag') hinweis(tz === 'nacht' ? W('Nachteinsatz', 'Night mission') : W('Dämmerung', 'Dusk'), 3); } }
-  { const w = b.phase === 'lobby' ? 'klar' : b.we || 'klar'; if (w !== S.wetter) { ton.regen({ regen: .1, gewitter: .16 }[w] || 0); S.wetter = w; G.setzeWetter(w, () => ton.donner(1)); ton.wind({ klar: .05, nebel: .03, regen: .12, gewitter: .2, schneefall: .07, schneesturm: .26, sturm: .28 }[w] || .05); if (w !== 'klar' && b.phase !== 'lobby') hinweis(W('Wetter: ', 'Weather: ') + ({ nebel: W('dichter Nebel', 'thick fog'), regen: W('Regen', 'rain'), gewitter: W('Gewitter', 'thunderstorm'), schneefall: W('Schneefall', 'snowfall'), schneesturm: W('Schneesturm', 'blizzard'), sturm: W('Sandsturm', 'dust storm') }[w] || w), 4); } }
+  { const w = b.phase === 'lobby' ? 'klar' : b.we || 'klar'; if (w !== S.wetter) { S.regenV = { regen: .1, gewitter: .16 }[w] || 0; ton.regen(S.regenV); S.wetter = w; G.setzeWetter(w, () => ton.donner(1)); S.windV = { klar: .05, nebel: .03, regen: .12, gewitter: .2, schneefall: .07, schneesturm: .26, sturm: .28 }[w] || .05; ton.wind(S.windV); if (w !== 'klar' && b.phase !== 'lobby') hinweis(W('Wetter: ', 'Weather: ') + ({ nebel: W('dichter Nebel', 'thick fog'), regen: W('Regen', 'rain'), gewitter: W('Gewitter', 'thunderstorm'), schneefall: W('Schneefall', 'snowfall'), schneesturm: W('Schneesturm', 'blizzard'), sturm: W('Sandsturm', 'dust storm') }[w] || w), 4); } }
   const alt = Z; Z = b;
   if (!alt || alt.phase !== b.phase || alt.nr !== b.nr || alt.runde !== b.runde) phaseWechsel(alt ? alt.phase : null);
   const da = new Set(), sn = b.sniper === ich;
@@ -464,15 +464,22 @@ function schallZeigen(liste = S.laerm) { for (const v of liste) { if (v.r == nul
 function schallTick(dt) { for (let i = schall.length - 1; i >= 0; i--) { const m = schall[i]; m.userData.t += dt; const t = m.userData.t, puls = (t * .9) % 1; m.scale.setScalar(m.userData.g * (.35 + puls * .65)); m.material.opacity = Math.max(0, (1 - puls * .7) * Math.min(1, (11 - t) / 3)); if (t > 11) { G.szene.remove(m); m.geometry.dispose(); m.material.dispose(); schall.splice(i, 1); } } }
 function rolle(d) { if (Z && Z.phase === 'sniper' && !istSniper() && meinSp() && meinSp().l && S.h !== 2) anHost({ t: 'rolle', d }); }
 function hinweisLobby(t) { const e = $('lText'); if (e) { e.textContent = t; } }
-const LADEZEIT = { l118a1: 1.0, m200: 1.15, mrad: 1.15, truvelo: 1.45, alligator: 1.7 };
+const LADEZEIT = { l118a1: 1.0, m200: 1.15, mrad: 1.15, truvelo: 1.45, alligator: 1.7, ax50: 1.3, kar98: 1.0, mosin: 1.05 };
 function durchladen() { if (!Z || !istSniper() || Z.phase !== 'sniper' || S.geladen !== false || S.ladeT != null || Z.schuesse <= 0) return; S.ladeT = S.zeit; const d = (LADEZEIT[profil.waffe.w] || 1.1) * 1000; ton.klick(); setTimeout(() => ton.piep(700, .03), d * .35); setTimeout(() => ton.klick(), d * .7); knopfKey = ''; }
 const kannWerfen = () => !!(Z && (Z.phase === 'bewegen' || Z.phase === 'sniper') && !istSniper() && meinSp() && meinSp().l && meinSp().st > 0);
 const wurfWeite = () => klemme(11 + (S.pitch + .5) * 26, 6, 24);
 function wurf(gezielt = false) { if (kannWerfen()) anHost(gezielt ? { t: 'wurf', r: S.yaw, w: wurfWeite() } : { t: 'wurf', r: S.rot, w: 16 }); S.zielStein = false; }
 // Umgebungsgeräusche passend zu Tageszeit und Wetter
 let umgT = 3;
-function umgebung(dt) { if (S.schirm !== 'spiel' || !Z) return; umgT -= dt; if (umgT > 0) return; const nass = S.wetter === 'regen' || S.wetter === 'gewitter' || S.wetter === 'schneesturm' || S.wetter === 'sturm';
-  if (S.tagZeit === 'nacht') { if (!nass && aktKarte !== 'winter') { ton.grille(); umgT = .45 + Math.random() * .5; if (Math.random() < .03) ton.eule(); } else { umgT = 6 + Math.random() * 8; if (!nass) ton.eule(); } }
+function umgebung(dt) {
+  if (S.schirm !== 'spiel' || !Z) { ton.amb('amb_wald', 0); ton.amb('amb_grillen', 0); return; }
+  const nass = S.wetter === 'regen' || S.wetter === 'gewitter' || S.wetter === 'schneesturm' || S.wetter === 'sturm', nacht = S.tagZeit === 'nacht';
+  // echte Aufnahmen als Grundstimmung: tags Vögel (Wald voll, Steppe und Ruinen leiser, Winter kaum), nachts Grillen (nicht im Winter)
+  ton.amb('amb_wald', nacht || nass ? 0 : aktKarte === 'wald' ? (S.tagZeit === 'daemmerung' ? .3 : .5) : aktKarte === 'winter' ? .06 : .2); ton.amb('amb_grillen', nacht && !nass && aktKarte !== 'winter' ? .3 : 0);
+  S.ambT = (S.ambT || 0) - dt; if (S.ambT <= 0) { S.ambT = 1; if (S.windV != null) ton.wind(S.windV); ton.regen(S.regenV || 0); } // nachziehen, falls die Aufnahmen erst später fertig geladen sind
+  umgT -= dt; if (umgT > 0) return;
+  if (ton.hat('amb_wald')) { umgT = 14 + Math.random() * 22; if (nass) return; const r = Math.random(); if (nacht) { if (r < .5) ton.eule(); } else if (aktKarte === 'wald') { if (r < .4) ton.specht(); else if (r < .6) ton.kraehe(); } else if (r < .5) ton.kraehe(); return; }
+  if (nacht) { if (!nass && aktKarte !== 'winter') { ton.grille(); umgT = .45 + Math.random() * .5; if (Math.random() < .03) ton.eule(); } else { umgT = 6 + Math.random() * 8; if (!nass) ton.eule(); } }
   else { umgT = 3 + Math.random() * 6; if (!nass) { const r = Math.random(); if (aktKarte === 'wald') { if (r < .75) ton.voegel(); else if (r < .88) ton.specht(); else ton.kraehe(); } else if (aktKarte === 'ruinen' || aktKarte === 'winter') { if (r < .45) ton.kraehe(); } else if (r < .5) ton.voegel(); } } }
 // Hilfslinie beim Zielen (G halten) und der fliegende Stein
 const steine = []; let wurfHilfe = null;
@@ -693,7 +700,7 @@ function hud(modus) {
     info = (sn ? W('Schüsse: ', 'Shots: ') + Z.schuesse : W('Sniper hat noch ', 'Sniper has ') + Z.schuesse + W(' Schuss', ' shots left')) + ' · ' + W('Runde ', 'Round ') + Z.runde;
     if (!sn && lebt && S.flare > .45) info = W('Das Zielfernrohr blitzt: Er schaut in deine Richtung.', 'The scope is glinting: he is looking your way.');
     if (!sn && lebt && !me.a && !TOUCH) unten = W('Q und E: zur Seite wegrollen (alle 2,5 s, hinterlässt eine Spur). G halten: Steinwurf zielen, loslassen: werfen (ab der zweiten Zone).', 'Q and E: roll aside (every 2.5 s, leaves a trail). Hold G: aim the stone, release: throw (from the second zone on).');
-    if (sn && !TOUCH) unten = W('Rechte Maustaste: zielen. Linksklick: schießen. R: nach jedem Schuss durchladen. Mausrad: 3× oder 8×.', 'Right mouse: aim. Left click: fire. R: chamber after each shot. Wheel: 3× or 8×.');
+    if (sn && !TOUCH) unten = W('Rechte Maustaste: zielen. Linksklick: schießen. Nachgeladen wird von selbst. Mausrad: 3× oder 8×.', 'Right mouse: aim. Left click: fire. Reloading is automatic. Wheel: 3× or 8×.');
   }
   const o = $('oben').children; txt(o[0], titel); txt(o[1], String(zeit)); o[1].classList.toggle('knapp', zeit <= 5); txt(o[2], info);
   txt($('unten'), unten); zeig($('unten'), !!unten);

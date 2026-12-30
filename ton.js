@@ -1,5 +1,11 @@
-// Sniper Tower – Töne, alle im Browser erzeugt
+// Sniper Tower – Töne: echte Aufnahmen aus ./ton (Schüsse, Umgebung), der Rest wird im Browser erzeugt
 let ac = null, aus = null, windG = null;
+// Aufnahmen: Schüsse aus der Free Firearm Sound Library (CC0), Umgebung von OpenGameArt
+const P = {}, A = {}, PROBEN = ['schuss_tikka', 'schuss_m1917', 'schuss_arisaka', 'schuss_mosin', 'schuss_savage', 'amb_wald', 'amb_wind', 'amb_sturm', 'amb_regen', 'amb_grillen'];
+let probenStart = false;
+function ladeProben() { if (probenStart || !ac) return; probenStart = true; for (const n of PROBEN) fetch('./ton/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, nein) => ac.decodeAudioData(b, ok, nein))).then(b => { P[n] = b; }).catch(() => { }); }
+// Welche Aufnahme zu welcher Waffe passt: [Aufnahme, Abspieltempo (tiefer = größeres Kaliber), Lautstärke, Bassschlag]
+const SCHUSS = { l118a1: ['tikka', 1, 1, 0], m200: ['m1917', .86, 1.05, .25], mrad: ['arisaka', .82, 1.08, .3], truvelo: ['mosin', .58, 1.3, .9], alligator: ['m1917', .62, 1.25, .8], ax50: ['tikka', .7, 1.2, .6], kar98: ['arisaka', 1, 1, 0], mosin: ['mosin', 1, 1, 0] };
 const rauschPuffer = sek => { const b = ac.createBuffer(1, ac.sampleRate * sek, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
 function rausch(t, dauer, freq, q, vol, typ = 'bandpass', ende = null) {
   const s = ac.createBufferSource(); s.buffer = rauschPuffer(dauer);
@@ -21,19 +27,26 @@ export const ton = {
         windG = ac.createGain(); windG.gain.value = .012; const l = ac.createOscillator(); l.frequency.value = .11; const lg = ac.createGain(); lg.gain.value = .03; l.connect(lg).connect(windG.gain); l.start();
         s.connect(f).connect(windG).connect(aus); s.start();
       }
-      if (ac.state === 'suspended') ac.resume();
+      if (ac.state === 'suspended') ac.resume(); ladeProben();
     } catch (e) { ac = null; }
   },
-  regen(v) { if (!ac) return; if (!this._rg) { const s = ac.createBufferSource(); s.buffer = rauschPuffer(3); s.loop = true; const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1500; this._rg = ac.createGain(); this._rg.gain.value = 0; s.connect(f).connect(this._rg).connect(aus); s.start(); } this._rg.gain.setTargetAtTime(v, ac.currentTime, 1.2); },
+  regen(v) { if (!ac) return; if (P.amb_regen) { if (this._rg) this._rg.gain.setTargetAtTime(0, ac.currentTime, .5); this.amb('amb_regen', Math.min(.5, v * 2.6)); return; } if (!this._rg) { const s = ac.createBufferSource(); s.buffer = rauschPuffer(3); s.loop = true; const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1500; this._rg = ac.createGain(); this._rg.gain.value = 0; s.connect(f).connect(this._rg).connect(aus); s.start(); } this._rg.gain.setTargetAtTime(v * .05, ac.currentTime, 1); },
+  // Umgebungsschleife (echte Aufnahme) weich ein- und ausblenden
+  amb(name, vol) { if (!ac || !P[name]) return; let e = A[name]; if (!e) { if (vol <= 0) return; const q = ac.createBufferSource(); q.buffer = P[name]; q.loop = true; const g = ac.createGain(); g.gain.value = 0; q.connect(g).connect(aus); q.start(); e = A[name] = { g, v: -1 }; } if (Math.abs(e.v - vol) < .005) return; e.v = vol; e.g.gain.setTargetAtTime(vol, ac.currentTime, 1.3); },
+  hat(name) { return !!P[name]; },
   grille() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 3; i++) sinus(t + i * .07, .05, 4300 + Math.random() * 200, 4200, .035); },
   eule() { if (!ac) return; const t = ac.currentTime; sinus(t, .35, 420, 380, .09); sinus(t + .5, .6, 400, 330, .09); },
   kraehe() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 3; i++) { sinus(t + i * .34, .22, 560, 430, .05, 'sawtooth'); sinus(t + i * .34, .22, 1130, 860, .025, 'square'); } },
   specht() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 12; i++) sinus(t + i * .052, .025, 900, 500, .06 * (1 - i / 16), 'triangle'); },
   donner(vol = 1) { if (!ac) return; const t = ac.currentTime + .15 + Math.random() * .8; rausch(t, 3.2, 220, .3, 1.1 * vol, 'lowpass', 45); rausch(t + .25, 2.4, 140, .4, .8 * vol, 'lowpass', 40); sinus(t, 1.4, 62, 28, .7 * vol); },
-  wind(v) { if (windG) windG.gain.setTargetAtTime(Math.max(0, v - .05) * .6 + .012, ac.currentTime, 1.5); },
+  wind(v) { if (!ac) return; const echt = !!P.amb_wind; if (windG) windG.gain.setTargetAtTime(echt ? 0 : Math.max(0, v - .05) * .6 + .012, ac.currentTime, 1.5); this.amb('amb_wind', .1 + Math.min(.5, v) * .8); this.amb('amb_sturm', Math.max(0, v - .18) * 3); },
   // Je Waffe: [Knall-Frequenz, Bass-Start, Bass-Lautstärke, Nachhall in s, Wucht]
   schuss(verz = 0, nah = 1, waffe = 'l118a1', gedaempft = false) {
-    if (!ac) return; const t = ac.currentTime + verz, v = .35 + .65 * nah, W = { l118a1: [2900, 170, .8, 1.3, 1], m200: [2400, 140, 1, 1.6, 1.1], mrad: [2200, 130, 1.05, 1.7, 1.15], truvelo: [1500, 95, 1.5, 2.4, 1.45], alligator: [1300, 80, 1.7, 2.8, 1.6] }[waffe] || [2900, 170, .8, 1.3, 1];
+    if (!ac) return; const t = ac.currentTime + verz, v = .35 + .65 * nah, W = { l118a1: [2900, 170, .8, 1.3, 1], m200: [2400, 140, 1, 1.6, 1.1], mrad: [2200, 130, 1.05, 1.7, 1.15], truvelo: [1500, 95, 1.5, 2.4, 1.45], alligator: [1300, 80, 1.7, 2.8, 1.6], ax50: [1800, 110, 1.3, 2.1, 1.3], kar98: [2800, 165, .85, 1.3, 1], mosin: [2700, 160, .9, 1.35, 1.02] }[waffe] || [2900, 170, .8, 1.3, 1];
+    { const d = SCHUSS[waffe] || SCHUSS.l118a1, b = P['schuss_' + (gedaempft ? 'savage' : d[0])];
+      if (b) { // echte Aufnahme: Tempo je Kaliber, in der Ferne dumpfer und leiser
+        const q = ac.createBufferSource(); q.buffer = b; q.playbackRate.value = gedaempft ? Math.max(.75, d[1] + .12) : d[1]; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = (gedaempft ? 2600 : 1500 + 16000 * nah * nah); const g = ac.createGain(); g.gain.value = (gedaempft ? .42 : 1.25) * v * d[2];
+        q.connect(f).connect(g).connect(aus); q.start(t); if (!gedaempft && d[3] > 0) { sinus(t, .45, 62, 24, d[3] * v); rausch(t + .2, 1.6, 240, .5, .16 * d[3] * v, 'lowpass', 70); } return; } }
     if (gedaempft) { // kein Mündungsknall: dumpfer Schlag, Zischen, Verschlussgeräusch
       rausch(t, .09, 700, .9, .55 * v, 'lowpass', 260); sinus(t, .14, W[1] * .8, 45, .45 * v * W[4]); rausch(t + .01, .35, 5200, .6, .12 * v, 'highpass'); rausch(t + .05, .5, 420, .5, .12 * v, 'lowpass', 140); sinus(t + .06, .03, 2100, 1500, .05 * v, 'square'); return; }
     rausch(t, .1 + W[4] * .03, W[0], .7, 1.1 * v * W[4], 'bandpass', 420); sinus(t, .2 + W[4] * .12, W[1], 32, W[2] * v); rausch(t + .03, W[3], 900, .4, .35 * v * W[4], 'lowpass', 130);
