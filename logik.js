@@ -1,7 +1,7 @@
 // Sniper Tower – Welt, Regeln und Bots. Ohne Grafik, läuft auch in Node.
 export const K = {
   R: 68, GR: [53, 38, 23], INNEN: 8, SEK: Math.PI / 4,
-  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 30, T_FINAL: 10, T_SEKWAHL: 5, RUNDEN: 8,
+  T_SPAWN: 15, T_MOVE: 15, T_SNIPE: 30, T_FINAL: 10, T_SEKWAHL: 7, RUNDEN: 8,
   V_LANGSAM: .9, V_SCHNELL: 1.8, V_SPRINT: 5,
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
   P_TREFFER: 5, P_ZONE: 2, P_ERSTER: 5,

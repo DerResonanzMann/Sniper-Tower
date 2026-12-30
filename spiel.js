@@ -3,7 +3,7 @@ import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFA
 import { K, baueWelt, Partie, hoehe, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js';
 import { ton } from './ton.js';
 
-export const VERSION = '0.7.1';
+export const VERSION = '0.7.2';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -356,6 +356,7 @@ function feuer() {
 }
 const darfGebiet = () => Z && istSniper() && Z.phase === 'bewegen' && Z.runde >= 2 && Z.sek == null && Z.zeit > K.T_MOVE - K.T_SEKWAHL;
 function waehleGebiet(w) { if (darfGebiet()) { anHost({ t: 'sektor', w }); ton.klick(); } }
+$('kompass').addEventListener('pointermove', e => { if (darfGebiet()) { const r = e.currentTarget.getBoundingClientRect(); S.wahlW = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); } });
 $('kompass').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect(); waehleGebiet(Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2))); });
 
 // ---------------------------------------------------------------- Eingabe
@@ -505,7 +506,7 @@ function zeichneKompass() {
     const a = S.zeit - v.t; if (a > 9) continue; const b = v.s === 2 ? .16 : .34;
     g.beginPath(); g.arc(m, m, m - 16, v.w - b, v.w + b); g.strokeStyle = v.s === 2 ? `rgba(255,170,60,${1 - a / 9})` : `rgba(255,230,150,${.6 * (1 - a / 9)})`; g.lineWidth = v.s === 2 ? 16 : 9; g.stroke();
   }
-  if (darfGebiet()) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, m - 8, S.wahlW - K.SEK / 2, S.wahlW + K.SEK / 2); g.closePath(); g.strokeStyle = '#e2452f'; g.lineWidth = 3; g.setLineDash([8, 6]); g.stroke(); g.setLineDash([]); }
+  if (darfGebiet()) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, m - 8, S.wahlW - K.SEK / 2, S.wahlW + K.SEK / 2); g.closePath(); g.fillStyle = '#e2452f55'; g.fill(); g.strokeStyle = '#ff6a50'; g.lineWidth = 4; g.setLineDash([10, 6]); g.stroke(); g.setLineDash([]); }
 }
 
 // ---------------------------------------------------------------- Bild für Bild
@@ -539,9 +540,13 @@ function hud(modus) {
   if (modus === 'sniper') { const v = $('visier'); v.classList.toggle('nah', S.zoom === 0); for (const el of v.children) if (!el.classList.contains('punkt')) el.style.visibility = S.zoom > 0 ? '' : 'hidden'; zeig(v.querySelector('.punkt'), S.zoom === 0); v.style.setProperty('--r', S.zoom === 2 ? '36vmin' : '62vmin'); }
   const blind = sn && (p === 'spawn' || p === 'bewegen'); zeig($('blind'), blind);
   if (blind) {
-    txt($('blindTitel'), p === 'spawn' ? W('Du bist blind: Die Schleicher wählen ihren Start', 'You are blind: the sneakers pick their start') : W('Du bist blind: Die Schleicher kriechen', 'You are blind: the sneakers are crawling') + ' · ' + W('Runde ', 'Round ') + Z.runde);
+    const wahl = darfGebiet(), rest = Math.max(1, Math.ceil(Z.zeit - (K.T_MOVE - K.T_SEKWAHL)));
+    $('blind').classList.toggle('wahl', wahl);
+    txt($('blindTitel'), wahl ? W('Wähle dein überwachtes Gebiet', 'Pick your watched area') : p === 'spawn' ? W('Du bist blind: Die Schleicher wählen ihren Start', 'You are blind: the sneakers pick their start') : W('Du bist blind: Die Schleicher kriechen', 'You are blind: the sneakers are crawling') + ' · ' + W('Runde ', 'Round ') + Z.runde);
     txt($('blindZeit'), String(zeit));
-    txt($('blindText'), darfGebiet() ? W('Tippe auf den Kompass und wähle ein überwachtes Gebiet. Noch ', 'Tap the compass to pick a watched area. ') + Math.ceil(Z.zeit - (K.T_MOVE - K.T_SEKWAHL)) + W(' Sekunden.', ' seconds left.') : Z.sek != null ? W('Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Red is your watched area. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Hör genau hin.', 'Orange shows where branches snapped. Listen closely.'));
+    txt($('blindWahl'), wahl ? (TOUCH ? W('Tipp jetzt auf den Kompass', 'Tap the compass now') : W('Klick jetzt auf den Kompass', 'Click the compass now')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
+    txt($('blindText'), wahl ? W('Du sperrst einen Keil von 45 Grad. Wer am Ende noch darin liegt, wird dir rot markiert.', 'You mark a 45 degree wedge. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
+    if (wahl && !S.wahlAn) ton.alarm(); S.wahlAn = wahl;
     zeig($('blindWarn'), S.warn); txt($('blindWarn'), W('WARNUNG: Ein Schleicher ist in der letzten Zone! Du hast gleich nur 10 Sekunden.', 'WARNING: a sneaker is in the last zone! You will only get 10 seconds.'));
     zeichneKompass();
   }

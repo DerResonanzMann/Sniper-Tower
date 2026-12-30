@@ -92,7 +92,14 @@ tr.ich td{color:var(--gruen)}
 #laden .wahl button{background:#ffffff14;color:var(--text);border:1px solid var(--rand);padding:8px 10px;font-weight:600;font-size:13.5px}
 #laden .wahl button.an{background:var(--gruen);color:#12180c}
 #laden .wahl button small{display:block;font-weight:500;font-size:11px;opacity:.75}
-#kompass{touch-action:none;cursor:pointer}
+#kompass{touch-action:none;width:220px;height:220px;border-radius:50%;transition:width .2s,height .2s}
+#blind h2{max-width:92vw;text-align:center;font-size:clamp(16px,3.4vw,24px)}
+#blind p{max-width:min(560px,92vw)}
+#blind.wahl h2{color:var(--gruen);font-size:clamp(20px,4.4vw,34px)}
+#blind.wahl #kompass{width:min(300px,62vw);height:min(300px,62vw);cursor:crosshair;box-shadow:0 0 0 4px var(--gruen);animation:puls 1s ease-in-out infinite}
+#blind.wahl .zeit{font-size:30px;opacity:.6}
+#blindWahl{font-weight:700;font-size:20px;color:#12160d;background:var(--gruen);padding:6px 16px;text-transform:uppercase;letter-spacing:.08em}
+@keyframes puls{0%,100%{box-shadow:0 0 0 4px var(--gruen)}50%{box-shadow:0 0 0 12px #d9b84a55}}
 #vListe li{align-items:center}
 #vListe li button{padding:8px 12px;font-size:14px}
 #vListe li span small{display:block}
@@ -149,7 +156,8 @@ tr.ich td{color:var(--gruen)}
 <div id="blind" class="schicht" hidden>
   <h2 id="blindTitel"></h2>
   <div class="zeit" id="blindZeit"></div>
-  <canvas id="kompass" width="440" height="440" style="width:220px;height:220px"></canvas>
+  <div id="blindWahl" hidden></div>
+  <canvas id="kompass" width="440" height="440"></canvas>
   <p id="blindText"></p>
   <h2 id="blindWarn" style="color:var(--rot)" hidden></h2>
 </div>
