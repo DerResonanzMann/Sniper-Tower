@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.32.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.32.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -67,7 +67,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   // Große Flecken mit trockenem oder dunklem Gras, damit verschiedene Anzüge an verschiedenen Stellen passen
   const region = (x, z) => Math.sin(x * .055 + 1) * Math.cos(z * .062 - 2) + .25 * Math.sin(x * .13 + z * .11);
   // ---- Boden
-  const NR = 72, NS = 240, RMAX = K.R + 76, bp = [], bi = [], buv = [];
+  const NR = 100, NS = 300, RMAX = K.R + 76, bp = [], bi = [], buv = [];
   const NA = 14, NG = NR + NA, weitH = (r, a) => { const t = Math.min(1, Math.max(0, (r - RMAX) / 380)); return t * t * (3 - 2 * t) * (46 + 26 * Math.sin(a * 5 + 1) + 14 * Math.sin(a * 11 + 2) + 9 * Math.sin(a * 23)); };
   for (let i = 0; i <= NG; i++) { const r = i <= NR ? RMAX * i / NR : RMAX + (760 - RMAX) * Math.pow((i - NR) / NA, 1.5); for (let j = 0; j < NS; j++) { const a = j / NS * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a); bp.push(x, hoehe(x, z) + weitH(r, a), z); buv.push(x / 7, z / 7); } }
   for (let i = 0; i < NG; i++) for (let j = 0; j < NS; j++) { const a = i * NS + j, b = i * NS + (j + 1) % NS, c = a + NS, d = b + NS; bi.push(a, b, c, b, d, c); }
@@ -367,9 +367,9 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const mauerU = { value: new THREE.Vector4(0, 0, 0, 0) }, mauern = [0, 1].map(i => { const farbe = i ? new THREE.Color(1, .22, .14) : new THREE.Color(1, .82, .25);
     const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 160, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uP: mauerU, uF: { value: farbe }, uZeit: zeitU },
       vertexShader: 'varying vec3 vW; varying float vH; void main(){ vH = position.y + .5; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: 'uniform vec4 uP; uniform vec3 uF; uniform float uZeit; varying vec3 vW; varying float vH; void main(){ float d = distance(vW.xz, uP.xy); float nah = 1.0 - smoothstep(uP.z * .45, uP.z, d); float streif = .55 + .45 * step(.5, fract((vW.y * 2.2 + atan(vW.z, vW.x) * length(vW.xz) * .9) - uZeit * .25)); float a = nah * (.1 + .5 * pow(1.0 - vH, 2.0) + .25 * step(vH, .04) + .18 * step(.96, vH)) * streif * uP.w; if (a < .004) discard; gl_FragColor = vec4(uF, a); }' }));
+      fragmentShader: 'uniform vec4 uP; uniform vec3 uF; uniform float uZeit; varying vec3 vW; varying float vH; void main(){ float d = distance(vW.xz, uP.xy); float nah = 1.0 - smoothstep(uP.z * .45, uP.z, d); float streif = .55 + .45 * step(.5, fract((vW.y * 5.0 + atan(vW.z, vW.x) * length(vW.xz) * 2.2) - uZeit * .25)); float a = nah * (.05 + .3 * pow(1.0 - vH, 2.0) + .3 * step(vH, .05) + .3 * step(.93, vH)) * streif * uP.w; if (a < .004) discard; gl_FragColor = vec4(uF, a); }' }));
     m.visible = false; m.frustumCulled = false; m.renderOrder = 6; szene.add(m); return m; });
-  function setzeMauer(r, r2, px, pz, staerke = 1) { mauerU.value.set(px, pz, 13, staerke); [r, r2].forEach((rr, i) => { const m = mauern[i]; m.visible = rr > 0 && Math.abs(Math.hypot(px, pz) - rr) < 14; if (m.visible) { m.scale.set(rr, 2.6, rr); m.position.y = hoehe(px, pz) + 1.2; } }); }
+  function setzeMauer(r, r2, px, pz, staerke = 1) { mauerU.value.set(px, pz, 9, staerke); [r, r2].forEach((rr, i) => { const m = mauern[i]; m.visible = rr > 0 && Math.abs(Math.hypot(px, pz) - rr) < 10; if (m.visible) { m.scale.set(rr, 1.0, rr); m.position.y = hoehe(px, pz) + .5; } }); }
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
   // ---- Ruinen: Mauerstücke aus Ziegel und Putz
@@ -439,7 +439,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
       sh.vertexShader = `attribute vec2 aZelle; attribute float aT, aF; uniform float uZeit, uWind; uniform vec3 uDruck[16]; uniform sampler2D uSpur; uniform vec3 uSpurM, uHalm, uSekt, uLoch; uniform vec4 uHalmD; varying vec3 vHalm; varying vec2 vHalmXZ;
 float hH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float hN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hH(i),hH(i+vec2(1,0)),f.x),mix(hH(i+vec2(0,1)),hH(i+vec2(1,1)),f.x),f.y);}
-float hBoden(vec2 p){float n=1.1*sin(p.x*.045+1.3)*cos(p.y*.038-.4)+.5*sin(p.x*.1+p.y*.085)+.2*sin(p.x*.21-p.y*.17+2.);return n*smoothstep(5.,26.,length(p));}
+float hBoden(vec2 p){float n=1.1*sin(p.x*.045+1.3)*cos(p.y*.038-.4)+.5*sin(p.x*.1+p.y*.085)+.2*sin(p.x*.21-p.y*.17+2.)+.16*sin(p.x*.52+.7)*sin(p.y*.47+2.1)+.09*sin(p.x*.31-p.y*.74+1.);return n*smoothstep(5.,26.,length(p));}
 float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p.y*.19+sin(p.x*.09)*2.);float ba=r<${K.GR[n3 - 1].toFixed(1)}?.7:r<${K.GR[n3 - 2].toFixed(1)}?.6:.52;float fl=sin(p.x*.071+1.7)*sin(p.y*.063-.9)+.5*sin(p.x*.031+p.y*.027);return ba*(.6+.7*n)*${kf.toFixed(2)}*(1.+.85*smoothstep(.55,1.,fl));}
 ` + sh.vertexShader.replace('#include <begin_vertex>', `vec2 zelle = aZelle + uHalm.xy; float h1 = hH(zelle), h2 = hH(zelle + 17.3), h3 = hH(zelle + 41.7); vec2 wp = (zelle + vec2(h1, h2)) * ${hz.toFixed(3)};
  float rr = length(wp), gh = hGras(wp) * 1.65 * (.5 + .95 * h3) * (.75 + .5 * hN(wp * .35)); gh *= smoothstep(3.0, 5.0, rr) * (1.0 - smoothstep(${(K.R + 4).toFixed(1)}, ${(K.R + 12).toFixed(1)}, rr)) * step(h2, ${dichte.toFixed(2)} + .5 * hN(wp * .12 + 7.0) * ${(dichte < 1 ? 1 : 0).toFixed(1)});
@@ -493,8 +493,8 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     donnerFn = beiDonner || donnerFn; if (w === wetter && !setzeWetter.neu) return; setzeWetter.neu = false; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); wetter = w;
     regen.visible = w === 'regen' || w === 'gewitter'; flocken.visible = w === 'schneefall' || w === 'schneesturm';
     const leicht = KT === 'winter' && !flocken.visible && !regen.visible; if (leicht) flocken.visible = true; flocken.geometry.setDrawRange(0, leicht ? Math.floor(flocken.geometry.attributes.position.count * (w === 'klar' ? .12 : .3)) : Infinity); // im Winter rieselt immer etwas Schnee
-    { const decke = { nebel: .9, regen: .88, gewitter: .94, schneefall: .86, schneesturm: .96, sturm: .88 }[w] || (KT === 'winter' ? .45 : .26), nachtF = tagZeit === 'nacht' ? .16 : tagZeit === 'daemmerung' ? .6 : 1; truebung.visible = decke > 0; truebung.material.opacity = decke; truebung.material.color.setHex({ nebel: 0xc4cace, regen: 0x7c858c, gewitter: 0x4a5058, schneefall: 0xcdd4da, schneesturm: 0xc2c9cf, sturm: KT === 'steppe' ? 0xb89a6a : 0x8a8f90 }[w] || 0xd4dbe0).multiplyScalar(nachtF); wolkeU.value = w === 'klar' && tagZeit !== 'nacht' ? (KT === 'winter' ? .6 : 1) : 0; }
-    { const g0 = K.GR[0]; wf = { nebel: [6, Math.max(100, g0 * 1.25)], regen: [30, Math.max(240, g0 * 2.4)], gewitter: [24, Math.max(175, g0 * 2)], schneefall: [34, Math.max(230, g0 * 2.3)], schneesturm: [6, Math.max(100, g0 * 1.22)], sturm: [14, Math.max(140, g0 * 1.7)] }[w]; } // die Sicht reicht in jedem Wetter mindestens bis an den Rand der Startzone
+    { const decke = { nebel: 1, regen: .88, gewitter: .94, schneefall: .86, schneesturm: 1, sturm: .88 }[w] || (KT === 'winter' ? .45 : .26), nachtF = tagZeit === 'nacht' ? .16 : tagZeit === 'daemmerung' ? .6 : 1; truebung.visible = decke > 0; truebung.material.opacity = decke; truebung.material.color.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x7c858c, gewitter: 0x4a5058, schneefall: 0xcdd4da, schneesturm: 0xe6ebf0, sturm: KT === 'steppe' ? 0xb89a6a : 0x8a8f90 }[w] || 0xd4dbe0).multiplyScalar(nachtF); wolkeU.value = w === 'klar' && tagZeit !== 'nacht' ? (KT === 'winter' ? .6 : 1) : 0; }
+    { const g0 = K.GR[0], g2 = K.GR[K.GR.length - 2]; wf = { nebel: [2, g2 * 1.8], regen: [30, Math.max(240, g0 * 2.4)], gewitter: [24, Math.max(175, g0 * 2)], schneefall: [34, Math.max(230, g0 * 2.3)], schneesturm: [2, g2 * 1.75], sturm: [14, Math.max(140, g0 * 1.7)] }[w]; } // bei dichtem Nebel und Schneesturm sieht man die zweite Zone am Turm noch etwa halb klar, dahinter verschwindet alles; bei den anderen Wettern reicht die Sicht bis zur Startzone
     wf = wf || (KT === 'winter' ? [18, Math.max(190, K.R * 2.1)] : [16, Math.max(210, K.R * 2.3)]); // auch bei klarem Wetter liegt weicher Dunst in der Ferne // im Winter liegt immer leichter Dunst in der Luft
     const tf = tagZeit === 'nacht' ? .46 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * d; himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .17 : tagZeit === 'daemmerung' ? .55 : 1);
     sonne.intensity = sonne0 * (w === 'klar' ? 1 : w === 'schneefall' ? .45 : w === 'sturm' ? .5 : .15) * (tagZeit === 'nacht' ? .3 : tagZeit === 'daemmerung' ? .7 : 1);
@@ -503,7 +503,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     wetterDunst.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x8f9aa2, gewitter: 0x5d666e, schneefall: 0xdde4ea, schneesturm: 0xe6ebf0, sturm: 0xc9b98a }[w] || 0xbfcbd6);
     if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.2).lerp(new THREE.Color(0x121c30), .5); else if (tagZeit === 'daemmerung') wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8);
     if (tagZeit !== 'tag' && w === 'klar') { wetterDunst.copy(basisDunst); if (tagZeit === 'nacht') wetterDunst.multiplyScalar(.18).lerp(new THREE.Color(0x121c30), .5); else wetterDunst.lerp(new THREE.Color(0x9a7460), .45).multiplyScalar(.8); }
-    if (w === 'klar' && tagZeit === 'tag') szene.fog.color.copy(basisDunst); schwadenMat.opacity = w === 'nebel' ? .2 : w === 'klar' ? .1 : .14; if (KT === 'steppe' && w === 'klar') schwadenMat.opacity = .06; if (KT === 'winter') schwadenMat.opacity = Math.max(.2, schwadenMat.opacity);
+    if (w === 'klar' && tagZeit === 'tag') szene.fog.color.copy(basisDunst); schwadenMat.opacity = w === 'nebel' ? .28 : w === 'klar' ? .1 : .14; if (KT === 'steppe' && w === 'klar') schwadenMat.opacity = .06; if (KT === 'winter') schwadenMat.opacity = Math.max(.2, schwadenMat.opacity);
   }
   function setzeTageszeit(t) { if (t === tagZeit) return; if (wetter === 'klar' && tagZeit === 'tag') basisDunst.copy(szene.fog.color); tagZeit = t; setzeWetter.neu = true; setzeWetter(wetter); schwadenMat.color.setHex(t === 'nacht' ? 0x5a6a80 : 0xe8eef2); }
   setzeWetter.neu = true; setzeWetter('klar'); // Dunst, Wolkenschleier und Winterflocken gelten auch gleich zu Beginn bei klarem Wetter
@@ -613,7 +613,7 @@ export function schild(text, farbe) {
   const rund = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   const male = z2 => { g.clearRect(0, 0, 512, 128); g.textAlign = 'center'; g.textBaseline = 'middle'; // dunkler, durchscheinender Kasten wie die Turm-Anzeige: Name fett, darunter die Lage
     g.font = '800 34px system-ui,sans-serif'; const w1 = g.measureText(text).width; g.font = '700 23px ui-monospace,Menlo,Consolas,monospace'; const w2 = z2 ? g.measureText(z2).width : 0, w = Math.min(504, Math.max(w1, w2) + 44), h = z2 ? 92 : 54, y0 = z2 ? 14 : 34;
-    g.fillStyle = 'rgba(8,10,6,.74)'; rund(256 - w / 2, y0, w, h, 10); g.fill(); g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 2; g.stroke(); g.fillStyle = farbe; g.fillRect(256 - w / 2, y0 + 8, 6, h - 16);
+    g.fillStyle = 'rgba(8,10,6,.74)'; rund(256 - w / 2, y0, w, h, 10); g.fill(); g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 2; g.stroke(); g.fillStyle = farbe; g.fillRect(256 - w / 2, y0, 14, h); g.fillRect(256 - w / 2, y0 + h - 7, w, 7); // kräftiger Farbbalken links und unten
     g.font = '800 34px system-ui,sans-serif'; g.fillStyle = '#f4f1e2'; g.fillText(text, 259, y0 + 28, 480);
     if (z2) { g.font = '700 23px ui-monospace,Menlo,Consolas,monospace'; g.fillStyle = '#ffd96a'; g.fillText(z2, 259, y0 + 68, 480); } t.needsUpdate = true; };
   male('');
@@ -621,6 +621,6 @@ export function schild(text, farbe) {
   return s;
 }
 export function leuchtSaeule(farbe) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 16, 8), new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: .75, depthTest: false }));
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(.7, .7, 16, 8), new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: .75, depthTest: false }));
   m.renderOrder = 6; return m;
 }

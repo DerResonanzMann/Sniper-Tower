@@ -17,7 +17,7 @@ export const klemme = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function hoehe(x, z) {
   const r = Math.hypot(x, z);
-  const n = 1.1 * Math.sin(x * .045 + 1.3) * Math.cos(z * .038 - .4) + .5 * Math.sin(x * .1 + z * .085) + .2 * Math.sin(x * .21 - z * .17 + 2);
+  const n = 1.1 * Math.sin(x * .045 + 1.3) * Math.cos(z * .038 - .4) + .5 * Math.sin(x * .1 + z * .085) + .2 * Math.sin(x * .21 - z * .17 + 2) + .16 * Math.sin(x * .52 + .7) * Math.sin(z * .47 + 2.1) + .09 * Math.sin(x * .31 - z * .74 + 1); // die letzten beiden Glieder: kleine Bodenwellen von wenigen Metern
   return n * sm(5, 26, r);
 }
 // Grashöhe in Metern
@@ -290,7 +290,8 @@ export class Partie {
     bewege(this.w, p, dx, dz, frei ? minRadius(this.runde, p.zs) : zonenInnen(zone(Math.hypot(p.x, p.z))));
     p.rot = rot; p.h = h;
     const weg = Math.hypot(p.x - ax, p.z - az);
-    if (lauer) { if (weg > .02 && this.imBlick(p)) { if (!(p.gesehen > 0)) this.sende(id, { t: 'gesehen' }); p.gesehen = 4; } return; }
+    if (lauer) { if (weg > .005 && karteAkt !== 'wald' && karteAkt !== 'ruinen') { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id }); } } // auch während der Suche bleibt in Schnee und Sand eine Furche
+      if (weg > .02 && this.imBlick(p)) { if (!(p.gesehen > 0)) this.sende(id, { t: 'gesehen' }); p.gesehen = 4; } return; }
     if (flucht) {
       if (h === 2 && weg > .01) { p.weg += weg; if (p.weg > 1.5) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 2, id }); } }
       if (!this.imGebiet(p.x, p.z, .02)) { p.auf = false; p.h = 0; this.sende(id, { t: 'entkommen' }); }

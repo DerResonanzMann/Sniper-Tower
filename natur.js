@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.32.0';
-import { weissTextur } from './modelle.js?v=0.32.0';
+import { K, hoehe, rng } from './logik.js?v=0.32.1';
+import { weissTextur } from './modelle.js?v=0.32.1';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -169,6 +169,11 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
     instanzen(t, streu(mobil ? 8 : 26, 14, K.R + 25, 2.2), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .05, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.1 + o.s * .9); }); }
   { const orte = streu(mobil ? 40 : 170, 9, K.R + 25); aeste.forEach((t, vi) => { const g = t.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
     instanzen(t, orte.filter((o, i) => i % aeste.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - .02, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(1.2 + o.s * 1.2); }, false); }); }
+  { // Bruchholz und Steine in Gruppen: von Kieseln bis zu kniehohen Brocken, dazwischen Stöcke
+    const zentren = streu(mobil ? 70 : 190, 8, K.R + 20), steine = [], stoecke = [];
+    for (const c of zentren) { const n = 2 + Math.floor(c.s * 7), gross = c.k > .8; for (let i = 0; i < n; i++) { const a = R() * 6.2832, d = R() * R() * (gross ? 2.6 : 1.6), o = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, k: R(), s: R() }; if (R() < (steppe || ruinen ? .8 : .5)) { o.g = i === 0 && gross ? .3 + R() * .16 : R() < .25 ? .13 + R() * .12 : .035 + R() * .07; steine.push(o); } else stoecke.push(o); } }
+    fels.forEach((t, vi) => instanzen(t, steine.filter((o, i) => i % fels.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - o.g * .35, o.z); dummy.rotation.set(o.k * 3, o.s * 40, o.k * 2); dummy.scale.set(o.g * (.8 + o.s * .5), o.g * (.55 + o.k * .4), o.g); }, false));
+    if (!steppe) aeste.forEach((t, vi) => instanzen(t, stoecke.filter((o, i) => i % aeste.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) + .01, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(.35 + o.s * .8); }, false)); }
 
   // ---- Gras: Foto-Büschel statt gemalter Halme; die Farbflecken der Karte bleiben als leichte Tönung
   N.grasMat.map = winter ? weissTextur(grasT, .55) : grasT; N.grasMat.alphaTest = .3; N.grasMat.needsUpdate = true;

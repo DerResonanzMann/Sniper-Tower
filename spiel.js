@@ -1,11 +1,11 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.32.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.32.0';
-import { ton } from './ton.js?v=0.32.0';
-import { veredle } from './natur.js?v=0.32.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.32.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.32.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.32.1';
+import { ton } from './ton.js?v=0.32.1';
+import { veredle } from './natur.js?v=0.32.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.32.1';
 
-export const VERSION = '0.32.0';
+export const VERSION = '0.32.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -852,7 +852,7 @@ function bild(jetzt) {
   const zeigeBlick = !!Z && S.schirm === 'spiel' && Z.phase === 'sniper' && (modus === 'ueber' || modus === 'frei') && !istSniper();
   G.setzeBlickfeld(zeigeBlick ? S.bw : null, S.bf); rehTick(dt); { const to = Z && Z.to && !film ? (istSniper() ? [S.tx || 0, S.tz || 0] : Z.to) : [0, 0], sc = G._n.schuetze; sc.position.x += (to[0] - sc.position.x) * Math.min(1, dt * 8); sc.position.z += (to[1] - sc.position.z) * Math.min(1, dt * 8); }
   // Figuren
-  const druck = [];
+  const druck = [], belegt = [];
   const ueber = modus === 'ueber', frei = modus === 'frei', darfSehen = !istSniper() || (Z && (Z.phase === 'ende' || Z.phase === 'lobby'));
   for (const [id, f] of figuren) {
     const eigen = id === ich && Z && f.lebt && (Z.phase === 'bewegen' || Z.phase === 'sniper');
@@ -866,9 +866,12 @@ function bild(jetzt) {
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich);
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : 1.5), f.z); const sk = ueber ? 4.5 * Math.max(.45, S.uZoom || 1) : frei ? 2.9 * (S.fZoom || 70) / 70 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
+    if (f.tag.visible && (frei || ueber)) { // überlappen sich zwei Schilder, rückt eines nach oben
+      fv.copy(f.tag.position).project(G.kamera); let sx = fv.x * innerWidth / 2, sy = fv.y * innerHeight / 2; fv2.copy(f.tag.position); fv2.y += 1.6 * sk; fv2.project(G.kamera); const hh = Math.max(6, Math.abs(fv2.y * innerHeight / 2 - sy));
+      for (let n = 0; n < 5 && belegt.some(b => Math.abs(b[0] - sx) < hh * 2.5 && Math.abs(b[1] - sy) < hh * .85); n++) { f.tag.position.y += 1.6 * sk * .85; sy += hh * .85; } belegt.push([sx, sy]); }
     // Lagemeldung unter dem Namen: Peilung vom Turm, Entfernung, Zone
     if ((frei || ueber) && darfSehen && f.lebt) { if (S.zeit - (f.lageT || 0) > .5) { f.lageT = S.zeit; const r = Math.hypot(f.x, f.z), peil = (Math.round((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360)) % 360; f.tag.userData.zeile(String(peil).padStart(3, '0') + '° ' + String(Math.round(r)).padStart(3, '0') + ' M Z' + zone(r)); } } else f.tag.userData.zeile('');
-    f.saeule.scale.set(frei ? .22 : 1, 1, frei ? .22 : 1);
+    f.saeule.scale.set(frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1, 1, frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1);
   }
   G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt);
   { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
