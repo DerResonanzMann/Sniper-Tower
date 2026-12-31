@@ -1,7 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.50.1';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.50.2';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -428,12 +428,12 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     laserStrahl.position.set(x0, y0, z0); laserStrahl.lookAt(laserV.set(x0 + laserR.x, y0 + laserR.y, z0 + laserR.z)); laserStrahl.scale.set(1, 1, treffer);
     laserPunkt.visible = treffer < 320; laserPunkt.position.set(x0 + laserR.x * treffer, y0 + laserR.y * treffer + .05, z0 + laserR.z * treffer); const dk = kamera.position.distanceTo(laserPunkt.position); laserPunkt.scale.setScalar(Math.max(.22, dk * .012) * (.9 + .1 * Math.sin(zeitU.value * 31))); }
   /* Auflösung folgt der Bildrate: ruckelt es, wird feiner gerechnet erst wieder, wenn Luft ist. */
-  const prGrob = matchMedia("(pointer:coarse)").matches; let prJetzt = Math.min(window.devicePixelRatio || 1, prGrob ? 1.3 : 2), prMs = 16, prT = 0; renderer.setPixelRatio(prJetzt);
+  const prGrob = matchMedia("(pointer:coarse)").matches; let prJetzt = Math.min(window.devicePixelRatio || 1, prGrob ? 1.3 : 2), prMs = 16, prT = 0, prAbw = 4; renderer.setPixelRatio(prJetzt);
   let prDeckel = 0;
-  function aufloesung(dt) { if (dt >= .1) return; prMs += (dt * 1000 - prMs) * .08; prT += dt; if (prT < 1.2) return; prT = 0; const max = Math.min(window.devicePixelRatio || 1, 2), min = prGrob ? .7 : 1; let n = prJetzt;
+  function aufloesung(dt) { if (dt >= .1) return; prAbw += (Math.abs(dt * 1000 - prMs) - prAbw) * .08; prMs += (dt * 1000 - prMs) * .08; prT += dt; if (prT < 1.2) return; prT = 0; const max = Math.min(window.devicePixelRatio || 1, 2), min = prGrob ? .7 : 1; let n = prJetzt;
     if (prMs < 25) prDeckel = 0;
-    if (prDeckel >= 3) { /* Das Gerät lässt nur 30 Bilder je Sekunde zu (z. B. Stromsparmodus): Dann hilft weniger Auflösung nicht – so scharf wie möglich bleiben */ if (prMs > 38) { n -= .2; prDeckel = 0; /* doch keine feste 30er-Grenze: das Gerät schafft es schlicht nicht – wieder normal regeln */ } else if (prMs > 35) n -= .1; else if (prMs < 34.2 && n < max) n += .05; }
-    else { if (prMs > 24) n -= .2; else if (prMs > 18.6) n -= .1; else if (prMs < 17.2 && n < max) n += .05; /* Ziel: 60 Bilder je Sekunde (16,7 ms) */ if (prJetzt <= min + .001 && prMs > 32.6 && prMs < 34.2) prDeckel++; else if (prDeckel < 3) prDeckel = 0; /* nur ein sehr gleichmäßiges 33-ms-Bild gilt als Gerätegrenze */ }
+    if (prDeckel >= 3) { /* Das Gerät lässt nur 30 Bilder je Sekunde zu (z. B. Stromsparmodus): Dann hilft weniger Auflösung nicht – so scharf wie möglich bleiben */ if (prMs > 38 || prAbw > 2.5) { n -= .2; prDeckel = 0; /* doch keine feste 30er-Grenze: das Gerät schafft es schlicht nicht – wieder normal regeln */ } else if (prMs > 35) n -= .1; else if (prMs < 34.2 && n < max) n += .05; }
+    else { if (prMs > 24) n -= .2; else if (prMs > 18.6) n -= .1; else if (prMs < 17.2 && n < max) n += .05; /* Ziel: 60 Bilder je Sekunde (16,7 ms) */ if (prJetzt <= min + .001 && prMs > 32.6 && prMs < 34.2 && prAbw < 1.3) prDeckel++; /* eine echte Gerätegrenze liefert sehr gleichmäßige Bilder; eine überlastete Szene schwankt */ else if (prDeckel < 3) prDeckel = 0; /* nur ein sehr gleichmäßiges 33-ms-Bild gilt als Gerätegrenze */ }
     aufloesung.deckel = prDeckel >= 3; n = Math.max(min, Math.min(max, n)); if (Math.abs(n - prJetzt) > .01) { prJetzt = n; renderer.setPixelRatio(n); groesse(); } }
   function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();

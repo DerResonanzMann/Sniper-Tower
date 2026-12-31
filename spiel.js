@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.50.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.50.1';
-import { ton } from './ton.js?v=0.50.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.50.1';
-import { sauberOp2 } from './einsatz2.js?v=0.50.1';
-import { sauberSx, SPOT } from './spotter.js?v=0.50.1';
-import { baueOpUI } from './opui.js?v=0.50.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.50.1';
-import { baueVerlauf } from './verlauf.js?v=0.50.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.50.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.50.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.50.2';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.50.2';
+import { ton } from './ton.js?v=0.50.2';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.50.2';
+import { sauberOp2 } from './einsatz2.js?v=0.50.2';
+import { sauberSx, SPOT } from './spotter.js?v=0.50.2';
+import { baueOpUI } from './opui.js?v=0.50.2';
+import { baueOpGrafik } from './opgrafik.js?v=0.50.2';
+import { baueVerlauf } from './verlauf.js?v=0.50.2';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.50.2';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.50.2';
 
-export const VERSION = '0.50.1';
+export const VERSION = '0.50.2';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -1104,6 +1104,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.50.2', 'Handy: Auflösung und Übersicht nachgeschärft', 'Phone: resolution and overview refined', ['Die 30-Bilder-Erkennung verlangt jetzt gleichmäßige Bilder; eine überlastete Szene regelt wieder herunter.', 'In der Handy-Übersicht zeigen ferne Bäume nur noch Stamm und wenige große Blattflächen.'], ['The 30 fps detection now requires steady frames; an overloaded scene lowers the resolution again.', 'In the phone overview distant trees show only trunk and a few large leaf cards.']],
   ['0.50.1', 'Handy: leichtere Übersicht, Auflösung regelt richtig', 'Phone: lighter overview, resolution control fixed', ['Handy: In der Übersicht werden Graskacheln und Figurenmodelle weggelassen.', 'Die Automatik hielt eine langsame Szene für eine 30-Bilder-Grenze des Geräts und stellte auf volle Auflösung – behoben.', 'Die Leistungsmessung zeigt jetzt auch „4K" an.'], ['Phone: grass tiles and character models are skipped in the overview.', 'The automatic mode mistook a slow scene for a 30 fps device cap and switched to full resolution – fixed.', 'The performance report now shows "4K" too.']],
   ['0.50.0', 'Turm, Fahrzeuge und Pflanzen aus der Bauapp', 'Tower, vehicles and plants from the build app', ['Der Turm ist jetzt der Holz-Wachturm aus der Bauapp (am PC mit 4K-Textur). Aus der Sicht des Schützen sind die Geländerholme ausgeblendet.', 'Verstärkung fährt im Lastwagen, Sanitäter im Kastenwagen – beide aus der Bauapp.', 'PC: alle Pflanzen, Felsen, Farne und Stümpfe neu mit 4K gebacken; Einstellung Texturen: 4K / Scharf / Sparsam.', 'Handy bleibt bei den leichten 256-px-Modellen.'], ['The tower is now the wooden watchtower from the build app (4K texture on PC). The railing bars are hidden in the view of the shooter.', 'Reinforcements arrive in a truck, medics in a van – both from the build app.', 'PC: all plants, rocks, ferns and stumps freshly baked at 4K; setting Textures: 4K / Sharp / Light.', 'Phones keep the light 256 px models.']],
   ['0.49.0', 'Einsatz hängt nicht mehr, Soldaten als Modell, schärfere Schatten', 'Mission no longer stalls, soldier models, sharper shadows', ['Operation: Hat ein Trupp weniger als zwei Einsatzfähige, dürfen die anderen Trupps seine Aufgabe übernehmen – Bots tun das von selbst.', 'Verstärkung und Sanitäter nutzen die Soldatenfigur des Schützen; der Geländewagen ist neu gebaut.', 'PC: Scharfe Baumschatten, die der Figur folgen; volle Baum- und Strauchmodelle nur rund um die Kamera, in der Ferne leichtere.', 'Ferne Graskacheln zeigen weniger Büschel, am Boden wird immer nur der sichtbare Umkreis gezeichnet.'], ['Operation: if a squad has fewer than two fit members, the other squads may take over its task – bots do so on their own.', 'Reinforcements and medics use the tower soldier figure; the off-road truck is rebuilt.', 'PC: sharp tree shadows that follow the character; full tree and shrub models only around the camera, lighter ones in the distance.', 'Distant grass tiles show fewer tufts; on the ground only the visible surroundings are drawn.']],
