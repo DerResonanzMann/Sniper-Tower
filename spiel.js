@@ -1,16 +1,16 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.40.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.40.0';
-import { ton } from './ton.js?v=0.40.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.40.0';
-import { sauberOp2 } from './einsatz2.js?v=0.40.0';
-import { baueOpUI } from './opui.js?v=0.40.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.40.0';
-import { baueVerlauf } from './verlauf.js?v=0.40.0';
-import { veredle } from './natur.js?v=0.40.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.40.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.41.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.41.0';
+import { ton } from './ton.js?v=0.41.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.41.0';
+import { sauberOp2 } from './einsatz2.js?v=0.41.0';
+import { baueOpUI } from './opui.js?v=0.41.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.41.0';
+import { baueVerlauf } from './verlauf.js?v=0.41.0';
+import { veredle } from './natur.js?v=0.41.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.41.0';
 
-export const VERSION = '0.40.0';
+export const VERSION = '0.41.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -187,7 +187,7 @@ function meldeLobby(sofort) {
   const jetzt = performance.now(); // nicht S.zeit: die steht still, wenn der Tab im Hintergrund ist
   if (!sofort && stand === meldeStand && jetzt - (netz.meldeT || -1e9) < 14000) return;
   meldeStand = stand; netz.meldeT = jetzt;
-  rpc('st_lobby_melden', { p_code: netz.code, p_geheim: netz.geheim, p_name: spielerName, p_spieler: menschen, p_status: status, p_version: VERSION }).then(() => { netz.gemeldet = true; netz.meldeFehler = false; }).catch(() => { netz.meldeFehler = true; });
+  rpc('st_lobby_melden', { p_code: netz.code, p_geheim: netz.geheim, p_name: spielerName, p_spieler: menschen, p_status: status, p_version: VERSION, p_plaetze: partie && partie.opt ? partie.opt.pl : 8 }).then(() => { netz.gemeldet = true; netz.meldeFehler = false; }).catch(() => { netz.meldeFehler = true; });
 }
 addEventListener('pagehide', () => { if (netz.gemeldet) rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }, true).catch(() => { }); });
 let serverTakt = null;
@@ -324,13 +324,13 @@ function phaseWechsel(alt) {
 function schirm(n) {
   S.schirm = n;
   for (const id of ['menue', 'lobby', 'ende', 'laden', 'server']) zeig($(id), n === id);
-  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue' || n === 'lobby');
+  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue');
   if (n !== 'spiel') { zeig($('blind'), false); G.setzeFlare(0, 1); if (document.pointerLockElement) document.exitPointerLock(); }
   if (n === 'menue') txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte);
 }
 function hinweis(s, sek = 2.5) { S.hinweisT = sek; txt($('hinweis'), s); zeig($('hinweis'), true); }
 function texte() {
-  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE');
+  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
   txt($('mUnter'), W('Ein Schütze im Turm. Alle anderen kriechen im Ghillie-Suit durch den Wald. Wer gesehen wird, ist raus.', 'One shooter in the tower. Everyone else crawls through the forest in a ghillie suit. Get spotted and you are out.'));
   $('name').placeholder = W('Dein Name', 'Your name'); $('code').placeholder = W('Lobby-Code (nur zum Beitreten)', 'Lobby code (only to join)');
   txt($('spielen'), $('code').value.trim() ? W('Beitreten', 'Join') : W('Spielen', 'Play'));
@@ -350,7 +350,7 @@ function lobbyNeu() {
   if (!Z) return;
   txt($('lTitel'), 'Lobby ' + (netz.code || ''));
   txt($('lText'), istHost ? (netz.fehler ? W('Online-Lobby nicht erreichbar. Du kannst trotzdem gegen Bots spielen.', 'Online lobby unavailable. You can still play against bots.') : netz.online ? W('Schick den Link an deine Mitspieler. Der Sniper wird ausgelost, mit Sniper-Losen steigt deine Chance.', 'Send the link to your friends. The sniper is drawn at random.') : W('Lobby wird geöffnet …', 'Opening lobby …')) : W('Der Host startet die Partie. Der Sniper wird ausgelost, mit Sniper-Losen steigt deine Chance.', 'The host starts the match. The sniper is drawn at random.'));
-  txt($('lLink'), einladung()); zeig($('lLink'), istHost && netz.online); zeig($('lKopie'), istHost && netz.online); if (!istHost) txt($('lTitel'), 'Lobby ' + netz.code);
+  txt($('lLink'), einladung()); zeig($('lLink'), istHost && netz.online); txt($('lCode'), netz.code || ''); txt($('lCodeText'), W('LOBBY-CODE', 'LOBBY CODE')); if (!$('lCodeKopie')._s || /^(Code|Copy)/.test($('lCodeKopie')._s)) txt($('lCodeKopie'), W('Code kopieren', 'Copy code')); zeig($('lCodeZeile'), netz.online && !!netz.code); zeig($('lKopie'), istHost && netz.online); if (!istHost) txt($('lTitel'), 'Lobby ' + netz.code);
   const html = Array.from({ length: optJetzt().pl }, (_, i) => { const p = Z.sp[i]; return p ? `<li class="${p.id === ich ? 'ich' : ''}${p.b ? ' bot' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(p.n)}</span><small>${p.lo ? '★'.repeat(Math.min(3, p.lo)) + ' ' : p.ws ? '◎ ' : ''}${p.b ? 'BOT' : p.id === ich ? W('DU', 'YOU') : W('SPIELER', 'PLAYER')} · ${p.p}</small></li>` : `<li class="leer"><i>${String(i + 1).padStart(2, '0')}</i><span>${W('frei', 'open')}</span><small>—</small></li>`; }).join(''); // immer zwölf Plätze: die Karte ändert ihre Größe nicht, wenn jemand dazukommt
   if ($('lListe')._h !== html) { $('lListe')._h = html; $('lListe').innerHTML = html; }
   { const namen = KARTEN_NAMEN(), ich2 = Z.sp.find(p => p.id === ich), html2 = KARTEN.map(k => `<button data-k="${k}" class="zweit ${ich2 && ich2.vk === k ? 'an' : ''}">${namen[k]}<small>${Z.sp.filter(p => p.vk === k).length} ${W('Stimmen', 'votes')}${(Z.ka || 'wald') === k ? ' · ✓' : ''}</small></button>`).join(''); if ($('lKarten')._h !== html2) { $('lKarten')._h = html2; $('lKarten').innerHTML = html2; } txt($('lKartenText'), W('Karte wählen (bei Gleichstand entscheidet der Zufall):', 'Vote for a map (a tie is decided at random):')); }
@@ -972,6 +972,8 @@ function bild(jetzt) {
 
 // ---------------------------------------------------------------- Start
 $('name').value = speicher.get('st_name') || ''; $('code').value = (param.get('r') || '').toUpperCase(); $('code').oninput = () => texte();
+const scharfAn = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH : v === '1'; };
+$('scharf').onclick = () => { speicher.set('st_scharf', scharfAn() ? '0' : '1'); texte(); ton.klick(); hinweisLobby(W('Texturen: gilt ab der nächsten geladenen Karte.', 'Textures: applies from the next map load.')); };
 $('sprache').onclick = () => { sprache = sprache === 'de' ? 'en' : 'de'; speicher.set('st_sprache', sprache); texte(); };
 $('spielen').onclick = () => starte(($('code').value || param.get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
 $('mServer').onclick = () => { ton.an(); ton.klick(); serverAuf(); };
@@ -993,7 +995,7 @@ $('sZurueck').onclick = () => { ton.klick(); S.visierProbe = false; smKey = ''; 
 $('sAnsicht').onclick = () => { S.liegend = !S.liegend; ladenNeu(); ton.klick(); };
 $('lBotPlus').onclick = () => { botPlus(); ton.klick(); }; $('lBotMinus').onclick = () => { botMinus(); ton.klick(); };
 $('lStart').onclick = () => { ton.an(); partie.start(); };
-$('lModus').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); o.mo = +b.dataset.m; anHost({ t: 'opt', o }); ton.klick(); });
+$('lModus').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); o.mo = +b.dataset.m; if (o.mo === 1) o.pl = Math.max(o.pl || 0, 10); anHost({ t: 'opt', o }); ton.klick(); if (o.mo === 1) setTimeout(() => { if (istHost && partie && partie.phase === 'lobby' && partie.opt.mo === 1) { let n = 0; while (partie.sp.size < Math.min(10, partie.opt.pl) && n++ < 12) botPlus(); } }, 80); }); // Operation: Lobby auf 10 auffüllen (ein Sniper, drei Trupps zu je drei)
 $('lOpt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); if (b.dataset.o === 'mo') o.mo = o.mo ? 0 : 1; else o[b.dataset.o] += +b.dataset.d; anHost({ t: 'opt', o }); ton.klick(); });
 const botsBis = n => { if (!istHost) return; let s = 0; while (partie.sp.size < Math.min(n, partie.opt.pl) && s++ < 30) botPlus(); ton.klick(); };
 $('lHalb').onclick = () => botsBis(Math.ceil(partie.opt.pl / 2)); $('lVoll').onclick = () => botsBis(partie.opt.pl);
@@ -1001,6 +1003,7 @@ function lobbyVerlassen() { ton.klick(); try { if (istHost && netz.gemeldet) rpc
   clearInterval(netz.takt); netz.takt = null; try { if (netz.peer) netz.peer.destroy(); } catch (e) { } try { if (netz.kanal) netz.kanal.close(); } catch (e) { } netz.peer = null; netz.kanal = null; netz.zumHost = null; netz.conns.clear(); netz.online = false; netz.gemeldet = false; netz.fehler = null;
   partie = null; istHost = false; ich = 'h'; Z = null; figuren.forEach(f => { G.szene.remove(f.fig.grp, f.tag, f.saeule); if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); f.fig.weg(); }); figuren.clear(); $('spielen').disabled = false; txt($('mStatus'), ''); schirm('menue'); }
 $('lRaus').onclick = lobbyVerlassen;
+$('lCodeKopie').onclick = async () => { try { await navigator.clipboard.writeText(netz.code || ''); txt($('lCodeKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lCodeKopie'), W('Code oben markieren', 'Select the code')); } setTimeout(() => txt($('lCodeKopie'), W('Code kopieren', 'Copy code')), 1800); };
 $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Bitte den Link oben markieren', 'Please select the link above')); } setTimeout(() => txt($('lKopie'), W('Einladungslink kopieren', 'Copy invite link')), 1800); };
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);

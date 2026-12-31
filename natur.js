@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.40.0';
-import { weissTextur } from './modelle.js?v=0.40.0';
+import { K, hoehe, rng } from './logik.js?v=0.41.0';
+import { weissTextur } from './modelle.js?v=0.41.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -82,16 +82,17 @@ async function bauTeil(datei, mobil, norm) { // erstes Netz der Datei, auf den B
   if (typeof norm === 'number') { const f = norm / h; geo.scale(f, f, f); } else if (norm === 'radius') { geo.scale(1 / rad, 1 / rad, 1 / rad); }
   geo.computeBoundingSphere(); return { geo, mat: bauStoff(netz.material, mobil), name: datei, hoch: null, blatt: false, rad, h };
 }
-async function ladeBau(mobil) {
+const scharfWahl = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return v == null ? !mobil : v === '1'; }; // Schalter „Texturen“ im Menü
+async function ladeBau(mobil) { const scharf = scharfWahl(mobil);
   const P = {}, stoffe = {}, auf = [];
   for (const [art, dateien] of Object.entries(BAU_BAUM)) for (let v = 0; v < 3; v++) { const d = 'p_' + dateien[v % dateien.length];
-    auf.push((async () => { const fern = await bauTeil(d + '_g', mobil, 6.8), nah = mobil ? fern : await bauTeil(d, mobil, 6.8); P[art + v + '_n'] = [nah]; P[art + v + '_m'] = [fern]; P[art + v + '_g'] = [fern]; stoffe[nah.name] = nah.mat; stoffe[fern.name] = fern.mat; })()); }
+    auf.push((async () => { const fern = await bauTeil(d + '_g', mobil, 6.8), nah = mobil && !scharf ? fern : await bauTeil(d, mobil, 6.8); P[art + v + '_n'] = [nah]; P[art + v + '_m'] = [fern]; P[art + v + '_g'] = [fern]; stoffe[nah.name] = nah.mat; stoffe[fern.name] = fern.mat; })()); }
   auf.push((async () => { const a = await bauTeil(mobil ? 'p_strauch_1_g' : 'p_strauch_1', mobil, 'radius'), b = await bauTeil(mobil ? 'p_strauch_2_g' : 'p_strauch_2', mobil, 'radius'); P.bush_l = [a]; P.bush_2 = [b]; stoffe[a.name] = a.mat; stoffe[b.name] = b.mat; })());
   await Promise.all(auf); P._stoff = name => stoffe[name]; P._bau = true; return P;
 }
 async function dorfHaeuser(N, welt, mobil) {
   const { DORF } = await import('./dorfdaten.js'), szene = N.szene, typen = [...new Set(welt.haeuser.map(h => h.typ))];
-  await Promise.all(typen.map(async typ => { const D = DORF[typ]; let g; try { g = await glb('./modelle/dorf/' + D.d + (mobil ? '_g' : '') + '.glb'); } catch (e) { console.warn('Haus fehlt', D.d, e); return; }
+  await Promise.all(typen.map(async typ => { const D = DORF[typ]; let g; try { const sf = scharfWahl(mobil), endung = mobil ? (sf ? '' : '_g') : (sf ? '_h' : ''); g = await glb('./modelle/dorf/' + D.d + endung + '.glb').catch(() => glb('./modelle/dorf/' + D.d + '.glb')); } catch (e) { console.warn('Haus fehlt', D.d, e); return; }
     g.scene.updateMatrixWorld(true); const netze = []; g.scene.traverse(o => { if (o.isMesh) netze.push(o); });
     for (const o of netze) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.translate(-(D.mx || 0), 0, -(D.mz || 0)); geo.computeBoundingSphere(); const mat = bauStoff(o.material, mobil);
       for (const h of welt.haeuser) { if (h.typ !== typ) continue; const m = new THREE.Mesh(geo, mat); m.position.set(h.x, hoehe(h.x, h.z) - .3, h.z); m.rotation.y = h.rot * Math.PI / 2; m.castShadow = true; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; szene.add(m); } } }));

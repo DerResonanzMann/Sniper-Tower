@@ -257,7 +257,7 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 #laden{z-index:3}#laden.visier h2,#laden.visier #sPunkte,#laden.visier #sTabs{display:none}#laden.visier{align-items:flex-end;padding:8px}#laden.visier .karte{width:min(300px,100%);max-height:58%;padding:10px}#laden.visier .wahl{grid-template-columns:1fr 1fr}
 @media (min-width:900px){#laden{align-items:stretch;padding:14px}#laden .karte{width:440px}}
 /* Lobby am PC: links Einsatzbefehle, rechts der Trupp */
-@media (min-width:900px){#lobby .karte{width:min(940px,96vw);display:grid;grid-template-columns:1.15fr 1fr;column-gap:22px;align-content:start}#lobby .karte>*{grid-column:1;min-width:0}#lobby .karte>h2{grid-column:1/-1}#lobby #lListe{grid-column:2;grid-row:2/span 40;align-self:start;grid-template-columns:1fr;margin-top:0}#lobby #lListe li{padding:8px 10px}}
+@media (min-width:900px), (orientation:landscape) and (min-width:560px){#lobby .karte{width:min(940px,96vw);display:grid;grid-template-columns:1.15fr 1fr;column-gap:22px;align-content:start}#lobby .karte>*{grid-column:1;min-width:0}#lobby .karte>h2{grid-column:1/-1}#lobby #lListe{grid-column:2;grid-row:2/span 40;align-self:start;grid-template-columns:1fr;margin-top:0}#lobby #lListe li{padding:8px 10px}}
 @media (max-width:640px){#laden .karte{max-height:56%}#laden .wahl{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
 
 /* Radar des Snipers: groß, mit Werkzeugleiste zum Setzen von Gebiet, Scheinwerfer und Mine */
@@ -340,7 +340,7 @@ ul.liste li{border-color:var(--linie)}
 #lStartInfo{font:600 11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--leise);text-transform:uppercase;letter-spacing:.06em}
 #lStart{font-size:20px;padding:16px 34px;min-width:min(320px,100%)}
 #lListe{max-height:46vh;overflow-y:auto}
-@media (min-width:900px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:60vh}#lobby #lListe li{padding:5px 8px}}
+@media (min-width:900px), (orientation:landscape) and (min-width:560px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:60vh}#lobby #lListe li{padding:5px 8px}}
 @media (max-width:640px){#lOpt{grid-template-columns:1fr}#lStart{width:100%}#lStartReihe{flex-direction:column;align-items:stretch}}
 /* größere Lagekarte */
 #karte{width:clamp(150px,17vw,236px) !important;height:clamp(150px,17vw,236px) !important}
@@ -351,7 +351,16 @@ ul.liste li{border-color:var(--linie)}
 #lModus{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 #lModus button{padding:9px 8px;text-align:left;line-height:1.25;font-size:14px;white-space:normal;min-width:0;width:auto}
 #lModus button span{display:block;font:500 11px system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--leise);margin-top:2px}
-#lModus button.an{border-color:var(--gruen);color:var(--gruen);box-shadow:inset 0 -3px 0 var(--gruen)}
+#lModus button{background:#14181b !important;color:#e6eef2 !important;border:1px solid #56626a !important;box-shadow:none}
+#lModus button.an{background:var(--gruen) !important;border-color:var(--gruen) !important;color:#0b0d0e !important}
+#lModus button.an span{color:#2a2414}
+#lCodeZeile{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0;padding:8px 10px;background:#07090a;border:1px solid var(--gruen)}
+#lCodeZeile small{font:700 11px ui-monospace,Menlo,monospace;letter-spacing:.14em;color:var(--leise)}
+#lCodeZeile b{font:700 26px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.22em;color:var(--gruen);user-select:all;-webkit-user-select:all}
+#lCodeZeile button{margin-left:auto;padding:7px 12px;font-size:12px;min-width:0;width:auto}
+#scharf{position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 46px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
+@media (pointer:coarse){#lStart{min-width:0;font-size:15px;padding:11px 18px}#lStartInfo{flex:1;min-width:0;font-size:10.5px}}
+@media (orientation:landscape) and (max-height:560px){#lobby{padding:4px}#lobby .karte{width:100% !important;max-width:none;max-height:100vh;max-height:100dvh;padding:10px 14px}}
 #lModus button:disabled{opacity:1;cursor:default}
 #lobby .karte button.zweit{font-size:13px;padding:9px 8px}
 #lobby #lText{margin:0 0 4px;font-size:12px}
@@ -404,6 +413,7 @@ ul.liste li{border-color:var(--linie)}
   <div class="karte">
     <h2 id="lTitel"></h2>
     <p id="lText"></p>
+    <div id="lCodeZeile"><small id="lCodeText"></small><b id="lCode"></b><button id="lCodeKopie" class="zweit"></button></div>
     <div class="link" id="lLink"></div>
     <div class="reihe"><button id="lKopie" class="zweit voll"></button><button id="lOeff" class="zweit voll"></button></div>
     <h4 class="lAbs" data-de="1 · Karte, Wetter, Uhrzeit" data-en="1 · Map, weather, time"></h4>
@@ -465,7 +475,8 @@ ul.liste li{border-color:var(--linie)}
 </div>
 
 <button id="sprache" class="zweit">EN</button>
+<button id="scharf" class="zweit"></button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.40.0"></script>
+<script type="module" src="./spiel.js?v=0.41.0"></script>
 </body>
 </html>

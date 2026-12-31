@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.40.0';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.41.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -155,6 +155,8 @@ Object.assign(Partie.prototype, {
   },
   opFeuer(pt, opfer, kopf) {
     const op = this.op; this.schuesse--;
+    /* Bots in der Nähe des Einschlags gehen sofort in Deckung und bleiben ein paar Sekunden regungslos */
+    { const ex = Array.isArray(pt) ? pt[0] : pt && pt.x, ez = Array.isArray(pt) ? pt[2] : pt && pt.z; if (isFinite(ex) && isFinite(ez)) for (const q of this.schleicher()) { if (!q.bot || !q.lebt || q.id === opfer || !q.ob) continue; const dd = Math.hypot(q.x - ex, q.z - ez); if (dd < 28) { q.ob.frost = Math.max(q.ob.frost || 0, 1.2 + this.Z() * 3.5 * (1 - dd / 40)); q.ob.dk = null; q.ob.h = 0; } } }
     let wund = 0;
     if (opfer) {
       const q = this.sp.get(opfer);
@@ -367,7 +369,10 @@ Object.assign(Partie.prototype, {
       b.t = .5 + this.Z() * .6;
       const gefahr = !rauch && ab < this.blickF + .2 + (1 - p.mut) * .15 && (this.blickF < .2 || r < K.R * .55); // weit draußen im breiten Suchblick fällt langsames Kriechen kaum auf
       b.geh -= b.t;
+      const heL = op.he && Math.hypot(p.x - Math.cos(op.he.a) * op.he.r, p.z - Math.sin(op.he.a) * op.he.r) < 17, leucht = op.lz && Math.hypot(p.x - op.lz.x, p.z - op.lz.z) < OP.LEUCHT_R;
       if (z.flucht) b.modus = 'sprint';
+      else if (leucht || (heL && buschBei(this.w, p.x, p.z))) b.modus = 'still'; // im Licht: wer Deckung hat, rührt sich nicht
+      else if (heL) b.modus = 'schnell'; // sonst raus aus dem Lichtkegel
       else if (gefahr) { b.modus = this.Z() < .07 ? 'langsam' : 'still'; if (this.blickF < .2) this.opSag(p, 'blick'); }
       else if (b.geh <= 0) { b.geh = 5 + this.Z() * 10; b.frost = .8 + this.Z() * 3; b.modus = 'still'; }
       else if (rauch) b.modus = 'schnell';
@@ -389,6 +394,15 @@ Object.assign(Partie.prototype, {
       if (durch || imQuadrant(p.x + dx * 3, p.z + dz * 3, op.sq)) { const c = opQuadrant(op.sq), s = imQuadrant(z.x, z.z, op.sq) ? (wDiff(a, c) >= 0 ? 1 : -1) : (wDiff(a, c) >= 0 ? 1 : -1), zr = Math.hypot(z.x, z.z), rad = Math.sign(zr - r) * .3; dx = -Math.sin(a) * s + Math.cos(a) * rad; dz = Math.cos(a) * s + Math.sin(a) * rad; l = Math.hypot(dx, dz); dx /= l; dz /= l; } }
     // bekannten Minen ausweichen
     for (const m of this.minen) if (m.auf) { const mx = m.x - p.x, mz = m.z - p.z, md = Math.hypot(mx, mz); if (md < 3 && md > .01 && (mx * dx + mz * dz) / md > .3 && !(Math.hypot(z.x - m.x, z.z - m.z) < 2.6)) { const s = (mx * dz - mz * dx) >= 0 ? 1 : -1; const qx = -dz * s, qz = dx * s; dx = dx * .3 + qx; dz = dz * .3 + qz; l = Math.hypot(dx, dz); dx /= l; dz /= l; } }
+    // von Deckung zu Deckung: Zwischenziel mit guter Deckung zum Turm, dort kurz verharren, wenn der Sniper ungefähr herschaut
+    if (!z.flucht && !b.um && !rauch && d > 7 && r > OP.RW + 8) { b.dkT = (b.dkT || 0) - dt;
+      if (!b.dk || b.dkT <= 0 || Math.hypot(b.dk.x - p.x, b.dk.z - p.z) < 1) { if (b.dk && b.dkT > 0 && ab < 1.2) b.frost = .6 + this.Z() * 2.2;
+        let bw = -9, bx = null, bz = null; const w0 = Math.atan2(dz, dx);
+        for (let i = 0; i < 7; i++) { const w = w0 + (this.Z() - .5) * 1.5, l2 = 5 + this.Z() * 7, x = p.x + Math.cos(w) * l2, zz = p.z + Math.sin(w) * l2; if (Math.hypot(x, zz) > K.R - 1 || imQuadrant(x, zz, op.sq) || this.imGebiet(x, zz, .05)) continue; const c = deckung(this.w, x, zz, 0) + Math.cos(w - w0) * .6 + this.Z() * .1; if (c > bw) { bw = c; bx = x; bz = zz; } }
+        b.dk = bx == null ? null : { x: bx, z: bz }; b.dkT = 9; }
+      if (b.dk) { const qx = b.dk.x - p.x, qz = b.dk.z - p.z, ql = Math.hypot(qx, qz) || 1; dx = qx / ql; dz = qz / ql; } } else b.dk = null;
+    // Abstand zu den Kameraden halten: nicht im Pulk kriechen
+    if (d > 3) { for (const q of this.schleicher()) if (q !== p && q.lebt && q.tr === p.tr && q.x != null) { const sx = p.x - q.x, sz = p.z - q.z, sd = Math.hypot(sx, sz); if (sd < 2.4 && sd > .01) { dx += sx / sd * .55; dz += sz / sd * .55; } } l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
     // Hängt der Bot trotz Bewegungsabsicht fest (kaum Strecke in 5 s), weicht er erst weit aus und wird notfalls ein Stück weitergesetzt
     b.hT = (b.hT || 0) + dt; if (b.hx == null) { b.hx = p.x; b.hz = p.z; }
     if (b.hT > 5) { const weg = Math.hypot(p.x - b.hx, p.z - b.hz); b.hT = 0; b.hx = p.x; b.hz = p.z;
@@ -396,7 +410,8 @@ Object.assign(Partie.prototype, {
         if (b.hN >= 3) { b.hN = 0; const l2 = Math.hypot(z.x - p.x, z.z - p.z) || 1; p.x += (z.x - p.x) / l2 * 1.6; p.z += (z.z - p.z) / l2 * 1.6; bewege(this.w, p, 0, 0, opMinR(op.dr.ok, op.dr.w, p.x, p.z)); b.um = null; } }
       else b.hN = 0; }
     const s = Math.min(v, d), vx = p.x, vz = p.z;
-    this.pos(p.id, p.x + dx * s, p.z + dz * s, Math.atan2(dx, dz), b.modus === 'sprint' ? 2 : 0, b.modus === 'schnell');
+    { const kw = Math.atan2(dx, dz); if (b.kw == null) b.kw = kw; else b.kw += Math.atan2(Math.sin(kw - b.kw), Math.cos(kw - b.kw)) * Math.min(1, dt * 5); } // Körper dreht weich mit, statt zu springen
+    this.pos(p.id, p.x + dx * s, p.z + dz * s, b.kw, b.modus === 'sprint' ? 2 : 0, b.modus === 'schnell');
     if (Math.hypot(p.x - vx, p.z - vz) < s * .3 && d > .6) { b.fest += dt; if (b.fest > .6) { b.fest = 0; b.seite = -(b.seite || 1); const w0 = Math.atan2(dz, dx) + b.seite * (1.2 + this.Z() * .8); b.um = { x: p.x + Math.cos(w0) * 3, z: p.z + Math.sin(w0) * 3, t: 1.6 }; } } else b.fest = Math.max(0, b.fest - dt * .5);
   },
 

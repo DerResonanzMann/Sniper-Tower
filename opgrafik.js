@@ -1,6 +1,6 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.40.0';
-import { OP2 } from './einsatz2.js?v=0.40.0';
+import { OP } from './einsatz.js?v=0.41.0';
+import { OP2 } from './einsatz2.js?v=0.41.0';
 
 export function baueOpGrafik(c) {
   const { THREE, K, hoehe } = c;

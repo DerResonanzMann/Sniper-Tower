@@ -1,6 +1,6 @@
 // Sniper Tower – Modus „Operation", Teil 2: Unterstützung des Snipers (Mörser, Patrouillen, Helikopter), Pistole und Messer der Angreifer, Sturm auf den Turm
-import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.40.0';
-import { OP, imQuadrant } from './einsatz.js?v=0.40.0';
+import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.41.0';
+import { OP, imQuadrant } from './einsatz.js?v=0.41.0';
 
 export const OP2 = { MOERSER: 2, MOERSER_PAUSE: 40, STREUUNG: 13, PATROUILLEN: 2, SOLDATEN: 4, HELI_T: 90, HELI_R: 10, PISTOLE: 12, STURM_T: 10, LEICHE_R: 7 };
 const ab = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -190,7 +190,7 @@ Object.assign(Partie.prototype, {
 export function sauberOp2(o, n) {
   const z = (v, a = 0, lo = -1e4, hi = 1e4) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : a; }, liste = (l, anz, f) => Array.isArray(l) ? l.slice(0, anz).filter(Array.isArray).map(f) : [];
   n.kl = z(o.kl, 0, 0, 1); n.mz = Array.isArray(o.mz) ? [0, 1, 2, 3].map(i => Math.round(z(o.mz[i], 0, 0, 99))) : [0, 0, 0, 0];
-  n.gr = liste(o.gr, 9, q => [z(q[0]), z(q[1])]); n.pa = liste(o.pa, 2, q => [z(q[0]), z(q[1]), z(q[2], 0, -7, 7), q[3] ? 1 : 0, q[4] ? 1 : 0, q[5] ? 1 : 0]);
+  n.gr = liste(o.gr, 14, q => [z(q[0]), z(q[1])]); n.pa = liste(o.pa, 2, q => [z(q[0]), z(q[1]), z(q[2], 0, -7, 7), q[3] ? 1 : 0, q[4] ? 1 : 0, q[5] ? 1 : 0]);
   n.so = liste(o.so, 8, q => [z(q[0]), z(q[1]), z(q[2], 0, -7, 7), q[3] ? 1 : 0, q[4] ? 1 : 0, q[5] ? 1 : 0]); n.lei = liste(o.lei, 8, q => [z(q[0]), z(q[1])]);
   n.he = Array.isArray(o.he) ? [z(o.he[0]), z(o.he[1]), Math.round(z(o.he[2], 0, 0, 999)), Math.round(z(o.he[3], 0, 0, 2))] : null; n.ko = liste(o.ko, 6, q => [z(q[0]), z(q[1])]);
   n.md = liste(o.md, 3, q => [z(q[0]), z(q[1]), z(q[2], 0, -7, 7), q[3] ? 1 : 0, Math.round(z(q[4], 0, 0, 2))]); n.mn = Math.round(z(o.mn, 0, 0, 9)); n.tu = Array.isArray(o.tu) ? [0, 1, 2].map(i => o.tu[i] ? 1 : 0) : [0, 0, 0];
