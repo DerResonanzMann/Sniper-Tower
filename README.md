@@ -28,6 +28,10 @@ Version 0.35.1 (prototype)
 
 The sniper wins by finding everyone, or when nobody has reached the tower after 8 rounds.
 
+## Map: Abandoned village
+
+A fifth map built from assets of my own asset builder ("Bauapp"): twelve different decayed houses (farmhouse, farm with annex, smithy, village shop, burnt-out house, barn, tenement, corner house, manor, bakery, office, forest hut) plus oaks, birches, maples, pines, spruces, shrubs, dead trees, deadwood, stumps, ferns and tall grass. Everything is baked (one mesh and one material per asset, with LODs). Houses are solid: nobody can enter them, and they block the sniper's line of sight. The web build uses 1K textures (512 on phones); the 2K masters are not part of the repository.
+
 ## Second mode: Operation
 
 The host can switch the lobby to **Operation**. It keeps the idea (one sniper in the tower, everyone else has to get there) but runs in real time instead of rounds, so the attackers always have something to do.

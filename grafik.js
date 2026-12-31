@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.39.1';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.40.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -438,13 +438,14 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   function pixel(f) { renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
   // ---- Ruinen: Mauerstücke aus Ziegel und Putz
-  if (welt.mauern && welt.mauern.length) {
+  const mauerListe = (welt.mauern || []).filter(m => m.haus == null); // Häuser der Dorf-Karte haben eigene Modelle
+  if (mauerListe.length) {
     const mt = document.createElement('canvas'); mt.width = mt.height = 256; { const x = mt.getContext('2d'), RT = rng(71); x.fillStyle = '#5e574e'; x.fillRect(0, 0, 256, 256);
       for (let r = 0; r < 16; r++) for (let c2 = 0; c2 < 8; c2++) { const v = 105 + RT() * 60, rot = RT() < .55; x.fillStyle = rot ? `rgb(${v * .78 | 0},${v * .46 | 0},${v * .38 | 0})` : `rgb(${v * .74 | 0},${v * .7 | 0},${v * .64 | 0})`; x.fillRect(c2 * 32 + (r % 2) * 16 - 16 + 1, r * 16 + 1, 30, 14); }
       for (let i = 0; i < 50; i++) { { const gv = 118 + RT() * 40 | 0; x.fillStyle = `rgba(${gv},${gv - 4},${gv - 12},${.55 + RT() * .4})`; } x.beginPath(); x.ellipse(RT() * 256, RT() * 256, 12 + RT() * 34, 8 + RT() * 22, RT() * 3, 0, 7); x.fill(); }
       for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(20,18,15,${RT() * .35})`; x.fillRect(RT() * 256, RT() * 256, 1 + RT() * 3, 1 + RT() * 6); } }
     const mtx = new THREE.CanvasTexture(mt); mtx.colorSpace = THREE.SRGBColorSpace; mtx.wrapS = mtx.wrapT = THREE.RepeatWrapping;
-    const teile = []; for (const m of welt.mauern) { const bx = m.x1 - m.x0, bz = m.z1 - m.z0, g = new THREE.BoxGeometry(bx, m.h + .6, bz), uv = g.attributes.uv, p = g.attributes.position, nn = g.attributes.normal; for (let i = 0; i < uv.count; i++) { const quer = Math.abs(nn.getX(i)) > .5 ? p.getZ(i) : p.getX(i); uv.setXY(i, (quer + (m.x0 + m.z0)) / 2.4, Math.abs(nn.getY(i)) > .5 ? p.getZ(i) / 2.4 : p.getY(i) / 2.4); } g.translate((m.x0 + m.x1) / 2, hoehe((m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2) + m.h / 2 - .3, (m.z0 + m.z1) / 2); teile.push({ g, m: new THREE.Matrix4() }); }
+    const teile = []; for (const m of mauerListe) { const bx = m.x1 - m.x0, bz = m.z1 - m.z0, g = new THREE.BoxGeometry(bx, m.h + .6, bz), uv = g.attributes.uv, p = g.attributes.position, nn = g.attributes.normal; for (let i = 0; i < uv.count; i++) { const quer = Math.abs(nn.getX(i)) > .5 ? p.getZ(i) : p.getX(i); uv.setXY(i, (quer + (m.x0 + m.z0)) / 2.4, Math.abs(nn.getY(i)) > .5 ? p.getZ(i) / 2.4 : p.getY(i) / 2.4); } g.translate((m.x0 + m.x1) / 2, hoehe((m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2) + m.h / 2 - .3, (m.z0 + m.z1) / 2); teile.push({ g, m: new THREE.Matrix4() }); }
     const mg = verschmelze(teile.map(t => ({ g: t.g, m: t.m }))); const mauer = new THREE.Mesh(mg, new THREE.MeshLambertMaterial({ map: mtx })); mauer.castShadow = true; mauer.receiveShadow = true; szene.add(mauer);
   }
   // ---- Kriechspuren in Schnee und Sand: flache, dunklere Mulden

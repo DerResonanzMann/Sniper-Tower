@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.39.1';
-import { weissTextur } from './modelle.js?v=0.39.1';
+import { K, hoehe, rng } from './logik.js?v=0.40.0';
+import { weissTextur } from './modelle.js?v=0.40.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -73,12 +73,42 @@ async function ladeEf(N, winter) {
   P._stoff = stoff; return P;
 }
 
+// ---- Karte „Dorf": Bäume, Sträucher und Häuser unverändert aus Olivers Bauapp (gebacken, je ein Netz und ein Stoff)
+const BAU_BAUM = { oak: ['eiche_1', 'eiche_2'], birch: ['birke_1', 'birke_2'], maple: ['ahorn_1', 'vogel_1'], pine: ['kiefer_1', 'kiefer_2'], fir: ['tanne_1', 'tanne_2'] };
+const bauStoff = (m, mobil) => { let s = m; if (mobil) { s = new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors, side: m.side, alphaTest: m.alphaTest }); } else { s.envMapIntensity = .5; s.alphaToCoverage = s.alphaTest > 0; } if (s.map) s.map.anisotropy = mobil ? 2 : 8; s.transparent = false; s.depthWrite = true; return s; };
+async function bauTeil(datei, mobil, norm) { // erstes Netz der Datei, auf den Boden gestellt; norm: Zielhöhe in Metern, 'radius' oder nichts
+  const g = await glb('./modelle/dorf/' + datei + '.glb'); g.scene.updateMatrixWorld(true); let netz = null; g.scene.traverse(o => { if (o.isMesh && !netz) netz = o; }); if (!netz) throw new Error('leer: ' + datei);
+  const geo = netz.geometry.clone(); geo.applyMatrix4(netz.matrixWorld); geo.computeBoundingBox(); const b = geo.boundingBox, h = b.max.y - Math.max(0, b.min.y), rad = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+  if (typeof norm === 'number') { const f = norm / h; geo.scale(f, f, f); } else if (norm === 'radius') { geo.scale(1 / rad, 1 / rad, 1 / rad); }
+  geo.computeBoundingSphere(); return { geo, mat: bauStoff(netz.material, mobil), name: datei, hoch: null, blatt: false, rad, h };
+}
+async function ladeBau(mobil) {
+  const P = {}, stoffe = {}, auf = [];
+  for (const [art, dateien] of Object.entries(BAU_BAUM)) for (let v = 0; v < 3; v++) { const d = 'p_' + dateien[v % dateien.length];
+    auf.push((async () => { const fern = await bauTeil(d + '_g', mobil, 6.8), nah = mobil ? fern : await bauTeil(d, mobil, 6.8); P[art + v + '_n'] = [nah]; P[art + v + '_m'] = [fern]; P[art + v + '_g'] = [fern]; stoffe[nah.name] = nah.mat; stoffe[fern.name] = fern.mat; })()); }
+  auf.push((async () => { const a = await bauTeil(mobil ? 'p_strauch_1_g' : 'p_strauch_1', mobil, 'radius'), b = await bauTeil(mobil ? 'p_strauch_2_g' : 'p_strauch_2', mobil, 'radius'); P.bush_l = [a]; P.bush_2 = [b]; stoffe[a.name] = a.mat; stoffe[b.name] = b.mat; })());
+  await Promise.all(auf); P._stoff = name => stoffe[name]; P._bau = true; return P;
+}
+async function dorfHaeuser(N, welt, mobil) {
+  const { DORF } = await import('./dorfdaten.js'), szene = N.szene, typen = [...new Set(welt.haeuser.map(h => h.typ))];
+  await Promise.all(typen.map(async typ => { const D = DORF[typ]; let g; try { g = await glb('./modelle/dorf/' + D.d + (mobil ? '_g' : '') + '.glb'); } catch (e) { console.warn('Haus fehlt', D.d, e); return; }
+    g.scene.updateMatrixWorld(true); const netze = []; g.scene.traverse(o => { if (o.isMesh) netze.push(o); });
+    for (const o of netze) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.translate(-(D.mx || 0), 0, -(D.mz || 0)); geo.computeBoundingSphere(); const mat = bauStoff(o.material, mobil);
+      for (const h of welt.haeuser) { if (h.typ !== typ) continue; const m = new THREE.Mesh(geo, mat); m.position.set(h.x, hoehe(h.x, h.z) - .3, h.z); m.rotation.y = h.rot * Math.PI / 2; m.castShadow = true; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; szene.add(m); } } }));
+  // Verfall rund ums Dorf: tote Bäume, Totholz, Stümpfe und Felsen aus der Bauapp
+  const dummy = new THREE.Object3D(), R = rng(welt.seed * 13 + 5), frei = (x, z) => !welt.mauern.some(m => x > m.x0 - 1 && x < m.x1 + 1 && z > m.z0 - 1 && z < m.z1 + 1);
+  const streue = async (datei, zahl, gr0, gr1, norm) => { let t; try { t = await bauTeil(datei + (mobil ? '_g' : ''), mobil, norm); } catch (e) { return; } const orte = []; let v = 0; while (orte.length < zahl && v++ < zahl * 20) { const h = welt.haeuser[Math.floor(R() * welt.haeuser.length)], a = R() * 6.2832, d = 6 + R() * 16, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (Math.hypot(x, z) > 9 && frei(x, z)) orte.push([x, z]); }
+    const m = new THREE.InstancedMesh(t.geo, t.mat, orte.length); orte.forEach(([x, z], i) => { const s = gr0 + R() * (gr1 - gr0); dummy.position.set(x, hoehe(x, z) - .05, z); dummy.rotation.set(0, R() * 6.28, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); };
+  await Promise.all([streue('p_tot_1', mobil ? 8 : 18, .7, 1.1), streue('p_totholz_1', mobil ? 8 : 20, .5, .9), streue('p_stumpf_1', mobil ? 8 : 18, .5, .9), streue('p_felsb_1', mobil ? 6 : 14, .35, .8), streue('p_farn_1', mobil ? 60 : 260, .8, 1.4), streue('p_hoch_1', mobil ? 80 : 420, .8, 1.5), streue('p_wiese_1', mobil ? 60 : 300, .8, 1.4)]);
+}
 export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const winter = karte === 'winter', steppe = karte === 'steppe', ruinen = karte === 'ruinen';
   // Pflanzen bewegen sich im Wind und zittern, wenn ein Schleicher sie streift
   const lebendig = (mat, nah) => { mat.onBeforeCompile = sh => { sh.uniforms.uZeit = G._n.zeitU; sh.uniforms.uDruck = G._n.druckU; sh.uniforms.uWind = G._n.windU; sh.vertexShader = 'uniform float uZeit;\nuniform float uWind;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float nahe = 0.0;\n' + (nah ? ' for (int i = 0; i < 16; i++) { nahe = max(nahe, uDruck[i].z * (1.0 - smoothstep(0.5, 2.4, distance(ip, uDruck[i].xy)))); }\n' : '') + ' float hh = position.y * position.y;\n transformed.x += (sin(uZeit * 1.3 + ip.x * .7 + position.y * 3.0) * .018 * uWind + sin(uZeit * 13.0 + position.y * 11.0) * .07 * nahe) * hh;\n transformed.z += (cos(uZeit * 1.1 + ip.y * .6) * .014 * uWind + cos(uZeit * 11.0 + position.y * 9.0) * .06 * nahe) * hh;\n#endif'); }; mat.needsUpdate = true; return mat; };
   const N = G._n; if (!N) return false;
-  const ef = await ladeEf(N, winter).catch(e => { console.warn('Emberfolk-Pflanzen nicht geladen', e); return null; });
+  const dorf = karte === 'dorf' && welt.haeuser && welt.haeuser.length > 0, bau = dorf ? await ladeBau(mobil).catch(e => { console.warn('Bauapp-Pflanzen nicht geladen', e); return null; }) : null;
+  const ef = bau || await ladeEf(N, winter).catch(e => { console.warn('Emberfolk-Pflanzen nicht geladen', e); return null; });
+  if (dorf) dorfHaeuser(N, welt, mobil).catch(e => console.warn('Dorf nicht geladen', e));
   const dummy = new THREE.Object3D(), farbe = new THREE.Color(), szene = N.szene;
   const [himmelT, bodenD, bodenN, rindeD, tanneT, kieferT, fernT, grasT, busch, fels1, fels2, farn, stumpf1, stumpf2, stamm, aeste, kraut] = await Promise.all([
     bild('./tex/himmel.jpg'), bild('./tex/boden_d.webp', true, [2, 2]), mobil ? null : bild('./tex/boden_n.webp', false, [2, 2]), bild('./tex/rinde_d.webp', true, [2, 5]),
@@ -137,8 +167,8 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const sektorVon = b => Math.min(5, Math.floor((Math.atan2(b.z, b.x) + Math.PI) / 6.2832 * 6));
   if (ef) { // Büsche: junge Tannen und Laubsträucher aus Emberfolk
     for (let vi = 0; vi < 3; vi++) for (let sk = 0; sk < 6; sk++) { const l = welt.buesche.filter((b, i) => i % 3 === vi && sektorVon(b) === sk), jung = vi < 2; if (!l.length) continue;
-      for (const t of (ef[jung ? 'fir' + vi + '_g' : 'bush_l'] || [])) { const m = new THREE.InstancedMesh(t.geo, ef._stoff(t.name, 0, true), l.length); // Büsche zittern und weichen aus, wenn jemand hindurchkriecht
-        l.forEach((b, n) => { const RB = rng(Math.round(b.x * 31 + b.z * 17) + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .04, b.z); dummy.rotation.set(0, b.k * 40, 0); if (jung) dummy.scale.setScalar(.25 + b.r * .11 + (b.h - 1) * .05); else dummy.scale.set(b.r * 1.15, b.h * .8, b.r * 1.15); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); const hell = .68 + RB() * .2; farbe.setRGB(hell, hell, hell); m.setColorAt(n, farbe); });
+      for (const t of (ef._bau ? ef[vi === 1 ? 'bush_2' : vi === 2 ? 'bush_l' : 'fir0_g'] : ef[jung ? 'fir' + vi + '_g' : 'bush_l']) || []) { if (ef._bau && vi > 0) t._strauch = true; const m = new THREE.InstancedMesh(t.geo, ef._stoff(t.name, 0, true), l.length); // Büsche zittern und weichen aus, wenn jemand hindurchkriecht
+        l.forEach((b, n) => { const RB = rng(Math.round(b.x * 31 + b.z * 17) + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .04, b.z); dummy.rotation.set(0, b.k * 40, 0); if (jung && !t._strauch) dummy.scale.setScalar(.25 + b.r * .11 + (b.h - 1) * .05); else if (t._strauch) dummy.scale.setScalar(b.r * 1.05); else dummy.scale.set(b.r * 1.15, b.h * .8, b.r * 1.15); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); const hell = .68 + RB() * .2; farbe.setRGB(hell, hell, hell); m.setColorAt(n, farbe); });
         m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.matrixAutoUpdate = false; szene.add(m); } }
   } else
   { const mB = lebendig(mTA.clone(), true), geoB = [kroneGeo('busch', 301), kroneGeo('busch', 302), kroneGeo('busch', 303)];

@@ -21,7 +21,8 @@ export function hoehe(x, z) {
   return n * sm(5, 26, r);
 }
 // Grashöhe in Metern
-export const KARTEN = ['wald', 'steppe', 'winter', 'ruinen'];
+import { DORF } from './dorfdaten.js';
+export const KARTEN = ['wald', 'steppe', 'winter', 'ruinen', 'dorf'];
 let karteAkt = 'wald';
 export function gras(x, z) {
   const r = Math.hypot(x, z), kf = karteAkt === 'steppe' ? 1.35 : karteAkt === 'winter' ? .8 : karteAkt === 'ruinen' ? .8 : 1, n3 = K.GR.length;
@@ -72,12 +73,25 @@ export function baueWelt(seed = 7, karte = 'wald') {
     for (let i = 0; i < 40 * (K.R / 92) ** 2; i++) { const r = 12 + R() * (K.R - 14), a = R() * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a), l = 2 + R() * 3, quer = R() < .5; mauern.push(quer ? { x0: x - l / 2, x1: x + l / 2, z0: z - .3, z1: z + .3, h: .7 + R() * .8 } : { x0: x - .3, x1: x + .3, z0: z - l / 2, z1: z + l / 2, h: .7 + R() * .8 }); } // Sperren und Mauerreste
     for (let i = baeume.length - 1; i >= 0; i--) { const b = baeume[i]; if (mauern.some(m => b.x > m.x0 - 1 && b.x < m.x1 + 1 && b.z > m.z0 - 1 && b.z < m.z1 + 1)) baeume.splice(i, 1); }
   }
+  const haeuser = [];
+  if (karteAkt === 'dorf') { // verlassenes Dorf: Häuser aus der Bauapp, jedes als feste Wand (man kann nicht hinein, sie decken gegen den Turm)
+    const n = Math.max(DORF.length, Math.min(18, Math.round(12 * K.R / 92))); let versuche = 0;
+    while (haeuser.length < n && versuche++ < 3000) {
+      const typ = haeuser.length % DORF.length, D = DORF[typ], rot = Math.floor(R() * 4), bx = rot % 2 ? D.bz : D.bx, bz = rot % 2 ? D.bx : D.bz, r = 26 + R() * (K.R - 40), a = R() * 6.2832, cx = r * Math.cos(a), cz = r * Math.sin(a);
+      if (haeuser.some(h => Math.hypot(h.x - cx, h.z - cz) < 26)) continue;
+      haeuser.push({ x: cx, z: cz, rot, typ }); mauern.push({ x0: cx - bx / 2, x1: cx + bx / 2, z0: cz - bz / 2, z1: cz + bz / 2, h: D.h, haus: haeuser.length - 1 });
+      for (let i = 0; i < 4; i++) fels(cx + (R() - .5) * (bx + 5), cz + (R() - .5) * (bz + 5)); }
+    const imHaus = (o, rand) => mauern.some(m => o.x > m.x0 - rand && o.x < m.x1 + rand && o.z > m.z0 - rand && o.z < m.z1 + rand);
+    for (let i = baeume.length - 1; i >= 0; i--) if (imHaus(baeume[i], 3.5)) baeume.splice(i, 1);
+    for (let i = buesche.length - 1; i >= 0; i--) if (imHaus(buesche[i], 1.6)) buesche.splice(i, 1);
+    for (let i = felsen.length - 1; i >= 0; i--) if (imHaus(felsen[i], .4)) felsen.splice(i, 1);
+  }
   const nSpiel2 = baeume.filter(b => Math.hypot(b.x, b.z) <= K.R + 1).length;
   const raster = new Map();
   const put = (o, typ) => { const k = key(Math.floor(o.x / G), Math.floor(o.z / G)); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [], m: [] }); c[typ].push(o); };
   for (const m of mauern) for (let cx = Math.floor(m.x0 / G); cx <= Math.floor(m.x1 / G); cx++) for (let cz = Math.floor(m.z0 / G); cz <= Math.floor(m.z1 / G); cz++) { const k = key(cx, cz); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [], m: [] }); c.m.push(m); }
   baeume.forEach(o => put(o, 'b')); buesche.forEach((o, i) => { o.i = i; put(o, 'u'); }); felsen.forEach(o => put(o, 'f'));
-  return { seed, karte: karteAkt, baeume, buesche, felsen, mauern, raster, nSpiel: karteAkt === 'ruinen' ? nSpiel2 : nSpiel };
+  return { seed, karte: karteAkt, baeume, buesche, felsen, mauern, haeuser, raster, nSpiel: karteAkt === 'ruinen' || karteAkt === 'dorf' ? nSpiel2 : nSpiel };
 }
 function nachbarn(w, x, z, fn) {
   const cx = Math.floor(x / G), cz = Math.floor(z / G);
@@ -164,7 +178,7 @@ export class Partie {
     this.minen = []; this.minenGelegt = 0; this.spuren = []; this.laerm = []; this.ende = null; this.nr = 0; this.plan = []; this.blickW = 0; this.blickF = .45; this.blickN = -.25; this.sekBot = 0;
   }
   // Einstellungen, die der Host in der Lobby wählt
-  optStd() { return { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 15 }; }
+  optStd() { return { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 18 }; }
   setzeOpt(o) { if (this.phase !== 'lobby' || !o || typeof o !== 'object') return; const g = this.opt = this.opt || this.optStd(), z = (k, lo, hi) => { const v = Math.round(+o[k]); if (isFinite(v)) g[k] = klemme(v, lo, hi); };
     z('ts', 10, 60); z('tm', 12, 60); z('tn', 20, 120); z('li', 0, 5); z('ge', 0, 4); z('mi', 0, 12); z('pl', 2, 24); z('mo', 0, 1); z('to', 4, 30); K.T_SPAWN = g.ts; K.T_MOVE = g.tm; K.T_SNIPE = g.tn; }
   beitritt(id, name, bot = false, look = null) {
@@ -198,7 +212,7 @@ export class Partie {
     for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: startZone(), fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.minen = []; this.minenGelegt = 0;
     this.sek = null; this.sek2 = null; this.sek3 = null; this.sek4 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.turmO = null; this.reh = null; this.lichter = []; this.lichtRunde = -1; this.nass = 0; this.sperrR = 0; this.sperrDa = false; this.finale = false; this.erster = null;
-    { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], ruinen: ['klar', 'nebel', 'nebel', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)];
+    { const w = { wald: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], steppe: ['klar', 'klar', 'sturm', 'regen', 'gewitter'], ruinen: ['klar', 'nebel', 'nebel', 'regen', 'gewitter'], dorf: ['klar', 'klar', 'nebel', 'regen', 'gewitter'], winter: ['klar', 'schneefall', 'schneefall', 'schneesturm', 'nebel'] }[this.karte || 'wald']; this.wetter = w[Math.floor(this.Z() * w.length)]; this.tag = ['tag', 'tag', 'tag', 'daemmerung', 'nacht'][Math.floor(this.Z() * 5)];
       // der Host kann Wetter und Tageszeit festlegen
       const k = this.karte || 'wald', ww = this.wahlWetter; if (ww === 'klar' || ww === 'nebel') this.wetter = ww; else if (ww === 'niederschlag') this.wetter = k === 'winter' ? 'schneefall' : 'regen'; else if (ww === 'unwetter') this.wetter = k === 'winter' ? 'schneesturm' : k === 'steppe' ? 'sturm' : 'gewitter';
       if (['tag', 'daemmerung', 'nacht'].includes(this.wahlZeit)) this.tag = this.wahlZeit; }

@@ -1,16 +1,16 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.39.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.39.1';
-import { ton } from './ton.js?v=0.39.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.39.1';
-import { sauberOp2 } from './einsatz2.js?v=0.39.1';
-import { baueOpUI } from './opui.js?v=0.39.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.39.1';
-import { baueVerlauf } from './verlauf.js?v=0.39.1';
-import { veredle } from './natur.js?v=0.39.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.39.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.40.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.40.0';
+import { ton } from './ton.js?v=0.40.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.40.0';
+import { sauberOp2 } from './einsatz2.js?v=0.40.0';
+import { baueOpUI } from './opui.js?v=0.40.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.40.0';
+import { baueVerlauf } from './verlauf.js?v=0.40.0';
+import { veredle } from './natur.js?v=0.40.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.40.0';
 
-export const VERSION = '0.39.1';
+export const VERSION = '0.40.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -65,7 +65,7 @@ const figuren = new Map();
 const neueFigur = (seed, look) => { if (aktKarte === 'winter') look = Object.assign({}, look || { d: [] }, { f: 'schnee' }); else if (aktKarte === 'steppe' && (!look || !look.f || look.f === 'wald')) look = Object.assign({}, look || { d: [] }, { f: 'trocken' }); return M.bereit ? baueSkinFigur(seed, look) : baueFigur(seed, look); };
 const istSniper = () => !!Z && Z.sniper === ich;
 const meinSp = () => Z ? Z.sp.find(p => p.id === ich) : null;
-const optJetzt = () => (Z && Z.opt || { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 15 }), opLauf = () => !!(Z && Z.mo && Z.op), gebieteMax = () => opLauf() ? Math.min(2, optJetzt().ge) : optJetzt().ge, gebieteJetzt = () => Z ? [Z.sek, Z.sek2, Z.sek3, Z.sek4].filter(v => v != null) : [];
+const optJetzt = () => (Z && Z.opt || { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 18 }), opLauf = () => !!(Z && Z.mo && Z.op), gebieteMax = () => opLauf() ? Math.min(2, optJetzt().ge) : optJetzt().ge, gebieteJetzt = () => Z ? [Z.sek, Z.sek2, Z.sek3, Z.sek4].filter(v => v != null) : [];
 const zNr = z => K.GR.length + 2 - z; // angezeigte Zonennummer: 1 = ganz außen, wo die Schleicher starten
 const nameVon = id => { const p = Z && Z.sp.find(q => q.id === id); return p ? p.n : '?'; };
 
@@ -979,7 +979,7 @@ $('vZurueck').onclick = () => { ton.klick(); schirm('menue'); };
 $('vNeu').onclick = () => { ton.klick(); serverNeu(); };
 $('vEigen').onclick = () => starte('');
 $('vListe').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.c) starte(b.dataset.c); });
-const KARTEN_NAMEN = () => ({ wald: W('Wald', 'Forest'), steppe: W('Steppe', 'Steppe'), winter: W('Winterwald', 'Winter forest'), ruinen: W('Ruinen', 'Ruins') });
+const KARTEN_NAMEN = () => ({ wald: W('Wald', 'Forest'), steppe: W('Steppe', 'Steppe'), winter: W('Winterwald', 'Winter forest'), ruinen: W('Ruinen', 'Ruins'), dorf: W('Verlassenes Dorf', 'Abandoned village') });
 $('lKarten').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !Z || Z.phase !== 'lobby') return; anHost({ t: 'stimme', k: b.dataset.k }); ton.klick(); });
 $('lWetter').onclick = () => { if (!Z || !istHostJetzt()) return; const l = ['zufall', 'klar', 'nebel', 'niederschlag', 'unwetter']; anHost({ t: 'wahl', w: l[(l.indexOf(Z.ww || 'zufall') + 1) % l.length], z: Z.wz || 'zufall' }); ton.klick(); };
 $('lZeit').onclick = () => { if (!Z || !istHostJetzt()) return; const l = ['zufall', 'tag', 'daemmerung', 'nacht']; anHost({ t: 'wahl', w: Z.ww || 'zufall', z: l[(l.indexOf(Z.wz || 'zufall') + 1) % l.length] }); ton.klick(); };

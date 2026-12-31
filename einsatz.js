@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.39.1';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.40.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -33,7 +33,7 @@ Object.assign(Partie.prototype, {
     const n = this.schleicher().length;
     const op = this.op = { an: null, grad: Math.floor(this.Z() * 360), gradBekannt: false, po: [], dr: { f: 0, ok: false, w: 0 }, ra: [], me: [], pk: [], sq: null, vo: Math.max(4, 2 * n), we: OP.WELLE, tr: 0, le: 0, dn: 0, wa: 0, zg: 0, lz: null, st: false, mk: [], rs: 0, t0: 0, beobT: 20, botT: 3, ziel: null, vorDa: false, antT: 30, antSchuss: 0, fz: n <= 1 ? .5 : n < 4 ? .7 : 1 }; // kleine Teams brauchen für jede Aufgabe weniger Zeit
     const anz = n < 9 ? 2 : 3, a0 = this.Z() * 6.2832, innen = K.GR[K.GR.length - 1];
-    for (let i = 0; i < anz; i++) { const a = a0 + i * (n < 4 ? .8 : 1.15) + (this.Z() - .5) * .4, r = innen + 14 + this.Z() * Math.max(6, K.R - innen - 34); op.po.push({ x: r * Math.cos(a), z: r * Math.sin(a), f: 0, ok: false }); }
+    for (let i = 0; i < anz; i++) { const a = a0 + i * (n < 4 ? .8 : 1.15) + (this.Z() - .5) * .4, r = innen + 14 + this.Z() * Math.max(6, K.R - innen - 34); op.po.push(this.opFrei({ x: r * Math.cos(a), z: r * Math.sin(a), f: 0, ok: false })); }
     for (const p of this.schleicher()) { p.tr = null; p.trFest = false; p.wund = 0; p.hilfe = 0; p.rauch = 0; p.still = 0; p.ob = null; p.sperrT = 0; }
     this.opTrupps(); op.sp = [null, null, null];
     for (const t of [0, 1, 2]) if (!this.schleicher().some(p => p.tr === t && !p.bot)) this.opBotStart(t); else for (const p of this.schleicher()) if (p.tr === t) p.spawn = false;
@@ -51,6 +51,8 @@ Object.assign(Partie.prototype, {
   // Jeder Trupp startet gemeinsam an einem Punkt: der letzte Tipp eines Mitglieds gilt für alle
   /* Aufklärung mit Grund: Der Betroffene erfährt, wodurch er sichtbar wurde und wie lange es anhält. */
   opSieht(p, sek, g) { const neu = !(p.gesehen > 0); p.gesehen = Math.max(p.gesehen || 0, sek); if (neu || !(p.aufS > 0) || p.aufG !== g) { p.aufS = 1; p.aufG = g; this.sende(p.id, { t: 'opAuf', g, s: +p.gesehen.toFixed(1), neu: neu ? 1 : 0 }); } },
+  /* Ziele dürfen nicht in einem Haus liegen (Karte Dorf): schrittweise nach außen schieben, bis der Punkt frei ist */
+  opFrei(o) { const ml = this.w.mauern; if (!ml || !ml.length) return o; const drin = () => ml.some(m => m.haus != null && o.x > m.x0 - 2 && o.x < m.x1 + 2 && o.z > m.z0 - 2 && o.z < m.z1 + 2); for (let i = 0; i < 20 && drin(); i++) { const r = Math.hypot(o.x, o.z) || 1, f = Math.min(K.R - 3, r + 2.5) / r, dreh = r + 2.5 > K.R - 3 ? .12 : 0, a = Math.atan2(o.z, o.x) + dreh, rr = r * f; o.x = rr * Math.cos(a); o.z = rr * Math.sin(a); } return o; },
   opSpawn(p, x, z) {
     if (p.tr == null) return; const r = klemme(Math.hypot(x, z), K.GR[0] + 2, K.R - 3), a = Math.atan2(z, x);
     const pt = this.opAbstand(p.tr, r, a); if (Math.abs(wDiff(Math.atan2(pt.z, pt.x), a)) > .15) this.sende(p.id, { t: 'opSeite' }); this.op.sp[p.tr] = pt; this.opStellen(p.tr);
@@ -61,7 +63,7 @@ Object.assign(Partie.prototype, {
     for (const MIN of [1.5, 1.15, .85, .5]) { const frei = w => andere.every(o => Math.abs(wDiff(w, o)) >= MIN) && (sperr == null || Math.abs(wDiff(w, sperr)) > Math.PI / 4 + .2); let ok = frei(a);
       if (!ok) for (let d = .05; d <= Math.PI; d += .05) { if (frei(a + d)) { a += d; ok = true; break; } if (frei(a - d)) { a -= d; ok = true; break; } }
       if (ok) break; }
-    return { x: r * Math.cos(a), z: r * Math.sin(a) };
+    return this.opFrei({ x: r * Math.cos(a), z: r * Math.sin(a) });
   },
   opStellen(t) {
     const pt = this.op.sp[t]; if (!pt) return; let i = 0;
@@ -69,7 +71,7 @@ Object.assign(Partie.prototype, {
   },
   // Startpunkt für einen Trupp ohne Menschen (oder ohne Wahl): auf der Seite der Posten
   opBotStart(t) {
-    const op = this.op, q = op.po[Math.floor(this.Z() * op.po.length)], a = Math.atan2(q.z, q.x) + [0, 2.094, -2.094][t] + (this.Z() - .5) * (t === 0 ? .4 : .7), r = K.GR[0] + 3 + this.Z() * Math.max(1, K.R - K.GR[0] - 7);
+    const op = this.op, q = op.po[Math.floor(this.Z() * op.po.length)], a = Math.atan2(q.z, q.x) + [0, 1.6, -1.6][t] + (this.Z() - .5) * (t === 0 ? .4 : .7), r = K.GR[0] + 3 + this.Z() * Math.max(1, K.R - K.GR[0] - 7);
     op.sp[t] = this.opAbstand(t, r, a); this.opStellen(t);
   },
   // Jedes Mitglied eines Trupps hat an jeder Aufgabe seinen eigenen Anteil. Erst wenn alle Anteile fertig sind, ist die Aufgabe erledigt.
@@ -191,7 +193,7 @@ Object.assign(Partie.prototype, {
         if (a === 'ant') {
           if (!lauf || !this.opKann(p, 0) || !op.po.some(q => q.ok) || (op.an && op.an.bau > 0) || imQuadrant(x, z, op.sq)) { this.sende(id, { t: 'opNein', g: 'ant' }); return; }
           const rr = klemme(r, OP.RW + 8, K.R - 6), f = rr / (r || 1);
-          op.an = { x: x * f, z: z * f, bau: 0, w: Math.floor(this.Z() * 360), ok: false, halt: 0, pause: 0 }; op.antT = 25;
+          op.an = this.opFrei({ x: x * f, z: z * f, bau: 0, w: Math.floor(this.Z() * 360), ok: false, halt: 0, pause: 0 }); op.antT = 25;
           this.sende(null, { t: 'opAntPlatz', von: id });
         } else if (['mine', 'blick', 'weg', 'sammel'].includes(a)) {
           const i = op.mk.findIndex(k => Math.hypot(k.x - x, k.z - z) < 5);
