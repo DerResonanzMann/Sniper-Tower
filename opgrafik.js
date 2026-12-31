@@ -1,6 +1,6 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.46.0';
-import { OP2 } from './einsatz2.js?v=0.46.0';
+import { OP } from './einsatz.js?v=0.46.1';
+import { OP2 } from './einsatz2.js?v=0.46.1';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
 let heliVorlage = null; try { new GLTFLoader().load(new URL('./modelle/heli/heli.gltf', import.meta.url).href, g => { heliVorlage = g; }, undefined, () => { }); } catch (e) { }
@@ -213,6 +213,16 @@ export function baueOpGrafik(c) {
     // Leuchtkugel sinkt langsam herab
     const lz = teile.lz; if (op.lz) { if (!lz.licht.visible) lz.y = 26; lz.y = Math.max(9, lz.y - dt * 1.6); lz.licht.visible = lz.kugel.visible = true; const y = hoehe(op.lz[0], op.lz[1]) + lz.y; lz.licht.position.set(op.lz[0], y, op.lz[1]); lz.kugel.position.copy(lz.licht.position); lz.licht.intensity = 260 * (.9 + .1 * Math.sin(zeit * 30)); } else lz.licht.visible = lz.kugel.visible = false;
     { const me = Z.sp.find(p => p.id === ichId); meinTr = me && me.tr >= 0 ? me.tr : -1; }
+    { /* Fernstellung auf dem Hang: Erdmulde, Sandsackwall zum Tal, Tarnnetz auf Stangen, Spektiv auf Dreibein, Munitionskiste und Liegematte */
+      const f = K.FERN; if (f && teile && !teile.fern) { const g = new THREE.Group(), erde = mat(0x5a4a33), netz = [0x3f5a2a, 0x556b2f, 0x6b6a3a, 0x2f4429].map(c2 => mat(c2, { side: THREE.DoubleSide }));
+        const mulde = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20).rotateX(-Math.PI / 2), erde); mulde.position.y = .06; g.add(mulde);
+        const wall = baueSandsaecke(); wall.scale.setScalar(.62); wall.position.set(0, 0, .35); g.add(wall);
+        for (const [x, z] of [[-2.3, 1.4], [2.3, 1.4], [-2.3, -2.2], [2.3, -2.2]]) g.add(stab(x, 0, z, x * .96, z > 0 ? 1.75 : 2.3, z * .96, .035, HOLZ));
+        let s = 5; const zf = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 30; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.9 + zf() * .9, .7 + zf() * .8), netz[i % 4]), x = (zf() - .5) * 4.4, z = -2.1 + zf() * 3.4; p.position.set(x, 2.28 - (z + 2.2) * .155 + (zf() - .5) * .06, z); p.rotation.set(-Math.PI / 2 + .155 + (zf() - .5) * .2, 0, zf() * 3); g.add(p); }
+        const matte = new THREE.Mesh(new THREE.BoxGeometry(.75, .04, 1.9), mat(0x3d4630)); matte.position.set(-.55, .09, -.5); const kiste = new THREE.Mesh(new THREE.BoxGeometry(.6, .32, .34), mat(0x4d5a3a)); kiste.position.set(1.25, .22, -.9); kiste.rotation.y = .4; g.add(matte, kiste);
+        g.add(stab(.55, 0, .25, .7, .62, .05, .014, DUNKEL), stab(.95, 0, .2, .7, .62, .05, .014, DUNKEL), stab(.7, 0, -.3, .7, .62, .05, .014, DUNKEL)); const spektiv = stab(.7, .66, -.18, .7, .72, .36, .045, mat(0x20261c)); g.add(spektiv);
+        g.position.set(f[0], f[1] - 1.3, f[2]); g.rotation.y = Math.atan2(-f[0], -f[2]); grp.add(g); teile.fern = g; }
+      if (teile && teile.fern) teile.fern.visible = !!f; }
     tick2(Z, sn, dt, G);
     // Fallschirm über jedem, der noch in der Luft ist
     if (figuren) { const trVon = new Map(Z.sp.map(q => [q.id, q.tr]));
