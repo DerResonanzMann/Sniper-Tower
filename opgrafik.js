@@ -1,11 +1,12 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.50.2';
-import { OP2 } from './einsatz2.js?v=0.50.2';
+import { OP } from './einsatz.js?v=0.51.0';
+import { OP2 } from './einsatz2.js?v=0.51.0';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { baueSoldatModell } from './modelle.js?v=0.50.2';
+import { baueSoldatModell } from './modelle.js?v=0.51.0';
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
 /* Lastwagen der Verstärkung und Sanitätswagen: aus der Bauapp gebacken (PC 2K, Handy leichter) */
 const FZ_VORLAGE = {}; { const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; for (const n of ['lkw', 'sanka']) try { new GLTFLoader().load(new URL('./modelle/bau/' + n + (grobL ? '_g' : '') + '.glb', import.meta.url).href, g => { FZ_VORLAGE[n] = g; }, undefined, () => { }); } catch (e) { } }
+const FZ_GROB = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; let fernT = 0;
 let heliVorlage = null; try { new GLTFLoader().load(new URL('./modelle/heli/heli.gltf', import.meta.url).href, g => { heliVorlage = g; }, undefined, () => { }); } catch (e) { }
 
 export function baueOpGrafik(c) {
@@ -143,6 +144,8 @@ export function baueOpGrafik(c) {
     so.forEach((q, i) => { const f = liste2.so[i], ud = f.userData; if (ud.punkt) { ud.punkt.visible = !!sn; if (sn) ud.punkt.scale.setScalar(Math.max(.34, G.kamera.position.distanceTo(f.position) * (G.kamera.fov || 50) / 50 * .016)); } const vx = q[0] - (ud.x ?? q[0]), vz = q[1] - (ud.z ?? q[1]), geht = Math.hypot(vx, vz) > .01; ud.x = (ud.x ?? q[0]) + vx * Math.min(1, dt * 8); ud.z = (ud.z ?? q[1]) + vz * Math.min(1, dt * 8); if (Math.abs(vx) + Math.abs(vz) > 20) { ud.x = q[0]; ud.z = q[1]; }
       f.position.set(ud.x, hoehe(ud.x, ud.z), ud.z); { let dw = q[2] - (ud.w ?? q[2]); dw = Math.atan2(Math.sin(dw), Math.cos(dw)); ud.w = (ud.w ?? q[2]) + dw * Math.min(1, dt * 7); f.rotation.y = ud.w; } ud.tot = (ud.tot || 0) + ((q[3] ? 0 : 1) - (ud.tot || 0)) * Math.min(1, dt * 5); ud.k.rotation.x = -ud.tot * 1.5; ud.k.position.y = ud.tot * .22; ud.k.position.z = -ud.tot * .9;
       if (q[3] && geht) ud.ph += dt * 7; const s = q[3] && geht ? Math.sin(ud.ph) * .5 : 0; ud.beine[0].rotation.x = s; ud.beine[1].rotation.x = -s; if (q[3]) { const leb = 1 - ud.tot; ud.k.position.y += (geht ? Math.abs(Math.sin(ud.ph)) * .05 : Math.sin(zeit * 1.6 + ud.ph) * .008) * leb; ud.k.rotation.z = (geht ? Math.sin(ud.ph) * .05 : 0) * leb; ud.k.rotation.y = geht ? 0 : Math.sin(zeit * .45 + ud.ph * 3) * .45 * leb; ud.k.rotation.x += (q[4] ? .1 : geht ? .06 : 0) * leb; } if (ud.blitz) ud.blitz.visible = !!q[4] && !!q[3]; if (ud.tick) { /* weit entfernte Soldaten nicht animieren */ const nah = Math.hypot(ud.x - G.kamera.position.x, ud.z - G.kamera.position.z) < 160 || sn; if (nah) ud.tick(q[3] ? dt : 0); } });
+    /* Pfähle, Drahtstücke und Markierungen sind einzelne kleine Teile (je ein Zeichenaufruf): Was am Boden weiter weg ist, als man es erkennen kann, wird nicht gezeichnet. Der Schütze sieht alles. */
+    if (grp && (fernT -= dt) <= 0) { fernT = .3; const kp = G.kamera.position, grob = FZ_GROB, weit = sn || kp.y - hoehe(kp.x, kp.z) > 25 ? 1e9 : grob ? 65 : 170; const pruef = c => { const zu = Math.hypot(c.position.x - kp.x, c.position.z - kp.z) > weit; if (zu && c.visible) { c.visible = false; c.userData.dAus = true; } else if (!zu && c.userData.dAus) { c.visible = true; c.userData.dAus = false; } }; for (const c of grp.children) { if (!c.isGroup && !c.isMesh) continue; if (c.position.x !== 0 || c.position.z !== 0) pruef(c); else if (c.isGroup && c.children.length > 6) { /* Sammelgruppe am Ursprung (z. B. der Drahtring): ihre Teile einzeln prüfen */ for (const d of c.children) if ((d.isMesh || d.isGroup) && (d.position.x !== 0 || d.position.z !== 0)) pruef(d); } } }
     anflugTick(Z, sn, dt);
     // Helikopter mit Suchscheinwerfer
     if (op.he) { if (!heli) { heli = baueHeli(); szene.add(heli, heli.userData.ziel, heli.userData.kegel, heli.userData.fleck); }

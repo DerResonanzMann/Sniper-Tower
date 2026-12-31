@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.50.2';
-import { weissTextur } from './modelle.js?v=0.50.2';
+import { K, hoehe, rng } from './logik.js?v=0.51.0';
+import { weissTextur } from './modelle.js?v=0.51.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -138,15 +138,31 @@ export function sektorWeite(szene, kx, kz, D, Dk = 0) { const Z = szene.userData
 /* Halbe Krone: Laub und Nadeln bestehen aus lauter Vierecken. Für die Ferne wird jedes zweite weggelassen – gleiche Daten, halb so viele Dreiecke. */
 const HANDY = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
 const HALB = new WeakMap();
+/* Bildtafeln für die Übersicht am Handy: Jede Baumart wird einmal von der Seite und von oben in eine kleine Textur gezeichnet. In der Übersicht steht dann je Baum ein Kreuz aus zwei Tafeln plus eine waagerechte – 6 Dreiecke statt mehrerer hundert. */
+const TAFEL = new WeakMap();
+function tafelTeil(G, t) { let e = TAFEL.get(t.geo); if (e !== undefined) return e; e = null;
+  try { const g = t.geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, H = b.max.y, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, W = Math.max(b.max.x - b.min.x, b.max.z - b.min.z), r = G.renderer;
+    const rt = new THREE.WebGLRenderTarget(256, 128, { depthBuffer: true }); rt.texture.generateMipmaps = false; rt.texture.minFilter = THREE.LinearFilter;
+    const sz = new THREE.Scene(), roh = new THREE.MeshBasicMaterial({ map: t.mat.map, alphaTest: t.mat.alphaTest || .4, side: THREE.DoubleSide, vertexColors: !!t.mat.vertexColors, fog: false }); sz.add(new THREE.Mesh(g, roh));
+    const alt = r.getRenderTarget(), farbe = new THREE.Color(); r.getClearColor(farbe); const alpha = r.getClearAlpha(), ac = r.autoClear;
+    r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.autoClear = false; rt.scissorTest = true;
+    const k1 = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, .1, 200); k1.position.set(cx, 0, cz + 60); k1.lookAt(cx, 0, cz); rt.viewport.set(0, 0, 128, 128); rt.scissor.set(0, 0, 128, 128); r.setRenderTarget(rt); r.render(sz, k1);
+    const k2 = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, .1, 200); k2.up.set(0, 0, -1); k2.position.set(cx, H + 40, cz); k2.lookAt(cx, 0, cz); rt.viewport.set(128, 0, 128, 128); rt.scissor.set(128, 0, 128, 128); r.setRenderTarget(rt); r.render(sz, k2);
+    r.setRenderTarget(alt); r.setClearColor(farbe, alpha); r.autoClear = ac; roh.dispose();
+    const w = W / 2, y = H * .58, pos = [cx - w, 0, cz, cx + w, 0, cz, cx + w, H, cz, cx - w, H, cz, cx, 0, cz + w, cx, 0, cz - w, cx, H, cz - w, cx, H, cz + w, cx - w, y, cz + w, cx + w, y, cz + w, cx + w, y, cz - w, cx - w, y, cz - w];
+    const uv = [0, 0, .5, 0, .5, 1, 0, 1, 0, 0, .5, 0, .5, 1, 0, 1, .5, 0, 1, 0, 1, 1, .5, 1], nor = []; for (let i = 0; i < 12; i++) nor.push(0, 1, 0);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]); geo.computeBoundingSphere();
+    e = { geo, mat: new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: .42, side: THREE.DoubleSide }) }; } catch (err) { console.warn('Bildtafel nicht erzeugt', err); }
+  TAFEL.set(t.geo, e); return e; }
 function halbGeo(g) { if (g.userData && g.userData.fern) return g.userData.fern; let h = HALB.get(g); if (h !== undefined) return h; h = null; const ix = g.index, n = g.attributes.position.count;
   if (ix && ix.count >= 240 && ix.count / 3 * 2 === n && !(g.groups && g.groups.length > 1)) { const a = ix.array, neu = new a.constructor(Math.ceil(a.length / 12) * 6); let k = 0; for (let i = 0; i + 5 < a.length; i += 12) for (let j = 0; j < 6; j++) neu[k++] = a[i + j];
     h = new THREE.BufferGeometry(); for (const nm in g.attributes) h.setAttribute(nm, g.attributes[nm]); h.setIndex(new THREE.BufferAttribute(neu.subarray(0, k), 1)); h.boundingSphere = g.boundingSphere; h.boundingBox = g.boundingBox; }
   HALB.set(g, h); return h; }
 /* Detail: D < 0 = alles halb und Kleinkram sowie verdeckte Stämme aus (Übersicht am Handy), D = 0 = alles voll, sonst Zellen jenseits von D halb. */
 export function sektorDetail(szene, kx, kz, D, Dn = 0) { const u = szene.userData, Z = u.zellen; if (!Z) return; const fern = D < 0, neu = !!u.detNeu, stufe = fern ? 2 : u.sekGanz && D > 0 && HANDY ? 1 : 0; if (!D && !u.detD && !neu && !u.detStufe) return; u.detD = D; u.detNeu = 0;
-  if (u.detStufe !== stufe || neu) { u.detStufe = stufe; u.detFern = fern; szene.traverse(o => { if (!o.isInstancedMesh || o.userData.n0 == null) return; const g0 = o.userData.g0, ziel = (stufe === 2 ? (HANDY && g0.userData.weit2) || g0.userData.weit || halbGeo(g0) : stufe === 1 ? halbGeo(g0) : null) || g0; if (o.geometry !== ziel) o.geometry = ziel; const aus = fern && (o.userData.klein || (o.userData.baum === 1 && o.userData.laubDa)); if (!!o.userData.detAus !== aus) { o.userData.detAus = aus; o.visible = !aus; } }); }
+  if (u.detStufe !== stufe || neu) { u.detStufe = stufe; u.detFern = fern; szene.traverse(o => { if (!o.isInstancedMesh) return; const tf = HANDY && o.userData.tafel; if (tf) { tf.visible = stufe === 2; if (o.userData.n0 == null) o.visible = stufe !== 2; } if (o.userData.n0 == null) return; const g0 = o.userData.g0, ziel = (stufe === 2 ? (HANDY && g0.userData.weit2) || g0.userData.weit || halbGeo(g0) : stufe === 1 ? halbGeo(g0) : null) || g0; if (o.geometry !== ziel) o.geometry = ziel; const aus = fern && (o.userData.klein || !!tf || (o.userData.baum === 1 && o.userData.laubDa)); if (!!o.userData.detAus !== aus) { o.userData.detAus = aus; o.visible = !aus; } }); }
   if (u.sekGanz) return; /* ganze Gruppen: die Zellen werden gerade nicht gezeichnet */
-  for (const z of Z) { const t = z[0], g0 = t.userData.g0, d = Math.hypot(z[1] - kx, z[2] - kz) - z[3], halb = fern || (D > 0 && d > D), nh = !halb && Dn > 0 && g0.userData.nah && d < Dn ? g0.userData.nah : null, ziel = nh ? nh.geo : (halb ? (fern && g0.userData.weit) || halbGeo(g0) : null) || g0, mz = nh ? nh.mat : t.userData.m0; if (t.geometry !== ziel) t.geometry = ziel; if (mz && t.material !== mz) t.material = mz; } }
+  for (const z of Z) { const t = z[0], g0 = t.userData.g0, d = Math.hypot(z[1] - kx, z[2] - kz) - z[3], halb = fern || (D > 0 && d > D), nh = !halb && Dn > 0 && g0.userData.nah && d < Dn ? g0.userData.nah : null, ziel = nh ? nh.geo : (halb ? ((fern || (HANDY && d > D * 1.7)) && (HANDY && g0.userData.weit2 || g0.userData.weit)) || halbGeo(g0) : null) || g0, mz = nh ? nh.mat : t.userData.m0; if (t.geometry !== ziel) t.geometry = ziel; if (mz && t.material !== mz) t.material = mz; } }
 export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const winter = karte === 'winter', steppe = karte === 'steppe', ruinen = karte === 'ruinen';
   // Pflanzen bewegen sich im Wind und zittern, wenn ein Schleicher sie streift
@@ -197,13 +213,14 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   if (ef) { // Bäume aus Emberfolk: innen fein, Kulisse grob; Stamm und Krone in einem Modell
     N.staemme.visible = false;
     const artVon = b => { if (b.k > .74) return 'pine'; const q = (b.k * 7.31) % 1; return q < .13 ? 'oak' : q < .22 ? 'birch' : q < .32 ? 'maple' : 'fir'; }; // Mischwald wie in Emberfolk
-    const grp = new Map(), nahR = K.GR[Math.max(0, K.GR.length - 2)]; welt.baeume.forEach((b, i) => { const innen = i < welt.nSpiel, lod = !innen || mobil || ef._bau ? '_g' : Math.hypot(b.x, b.z) < nahR ? '_n' : '_m', key = artVon(b) + (i % 3) + lod + '|' + (innen ? 1 : 0); /* keine Viertel mehr: das Teilen in Zellen übernimmt sektorTeilen, so bleibt die Übersicht bei wenigen Zeichenaufrufen */ if (!grp.has(key)) grp.set(key, []); grp.get(key).push([b, i]); });
+    const grp = new Map(), nahR = K.GR[Math.max(0, K.GR.length - 2)]; welt.baeume.forEach((b, i) => { if (mobil && i >= welt.nSpiel && i % 2) return; /* Handy: von der reinen Kulisse außerhalb des Spielfelds nur jeder zweite Baum */ const innen = i < welt.nSpiel, lod = !innen || mobil || ef._bau ? '_g' : Math.hypot(b.x, b.z) < nahR ? '_n' : '_m', key = artVon(b) + (i % 3) + lod + '|' + (innen ? 1 : 0); /* keine Viertel mehr: das Teilen in Zellen übernimmt sektorTeilen, so bleibt die Übersicht bei wenigen Zeichenaufrufen */ if (!grp.has(key)) grp.set(key, []); grp.get(key).push([b, i]); });
     for (const [key, liste] of grp) { const [name, inn] = key.split('|'), innen = inn === '1', laub = /^(oak|birch|maple)/.test(name);
       for (const t of (ef[name] || [])) { if (winter && laub && t.blatt) continue; // Laubbäume stehen im Winter kahl
         const mesh = new THREE.InstancedMesh(t.geo, innen && t.hoch ? t.hoch : t.mat, liste.length); // im Spielfeld sind die Kronen unten ausgeastet, damit man zwischen den Stämmen hindurchsieht
         liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), s = b.h / 6.8 * (laub ? .86 : 1), br = s * (.82 + RB() * .3); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(br, s, br); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
           const hell = .6 + RB() * .22, warm = laub ? RB() : 0; farbe.setRGB(hell * (steppe ? 1.2 : 1 + warm * .18), hell, hell * (steppe ? .8 : 1 - warm * .25)); mesh.setColorAt(n, farbe); });
-        mesh.userData.baum = t.blatt ? 2 : 1; mesh.userData.laubDa = !!(ef[name] || []).some(q => q.blatt && !(winter && laub)); mesh.castShadow = innen; mesh.receiveShadow = false; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 2; mesh.matrixAutoUpdate = false; (innen && t.blatt ? N.kronen : szene).add(mesh); } }
+        mesh.userData.baum = t.blatt ? 2 : 1; mesh.userData.laubDa = !!(ef[name] || []).some(q => q.blatt && !(winter && laub)); mesh.castShadow = innen; mesh.receiveShadow = false; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 2; mesh.matrixAutoUpdate = false; (innen && t.blatt ? N.kronen : szene).add(mesh);
+        if (mobil && ef._bau) { const tf = tafelTeil(G, t); if (tf) { const im = new THREE.InstancedMesh(tf.geo, tf.mat, liste.length); im.instanceMatrix.array.set(mesh.instanceMatrix.array); if (mesh.instanceColor) im.instanceColor = mesh.instanceColor.clone(); im.frustumCulled = false; im.matrixAutoUpdate = false; im.userData.geteilt = true; im.visible = false; szene.add(im); mesh.userData.tafel = im; } } } }
   } else
   for (const [key, liste] of gruppen) {
     const innen = key[0] === 'i', kie = key[1] === 'k', geo = (innen ? (kie ? geoK : geoT) : (kie ? geoKA : geoTA))[+key[2]], mesh = new THREE.InstancedMesh(geo, innen ? (kie ? mKI : mTI) : (kie ? mKA : mTA), liste.length);
@@ -221,7 +238,8 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
     for (let vi = 0; vi < 3; vi++) for (let sk = 0; sk < 6; sk++) { const l = welt.buesche.filter((b, i) => i % 3 === vi && sektorVon(b) === sk), jung = vi < 2; if (!l.length) continue;
       for (const t of (ef._bau ? ef[vi === 1 ? 'bush_2' : vi === 2 ? 'bush_l' : 'fir0_g'] : ef[jung ? 'fir' + vi + '_g' : 'bush_l']) || []) { if (ef._bau && vi > 0) t._strauch = true; const m = new THREE.InstancedMesh(!t._strauch && (mobil ? t.geo.userData.weit : t.geo.userData.fern) || t.geo, ef._stoff(t.name, 0, true), l.length); // Büsche zittern und weichen aus, wenn jemand hindurchkriecht
         l.forEach((b, n) => { const RB = rng(Math.round(b.x * 31 + b.z * 17) + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .04, b.z); dummy.rotation.set(0, b.k * 40, 0); if (jung && !t._strauch) dummy.scale.setScalar(.25 + b.r * .11 + (b.h - 1) * .05); else if (t._strauch) dummy.scale.setScalar(b.r * 1.05); else dummy.scale.set(b.r * 1.15, b.h * .8, b.r * 1.15); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); const hell = .68 + RB() * .2; farbe.setRGB(hell, hell, hell); m.setColorAt(n, farbe); });
-        m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.matrixAutoUpdate = false; szene.add(m); } }
+        m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.matrixAutoUpdate = false; szene.add(m);
+        if (mobil && ef._bau) { const tf = tafelTeil(G, { geo: m.geometry, mat: m.material }); if (tf) { const im = new THREE.InstancedMesh(tf.geo, tf.mat, l.length); im.instanceMatrix.array.set(m.instanceMatrix.array); if (m.instanceColor) im.instanceColor = m.instanceColor.clone(); im.frustumCulled = false; im.matrixAutoUpdate = false; im.userData.geteilt = true; im.visible = false; szene.add(im); m.userData.tafel = im; } } } }
   } else
   { const mB = lebendig(mTA.clone(), true), geoB = [kroneGeo('busch', 301), kroneGeo('busch', 302), kroneGeo('busch', 303)];
     geoB.forEach((g, vi) => { const l = welt.buesche.filter((b, i) => i % 3 === vi), m = new THREE.InstancedMesh(g, mB, l.length); l.forEach((b, n) => { const RB = rng(b.i * 5 + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.12, b.h * 1.2, b.r * 1.12); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); farbe.setRGB(.8 + RB() * .25, .95 + RB() * .2, .75 + RB() * .2).multiplyScalar(1.1); if (winter) farbe.setRGB(1, 1.02, 1.05).multiplyScalar(1 + RB() * .15); else if (steppe) farbe.setRGB(farbe.r * 1.3, farbe.g * 1.05, farbe.b * .75); m.setColorAt(n, farbe); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); }); }
