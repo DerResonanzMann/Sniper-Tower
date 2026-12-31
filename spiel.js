@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.45.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.45.0';
-import { ton } from './ton.js?v=0.45.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.45.0';
-import { sauberOp2 } from './einsatz2.js?v=0.45.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.45.0';
-import { baueOpUI } from './opui.js?v=0.45.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.45.0';
-import { baueVerlauf } from './verlauf.js?v=0.45.0';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite } from './natur.js?v=0.45.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.45.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.45.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.45.1';
+import { ton } from './ton.js?v=0.45.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.45.1';
+import { sauberOp2 } from './einsatz2.js?v=0.45.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.45.1';
+import { baueOpUI } from './opui.js?v=0.45.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.45.1';
+import { baueVerlauf } from './verlauf.js?v=0.45.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite } from './natur.js?v=0.45.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.45.1';
 
-export const VERSION = '0.45.0';
+export const VERSION = '0.45.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -1094,6 +1094,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.45.1', 'Pistole und Messer ziehen, Rauch, Regen', 'Draw pistol and knife, smoke, rain', ['Handy: Pistole oder Messer antippen nimmt sie in die Hand – mit Fadenkreuz in der Bildmitte, näherer Kamera und großem roten Auslöser. Noch einmal antippen steckt sie weg.', 'Rauch: wolkige Ballen, die sich drehen, quellen und verwehen; die bunten Punkte sollten weg sein.', 'Regen: Der nasse Boden wird nicht mehr fast schwarz.', 'Namensschilder schärfer.'], ['Phone: tapping pistol or knife draws it – crosshair in the centre, closer camera and a big red trigger. Tap again to holster.', 'Smoke: cloudy puffs that turn, swell and drift; the coloured dots should be gone.', 'Rain: wet ground no longer turns almost black.', 'Sharper name tags.']],
   ['0.45.0', 'HUD anpassen, Abseilen, Leuchtspur, Zuschauer', 'HUD editor, fast-roping, tracer, spectator', ['HUD anpassen: In den Einstellungen starten, dann im Spiel jedes Element ziehen, mit − und + in der Größe ändern; rastet an Mitte, Rändern und Nachbarn ein.', 'Handy: Am Boden werden ferne Bäume weggelassen (schneller), Aufgabenliste und Funk kleiner, Tipp auf die Minikarte öffnet das Tablet.', 'Hubschrauber neu: rundes Modell, neigt sich im Flug, fängt vor dem Schweben ab, Rotorgeräusch; Seile hängen durch und pendeln, Abseilen bremst vor dem Boden.', 'Landepunkte als große Ringe mit Truppname und Stärke; Trupps sind gleich groß, beim Wechsel tauscht ein Bot.', 'Antennenplatz mit Lichtsäule. Lobby: „Nur zuschauen“. Übersicht lässt sich weiter herauszoomen.', 'Der Schuss des Snipers fliegt jetzt sichtbar als Leuchtspur vom Turm zum Einschlag.', 'Koop: „Ich will Spotter sein“ in der Lobby, wie beim Sniper.', 'Die Anzeige sitzt klein in der Ecke oben rechts; antippen klappt Einzelheiten und den Messknopf auf. Der Test lässt sich auch in den Einstellungen starten.', 'Erkennt, wenn das Gerät nur 30 Bilder je Sekunde zulässt (iPhone im Stromsparmodus), und bleibt dann scharf statt die Auflösung ganz herunterzudrehen.', 'Übersicht von oben braucht wieder weniger Zeichenaufrufe.'], ['Edit HUD: start it in the settings, then drag every element in a match, resize with − and +; snaps to centre, edges and neighbours.', 'Phone: far trees are skipped on the ground (faster), task list and radio smaller, tapping the minimap opens the tablet.', 'New helicopter: rounded model, banks in flight, flares before hovering, rotor sound; ropes sag and swing, descent brakes before the ground.', 'Landing points as big rings with squad name and size; squads are equal, a bot swaps when you switch.', 'Antenna site with a light column. Lobby: “Spectate only”. The overview zooms out further.', 'The sniper’s shot now visibly flies as a tracer from the tower to the impact.', 'Co-op: “I want to be spotter” in the lobby, like for the sniper.', 'The display sits small in the top right corner; tap it for details and the test button. The test can also be started from the settings.', 'Detects when the device only allows 30 fps (iPhone in Low Power Mode) and then stays sharp instead of dropping the resolution all the way.', 'The overhead view needs fewer draw calls again.']],
   ['0.44.1', 'Leistungsanzeige', 'Performance display', ['Die Leistungsanzeige ist jetzt von Anfang an eingeschaltet. Ausschalten: Zahnrad im Hauptmenü.'], ['The performance display is now on by default. Turn it off via the gear icon in the main menu.']],
   ['0.44.0', 'Einstellungen und Sichtfeld-Laden', 'Settings and view culling', ['Zahnrad im Hauptmenü: Sprache, Auflösung, Texturen, Blick-Empfindlichkeit, Lautstärke, Leistungsanzeige.', 'Bäume, Büsche und Felsen sind in Kreissektoren geteilt: Gezeichnet wird nur, was gerade im Sichtfeld liegt – beim Blick durchs Zielfernrohr deutlich weniger.', 'Spind und Waffentisch: alle Gewehre, Tarnungen, Mündungen, Fadenkreuze, Anhänger und Ghillie-Farben sind wieder wählbar (seit 0.43.2).'], ['Gear icon in the main menu: language, resolution, textures, look sensitivity, volume, performance display.', 'Trees, bushes and rocks are split into sectors: only what is in view gets drawn – far less through the scope.', 'Locker and weapon table: all rifles, camos, muzzles, reticles, charms and ghillie colours are selectable again (since 0.43.2).']],

@@ -1,12 +1,15 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.45.0';
-import { OP2 } from './einsatz2.js?v=0.45.0';
+import { OP } from './einsatz.js?v=0.45.1';
+import { OP2 } from './einsatz2.js?v=0.45.1';
 
 export function baueOpGrafik(c) {
   const { THREE, K, hoehe } = c;
   let szene = null, grp = null, teile = null, key = '', zeit = 0;
   const pings = [];
-  const tex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
+  const weich = t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; return t; }; /* keine Verkleinerungsstufen: Auf manchen Handys blieben sie leer und zeigten bunte Punkte */
+  const tex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return weich(new THREE.CanvasTexture(cv)); })();
+  /* Rauchschwade: viele weiche, unregelmäßig verteilte Ballen in einem Bild – wirkt wolkig statt wie eine glatte Kugel */
+  const rauchTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'); let s = 7; const zf = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26; i++) { const a = zf() * 6.283, d = Math.sqrt(zf()) * 30, r = 16 + zf() * 22, px = 64 + Math.cos(a) * d, py = 64 + Math.sin(a) * d, g = x.createRadialGradient(px, py, 1, px, py, r), h = 205 + Math.floor(zf() * 50); g.addColorStop(0, `rgba(${h},${h},${h},.34)`); g.addColorStop(.6, `rgba(${h},${h},${h},.14)`); g.addColorStop(1, `rgba(${h},${h},${h},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } return weich(new THREE.CanvasTexture(cv)); })();
   const punktTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); x.beginPath(); x.arc(32, 32, 24, 0, 7); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 7; x.strokeStyle = '#0b0d0e'; x.stroke(); return new THREE.CanvasTexture(cv); })();
   const mat = (farbe, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: farbe }, o));
   const HOLZ = mat(0x6b5a3e), METALL = mat(0x3c4347), DUNKEL = mat(0x1b1e20), TUCH = mat(0x4d5a3a, { side: THREE.DoubleSide });
@@ -167,9 +170,9 @@ export function baueOpGrafik(c) {
     // Leuchtkugel
     const licht = new THREE.PointLight(0xfff0c8, 0, 90, 1.2), kugel = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xfff2d0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); kugel.scale.setScalar(5); licht.visible = kugel.visible = false; grp.add(licht, kugel); teile.lz = { licht, kugel, y: 0 };
   }
-  const rauchMat = () => new THREE.SpriteMaterial({ map: tex, color: 0xcfd4d6, transparent: true, opacity: 0, depthWrite: false });
+  const rauchMat = () => { const h = .62 + Math.random() * .26; return new THREE.SpriteMaterial({ map: rauchTex, color: new THREE.Color(h, h * 1.01, h * 1.02), transparent: true, opacity: 0, depthWrite: false }); };
   function rauchNeu(r) { const g = new THREE.Group(), y = hoehe(r[0], r[1]); g.position.set(r[0], y, r[1]); const sp = [];
-    for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(rauchMat()), a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * OP.RAUCH_R * .8, h = .8 + Math.random() * 4.2; s.position.set(Math.cos(a) * d, h, Math.sin(a) * d); const gr = 6 + Math.random() * 5; s.scale.set(gr, gr * .8, 1); s.renderOrder = 5; g.add(s); sp.push({ s, a: Math.random() * 6.2832, v: .15 + Math.random() * .25, y: h }); }
+    for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(rauchMat()), a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * OP.RAUCH_R * .8, h = .8 + Math.random() * 4.2; s.position.set(Math.cos(a) * d, h, Math.sin(a) * d); const gr = 7 + Math.random() * 6; s.scale.set(gr, gr * .85, 1); s.renderOrder = 5; g.add(s); sp.push({ s, a: Math.random() * 6.2832, v: .15 + Math.random() * .25, y: h, gr, o: .55 + Math.random() * .45, dx: (Math.random() - .5) * .5, dz: (Math.random() - .5) * .5 }); }
     grp.add(g); return { g, sp, alt: 0 }; }
 
   function tick(Z, ichId, sn, dt, figuren) {
@@ -188,7 +191,7 @@ export function baueOpGrafik(c) {
     if (an) { a.g.position.set(an[0], hoehe(an[0], an[1]), an[1]); { const f = an[2]; a.mast.visible = f > .01; a.aBeine.forEach((b, k) => { const u = Math.min(1, Math.max(0, f / .25 * 3 - k)); b.visible = u > 0; b.scale.setScalar(.15 + .85 * u); }); const stufe = Math.min(3, Math.floor(Math.max(0, f - .25) / .18)), rest = Math.min(1, (Math.max(0, f - .25) - stufe * .18) / .18), hoch = Math.min(1, (stufe + rest * rest * (3 - 2 * rest)) / 3); a.rohr.visible = f > .25; a.rohr.scale.set(1, Math.max(.05, hoch), 1); a.kopf.visible = f > .82; a.kopf.position.y = 3.15 * Math.max(.05, hoch) + (f < 1 ? (1 - Math.min(1, (f - .82) / .16)) * .9 : 0); a.kiste.visible = !sn || f > .15; } a.kopf.rotation.y = -an[3] * Math.PI / 180; a.platz.visible = !sn && !an[4]; a.lampe.material.color.setHex(an[4] ? 0x40ff70 : 0xff3020); a.lampe.visible = an[4] || Math.sin(zeit * 7) > 0; }
     // Rauch
     const da = new Set();
-    for (const r of op.ra) { const id = r[0] + ';' + r[1]; da.add(id); let w = teile.rauch.get(id); if (!w) { w = rauchNeu(r); teile.rauch.set(id, w); } w.alt += dt; const ein = Math.min(1, w.alt / 2.5), aus = Math.min(1, r[2] / 6), o = .82 * ein * aus; for (const p of w.sp) { p.s.material.opacity = o; p.a += dt * p.v * .2; p.s.position.y = p.y + Math.sin(zeit * p.v + p.a) * .35; p.s.material.rotation = p.a; } w.g.scale.setScalar(.35 + .65 * ein); }
+    for (const r of op.ra) { const id = r[0] + ';' + r[1]; da.add(id); let w = teile.rauch.get(id); if (!w) { w = rauchNeu(r); teile.rauch.set(id, w); } w.alt += dt; const ein = Math.min(1, w.alt / 2.5), aus = Math.min(1, r[2] / 6), o = .82 * ein * aus; for (const p of w.sp) { p.s.material.opacity = o * p.o; p.a += dt * p.v * .35; p.s.position.y = p.y + Math.sin(zeit * p.v + p.a) * .45 + Math.min(1.5, w.alt * .04); p.s.position.x += p.dx * dt * .25; p.s.position.z += p.dz * dt * .25; p.s.material.rotation = p.a; const q = p.gr * (1 + Math.sin(zeit * p.v * 1.7 + p.a) * .07 + Math.min(.35, w.alt * .01)); p.s.scale.set(q, q * .85, 1); } /* Ballen drehen, quellen und treiben langsam auseinander */ w.g.scale.setScalar(.35 + .65 * ein); }
     for (const [id, w] of teile.rauch) if (!da.has(id)) { grp.remove(w.g); teile.rauch.delete(id); }
     // Melder, Markierungen, aufgedeckte Minen: neu aufbauen, wenn sich die Liste ändert
     const lk = JSON.stringify([op.me, op.mk, sn ? [] : Z.mi, Z.phase === 'spawn' ? op.ts : 0]);

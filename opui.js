@@ -1,6 +1,6 @@
 // Sniper Tower – Oberfläche für den Modus „Operation": Aufgaben, Truppwahl, Tablet, Perks des Snipers
-import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.45.0';
-import { OP2, heliRinge } from './einsatz2.js?v=0.45.0';
+import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.45.1';
+import { OP2, heliRinge } from './einsatz2.js?v=0.45.1';
 
 export function baueOpUI(c) {
   const { S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, THREE } = c;
@@ -26,6 +26,8 @@ export function baueOpUI(c) {
 #opLeiste button,#opTrupp button,#opPerks button,#opTabWerk button{font:700 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;background:#14181b;color:#e6eef2;border:1px solid #56626a;padding:8px 11px;cursor:pointer;clip-path:none;box-shadow:none;min-width:0;width:auto}
 #opLeiste button small{display:inline-block;margin-left:7px;color:#ffb300;border:1px solid #ffb30066;padding:0 4px;font-size:10px}
 #opTabWerk button.rot:not(:disabled){border-color:#e5372b;color:#fff;background:#7a1c14}#opTabWerk button:disabled{opacity:.4}
+#opLeiste button.feuer{background:#b3271c;border-color:#ff6a50;color:#fff;font-size:15px;padding:14px 18px;order:-1}
+#opKreuz{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:6;pointer-events:none}#opKreuz:before,#opKreuz:after{content:'';position:absolute;background:#fff;box-shadow:0 0 2px #000}#opKreuz:before{left:16px;top:0;width:2px;height:34px;clip-path:polygon(0 0,100% 0,100% 36%,0 36%,0 64%,100% 64%,100% 100%,0 100%)}#opKreuz:after{top:16px;left:0;height:2px;width:34px;clip-path:polygon(0 0,36% 0,36% 100%,0 100%,64% 0,100% 0,100% 100%,64% 100%)}#opKreuz.messer{border:2px solid #fff;border-radius:50%;box-shadow:0 0 2px #000}#opKreuz.messer:before,#opKreuz.messer:after{display:none}
 #opLeiste button.an,#opTrupp button.an,#opPerks button.an,#opTabWerk button.an{border-color:#ffb300;color:#ffb300;box-shadow:inset 0 -3px 0 #ffb300}
 #opLeiste button:disabled,#opPerks button:disabled{opacity:.4;cursor:default}
 #opTrupp{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:8;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:96vw}
@@ -108,7 +110,8 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
   let hackSpiel = null, start0 = 0, letztePhase = '';
   let hilfeAuf = false, hilfeSeite = 0;
   let bauAlt = 0, bauT = 0, drahtAlt = 0;
-  let tabAuf = false, tabArt = 'weg', drehT = 0, sprintAn = false, letzteAktion = '';
+  let tabAuf = false, tabArt = 'weg', drehT = 0, sprintAn = false, letzteAktion = '', waffe = '', kAlt = 0; /* waffe: in der Hand (Handy): '' | 'pistole' | 'messer' */
+  const kreuz = neu('opKreuz');
   const html = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
   let auf = null;
   /* Wodurch man aufgeklärt wurde und was dagegen hilft */
@@ -219,8 +222,9 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     else if (a === 'dr') anHost({ t: 'dreh', d: 1 });
     else if (a === 'sprint') { sprintAn = !sprintAn; ton.klick(); const me = c.meinSp(), op = c.Z().op; if (sprintAn && me && me.tr === 1 && !(op.an && op.an[2] >= 1)) hinweis(W('Der Funktrupp trägt die Antenne: Rennen geht erst, wenn sie steht.', 'The signals squad carries the antenna: running only works once it is built.'), 4); }
     else if (a === 'waerme') anHost({ t: 'waerme' });
-    else if (a === 'pistole') pistole();
-    else if (a === 'messer') messer();
+    else if (a === 'pistole') { if (TOUCH) ziehe('pistole'); else pistole(); }
+    else if (a === 'feuer') { if (waffe === 'pistole') pistole(); else if (waffe === 'messer') messer(); }
+    else if (a === 'messer') { if (TOUCH) ziehe('messer'); else messer(); }
     else if (a.startsWith('heli')) anHost({ t: 'heli', ring: +a.slice(4) });
     else if (a.startsWith('medic')) anHost({ t: 'medic', tr: +a.slice(5) });
     else if (a === 'le') anHost({ t: 'serie', k: 'le' });
@@ -229,6 +233,8 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
   function pistole() { const Z = c.Z(), me = c.meinSp(); if (!an() || c.istSniper() || Z.phase !== 'sniper' || !fit() || tabAuf || hilfeAuf) return false; if (!(me.pi > 0)) { ton.piep(240, .05); return false; }
     const G = c.G(); G.kamera.getWorldDirection(v1); v2.copy(G.kamera.position).addScaledVector(v1, 45); const ey = hoehe(S.x, S.z) + (S.h === 2 ? 1.4 : .35);
     anHost({ t: 'pistole', d: [v2.x - S.x, v2.y - ey, v2.z - S.z] }); return true; }
+  /* Handy: Waffe erst in die Hand nehmen – dann erscheinen Fadenkreuz und ein großer Auslöser, die Kamera rückt näher. Noch einmal antippen steckt sie weg. */
+  function ziehe(w) { const neuW = waffe === w ? '' : w; if (neuW && !waffe) kAlt = S.kDist || 1; if (neuW === 'pistole') S.kDist = Math.min(S.kDist || 1, .62); else if (!neuW || neuW === 'messer') S.kDist = kAlt || S.kDist; waffe = neuW; ton.klick(); }
   function messer() { if (an() && !c.istSniper() && c.Z().phase === 'sniper' && fit()) anHost({ t: 'messer' }); }
   const soldatNah = () => { const so = c.Z().op.so || []; let d = 1e9; for (const q of so) if (q[3]) d = Math.min(d, dist(q[0], q[1])); return d; };
   // Ist der Spieler gerade an der fertig gebauten Antenne und darf sie drehen?
@@ -404,9 +410,10 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
   function tick(dt, modus) {
     const Z = c.Z(), da = an() && S.schirm === 'spiel';
     { const lob = !!(Z && Z.phase === 'lobby' && Z.opt && Z.opt.mo && S.schirm === 'lobby'); zeig(hilfeKnopf, lob); if (lob) txt(hilfeKnopf, Z.opt.mo === 2 ? W('Anleitung: So läuft „Spotter“ (F1)', 'Guide: how “Spotter” works (F1)') : W('Anleitung: So läuft „Operation“ (F1)', 'Guide: how “Operation” works (F1)')); }
-    if (!da) { document.body.classList.remove('opDesk', 'opAn'); auf = null; for (const e of [panel, aktion, leiste, trupp, perks, tablet, boxen, funkEl, abz, blasenEl]) zeig(e, false); tabAuf = false; if (!an()) funkListe.length = 0; return; }
+    if (!da) { zeig(kreuz, false); waffe = ''; document.body.classList.remove('opDesk', 'opAn'); auf = null; for (const e of [panel, aktion, leiste, trupp, perks, tablet, boxen, funkEl, abz, blasenEl]) zeig(e, false); tabAuf = false; if (!an()) funkListe.length = 0; return; }
     { const l = funkListe.filter(f => S.zeit - f.t < 16).slice(-3); zeig(funkEl, l.length > 0 && !tabAuf && !hilfeAuf); html(funkEl, l.map(f => `<div class="${S.zeit - f.t < 6 ? 'neu' : ''}" style="border-left-color:${f.farbe}"><b style="color:${f.farbe}">${f.von}</b>${f.text}</div>`).join('')); }
     const op = Z.op, sn = c.istSniper(), me = c.meinSp(), p = Z.phase, lebt = fit();
+    { const Zk = c.Z(), darf = Zk.phase === 'sniper' && !c.istSniper() && fit(); if (waffe && !darf) { waffe = ''; if (kAlt) S.kDist = kAlt; } const zw = !!waffe && !tabAuf && !hilfeAuf; zeig(kreuz, zw); if (zw) kreuz.className = waffe === 'messer' ? 'messer' : ''; }
     zeig(boxen, !tabAuf && !hilfeAuf); if (!tabAuf && !hilfeAuf) truppBoxen();
     if (p !== letztePhase) { letztePhase = p; start0 = S.zeit; }
     document.body.classList.add('opAn'); if (TOUCH) { const lr = $('links').getBoundingClientRect(); let y = (lr.height > 0 ? lr.bottom : 2) + 4; const uz = S.uiZ || 1; if (abz.offsetHeight) { abz.style.top = y / uz + 'px'; y += (abz.offsetHeight + 3) * uz; } panel.style.top = y / uz + 'px'; } document.body.classList.toggle('opDesk', !TOUCH && (p === 'sniper' || p === 'spawn'));
@@ -481,7 +488,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     const k = (a, text, tastenName, klasse = '', aus = false) => `<button data-a="${a}" class="${klasse}" ${aus ? 'disabled' : ''}>${text}${tastenName && !TOUCH ? `<small>${tastenName}</small>` : ''}</button>`;
     if (p === 'sniper' && sn) h = k('tablet', W('Lagekarte', 'Command map'), 'T', tabAuf ? 'an' : '') + (op.pk.includes('waerme') ? k('waerme', W('Wärmebild', 'Thermal') + ' · ' + op.wa, 'V', op.zg > 0 ? 'an' : '', op.wa <= 0 || !!op.st) : '') + k('le', W('Leuchtkugel', 'Flare') + ' · ' + op.le, 'B', '', op.le <= 0) + k('dn', W('Drohne', 'Drone') + ' · ' + op.dn, 'N', op.zg > 0 ? 'an' : '', op.dn <= 0 || !!op.st);
     else if (!sn && (p === 'sniper' || p === 'spawn')) { h = (TOUCH ? '' : k('tablet', 'Tablet', 'T', tabAuf ? 'an' : '')) + (p === 'spawn' ? k('hilfe', W('Anleitung', 'Guide'), 'F1') : '');
-      if (p === 'sniper' && lebt) { for (let t = 0; t < 3; t++) if (op.tu && op.tu[t] && t !== me.tr && op.mn > 0 && !(op.md || []).some(q => q[4] === t)) h += k('medic' + t, W('Sanitäter → ', 'Medics → ') + TRUPP()[t], '', 'an'); if ((op.so || []).some(q => q[3]) || TOUCH) h += k('pistole', W('Pistole', 'Pistol') + ' · ' + (me.pi | 0), TOUCH ? '' : W('Klick', 'click')) + k('messer', W('Messer', 'Knife'), 'C'); if (TOUCH) h += k('sprint', W('Rennen', 'Run'), '', sprintAn ? 'an' : ''); if (me.ra > 0) h += k('rauch', W('Rauch', 'Smoke') + ' · ' + me.ra, 'X'); if (dreht()) h += k('dl', '◀ ' + W('Drehen', 'Turn'), 'Q') + k('dr', W('Drehen', 'Turn') + ' ▶', 'E'); if (kann(0) && op.gr >= 0 && !op.gb && op.an && !op.an[4]) h += k('grad', W('Gradzahl durchgeben', 'Send bearing'), 'H'); } }
+      if (p === 'sniper' && lebt) { for (let t = 0; t < 3; t++) if (op.tu && op.tu[t] && t !== me.tr && op.mn > 0 && !(op.md || []).some(q => q[4] === t)) h += k('medic' + t, W('Sanitäter → ', 'Medics → ') + TRUPP()[t], '', 'an'); if ((op.so || []).some(q => q[3]) || TOUCH) h += k('pistole', W('Pistole', 'Pistol') + ' · ' + (me.pi | 0), TOUCH ? '' : W('Klick', 'click'), waffe === 'pistole' ? 'an' : '') + k('messer', W('Messer', 'Knife'), 'C', waffe === 'messer' ? 'an' : ''); if (TOUCH && waffe) h += k('feuer', waffe === 'pistole' ? W('● Feuer', '● Fire') : W('● Stechen', '● Stab'), '', 'feuer'); if (TOUCH) h += k('sprint', W('Rennen', 'Run'), '', sprintAn ? 'an' : ''); if (me.ra > 0) h += k('rauch', W('Rauch', 'Smoke') + ' · ' + me.ra, 'X'); if (dreht()) h += k('dl', '◀ ' + W('Drehen', 'Turn'), 'Q') + k('dr', W('Drehen', 'Turn') + ' ▶', 'E'); if (kann(0) && op.gr >= 0 && !op.gb && op.an && !op.an[4]) h += k('grad', W('Gradzahl durchgeben', 'Send bearing'), 'H'); } }
     html(leiste, h); zeig(leiste, !!h && !tabAuf);
     // gedrückt gehaltenes Q/E dreht weiter
     if (dreht() && (E.tasten.has('KeyQ') || E.tasten.has('KeyE'))) { drehT -= dt; if (drehT <= 0) { drehT = .09; anHost({ t: 'dreh', d: E.tasten.has('KeyE') ? 1 : -1 }); } }
