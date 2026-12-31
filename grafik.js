@@ -1,7 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.50.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.50.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -432,8 +432,8 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   let prDeckel = 0;
   function aufloesung(dt) { if (dt >= .1) return; prMs += (dt * 1000 - prMs) * .08; prT += dt; if (prT < 1.2) return; prT = 0; const max = Math.min(window.devicePixelRatio || 1, 2), min = prGrob ? .7 : 1; let n = prJetzt;
     if (prMs < 25) prDeckel = 0;
-    if (prDeckel >= 3) { /* Das Gerät lässt nur 30 Bilder je Sekunde zu (z. B. Stromsparmodus): Dann hilft weniger Auflösung nicht – so scharf wie möglich bleiben */ if (prMs > 41) n -= .1; else if (prMs < 35.5 && n < max) n += .1; }
-    else { if (prMs > 24) n -= .2; else if (prMs > 18.6) n -= .1; else if (prMs < 17.2 && n < max) n += .05; /* Ziel: 60 Bilder je Sekunde (16,7 ms) */ if (prJetzt <= min + .001 && prMs > 30 && prMs < 37) prDeckel++; }
+    if (prDeckel >= 3) { /* Das Gerät lässt nur 30 Bilder je Sekunde zu (z. B. Stromsparmodus): Dann hilft weniger Auflösung nicht – so scharf wie möglich bleiben */ if (prMs > 38) { n -= .2; prDeckel = 0; /* doch keine feste 30er-Grenze: das Gerät schafft es schlicht nicht – wieder normal regeln */ } else if (prMs > 35) n -= .1; else if (prMs < 34.2 && n < max) n += .05; }
+    else { if (prMs > 24) n -= .2; else if (prMs > 18.6) n -= .1; else if (prMs < 17.2 && n < max) n += .05; /* Ziel: 60 Bilder je Sekunde (16,7 ms) */ if (prJetzt <= min + .001 && prMs > 32.6 && prMs < 34.2) prDeckel++; else if (prDeckel < 3) prDeckel = 0; /* nur ein sehr gleichmäßiges 33-ms-Bild gilt als Gerätegrenze */ }
     aufloesung.deckel = prDeckel >= 3; n = Math.max(min, Math.min(max, n)); if (Math.abs(n - prJetzt) > .01) { prJetzt = n; renderer.setPixelRatio(n); groesse(); } }
   function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();
@@ -595,7 +595,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     if (halmFx != null && hk < 40) { x = halmFx + halmV.x * HR * .12; z = halmFz + halmV.z * HR * .12; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
     else if (hk > 8.9) { f.hu.value.set(1e5, 1e5, 1); halmLoch.value.z = 0; }
     else { x += halmV.x * HR * .3; z += halmV.z * HR * .3; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
-    { const fw = Math.min(szene.fog.far, 420), kx = kamera.position.x, kz = kamera.position.z; const duenn = grob && hk > 30 ? .4 : 1, e1 = grob ? 45 : 70, e2 = grob ? 100 : 150; /* ferne Kacheln zeigen weniger Büschel: dort sieht man die einzelnen ohnehin nicht, sie kosten aber Millionen Dreiecke */ for (const [n, tx, tz, tr] of halmListe) { const hd = Math.hypot(tx - kx, tz - kz) - tr; n.visible = hd < fw; if (n.visible) { const g = n.geometry, n0 = g.userData.n0 || (g.userData.n0 = g.instanceCount), ziel = Math.max(1, Math.round(n0 * duenn * (hd < e1 ? 1 : hd < e2 ? .4 : .15))); if (g.instanceCount !== ziel) g.instanceCount = ziel; } } } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
+    { const fw = Math.min(szene.fog.far, 420), kx = kamera.position.x, kz = kamera.position.z; const duenn = grob && hk > 30 ? 0 : 1, /* Handy, Übersicht aus großer Höhe: die Graskacheln ganz weglassen (hunderte Zeichenaufrufe); der Boden trägt die Grasfarbe */ e1 = grob ? 45 : 70, e2 = grob ? 100 : 150; /* ferne Kacheln zeigen weniger Büschel: dort sieht man die einzelnen ohnehin nicht, sie kosten aber Millionen Dreiecke */ for (const [n, tx, tz, tr] of halmListe) { const hd = Math.hypot(tx - kx, tz - kz) - tr; n.visible = hd < fw && duenn > 0; if (n.visible) { const g = n.geometry, n0 = g.userData.n0 || (g.userData.n0 = g.instanceCount), ziel = Math.max(1, Math.round(n0 * duenn * (hd < e1 ? 1 : hd < e2 ? .4 : .15))); if (g.instanceCount !== ziel) g.instanceCount = ziel; } } } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
     if (decke) { halmDecke.value.x = decke.position.x; halmDecke.value.y = decke.position.z; }
   }
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden

@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.50.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.50.0';
-import { ton } from './ton.js?v=0.50.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.50.0';
-import { sauberOp2 } from './einsatz2.js?v=0.50.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.50.0';
-import { baueOpUI } from './opui.js?v=0.50.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.50.0';
-import { baueVerlauf } from './verlauf.js?v=0.50.0';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.50.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.50.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.50.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.50.1';
+import { ton } from './ton.js?v=0.50.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.50.1';
+import { sauberOp2 } from './einsatz2.js?v=0.50.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.50.1';
+import { baueOpUI } from './opui.js?v=0.50.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.50.1';
+import { baueVerlauf } from './verlauf.js?v=0.50.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.50.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.50.1';
 
-export const VERSION = '0.50.0';
+export const VERSION = '0.50.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -978,7 +978,7 @@ function perfWeiter() { const L = PERF.lauf; if (L.i >= 0) { const v = L.ms.slic
   L.i++; L.ms = []; L.cpu = 0; L.t = -.8; // die ersten 0,8 s jeder Stufe zählen nicht (Einschwingen)
   if (L.i >= L.st.length) { G.pixel(L.alt); PERF.lauf = null; perfErgebnis(L.erg); return; } const pr = L.st[L.i][1]; L.fest = pr != null; L.dauer = L.st[L.i][2]; if (pr != null) G.pixel(pr); }
 function perfErgebnis(erg) { const me = Z && Z.sp ? Z.sp.find(p => p.id === ich) : null, mem = G.renderer.info.memory, c = G.renderer.domElement;
-  const kopf = ['Sniper Tower ' + VERSION + ' · Leistungsmessung', 'Gerät: ' + navigator.userAgent.replace(/Mozilla\/5\.0 |AppleWebKit\/[\d.]+ |\(KHTML, like Gecko\) /g, '').slice(0, 110), 'Bildschirm: ' + innerWidth + '×' + innerHeight + ' · Pixeldichte ' + (window.devicePixelRatio || 1) + ' · Touch ' + (TOUCH ? 'ja' : 'nein') + ' · Texturen ' + (scharfAn() ? 'scharf' : 'sparsam'),
+  const kopf = ['Sniper Tower ' + VERSION + ' · Leistungsmessung', 'Gerät: ' + navigator.userAgent.replace(/Mozilla\/5\.0 |AppleWebKit\/[\d.]+ |\(KHTML, like Gecko\) /g, '').slice(0, 110), 'Bildschirm: ' + innerWidth + '×' + innerHeight + ' · Pixeldichte ' + (window.devicePixelRatio || 1) + ' · Touch ' + (TOUCH ? 'ja' : 'nein') + ' · Texturen ' + (tex4k() ? '4K' : scharfAn() ? 'scharf' : 'sparsam'),
     'Lage: ' + (Z ? 'Karte ' + (Z.karte || aktKarte || '?') + ' · ' + (Z.we || '?') + ' · ' + (Z.tz || '?') + ' · Modus ' + (Z.mo | 0) + ' · Phase ' + Z.phase + ' · ' + (Z.sniper === ich ? 'Sniper' : me && me.zu ? 'Zuschauer' : 'Angreifer') + ' · ' + Z.sp.length + ' Spieler' : 'Menü'),
     'Szene: ' + Math.round(erg[0].tri / 1000) + 'k Dreiecke · ' + erg[0].calls + ' Zeichenaufrufe · ' + mem.textures + ' Texturen · ' + mem.geometries + ' Geometrien · Bild ' + c.width + '×' + c.height];
   const zeilen = erg.map(e => e.name + ' (×' + e.pr.toFixed(2) + '): ' + e.fps.toFixed(0) + ' FPS · ' + e.mit.toFixed(1) + ' ms · langsamste 5 %: ' + e.p95.toFixed(0) + ' ms · max ' + e.max.toFixed(0) + ' ms · Rechenzeit ' + e.cpu.toFixed(1) + ' ms');
@@ -1063,7 +1063,7 @@ function bild(jetzt) {
     else if (f.da) { const a = Math.min(1, dt * 10); f.x += (f.tx - f.x) * a; f.z += (f.tz - f.z) * a; f.rot += wDiff(f.trot, f.rot) * a; }
     const y = hoehe(f.x, f.z), sichtbar = !!f.da && modus !== 'laden', leiche = !f.lebt && S.zeit - (f.totT ?? -99) > 2.6;
     if (leiche && !f.marker && f.da) f.marker = G.setzeMarker(f.x, f.z);
-    f.sicht = sichtbar && !leiche; figKu.center.set(f.x, y + 1 + seilH(f.luft), f.z); const imBild = id === ich || (figFr.intersectsSphere(figKu) && Math.hypot(f.x - kpF.x, f.z - kpF.z) < figWeit); f.fig.grp.visible = f.sicht && imBild;
+    f.sicht = sichtbar && !leiche; figKu.center.set(f.x, y + 1 + seilH(f.luft), f.z); const imBild = (id === ich || (figFr.intersectsSphere(figKu) && Math.hypot(f.x - kpF.x, f.z - kpF.z) < figWeit)) && !(TOUCH && ueber); /* Handy-Übersicht: die Figuren (je 18 000 Dreiecke) wären dort nur Punkte – Säule und Namensschild zeigen sie */ f.fig.grp.visible = f.sicht && imBild;
     if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y + seilH(f.luft), f.z); if (f.luft > 0) f.luft = Math.max(0, f.luft - dt); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.luft > 0 ? 2 : f.h);
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; schmutzTick(f, Math.min(vv, 8) * dt); if (sichtbar && imBild) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
@@ -1104,6 +1104,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.50.1', 'Handy: leichtere Übersicht, Auflösung regelt richtig', 'Phone: lighter overview, resolution control fixed', ['Handy: In der Übersicht werden Graskacheln und Figurenmodelle weggelassen.', 'Die Automatik hielt eine langsame Szene für eine 30-Bilder-Grenze des Geräts und stellte auf volle Auflösung – behoben.', 'Die Leistungsmessung zeigt jetzt auch „4K" an.'], ['Phone: grass tiles and character models are skipped in the overview.', 'The automatic mode mistook a slow scene for a 30 fps device cap and switched to full resolution – fixed.', 'The performance report now shows "4K" too.']],
   ['0.50.0', 'Turm, Fahrzeuge und Pflanzen aus der Bauapp', 'Tower, vehicles and plants from the build app', ['Der Turm ist jetzt der Holz-Wachturm aus der Bauapp (am PC mit 4K-Textur). Aus der Sicht des Schützen sind die Geländerholme ausgeblendet.', 'Verstärkung fährt im Lastwagen, Sanitäter im Kastenwagen – beide aus der Bauapp.', 'PC: alle Pflanzen, Felsen, Farne und Stümpfe neu mit 4K gebacken; Einstellung Texturen: 4K / Scharf / Sparsam.', 'Handy bleibt bei den leichten 256-px-Modellen.'], ['The tower is now the wooden watchtower from the build app (4K texture on PC). The railing bars are hidden in the view of the shooter.', 'Reinforcements arrive in a truck, medics in a van – both from the build app.', 'PC: all plants, rocks, ferns and stumps freshly baked at 4K; setting Textures: 4K / Sharp / Light.', 'Phones keep the light 256 px models.']],
   ['0.49.0', 'Einsatz hängt nicht mehr, Soldaten als Modell, schärfere Schatten', 'Mission no longer stalls, soldier models, sharper shadows', ['Operation: Hat ein Trupp weniger als zwei Einsatzfähige, dürfen die anderen Trupps seine Aufgabe übernehmen – Bots tun das von selbst.', 'Verstärkung und Sanitäter nutzen die Soldatenfigur des Schützen; der Geländewagen ist neu gebaut.', 'PC: Scharfe Baumschatten, die der Figur folgen; volle Baum- und Strauchmodelle nur rund um die Kamera, in der Ferne leichtere.', 'Ferne Graskacheln zeigen weniger Büschel, am Boden wird immer nur der sichtbare Umkreis gezeichnet.'], ['Operation: if a squad has fewer than two fit members, the other squads may take over its task – bots do so on their own.', 'Reinforcements and medics use the tower soldier figure; the off-road truck is rebuilt.', 'PC: sharp tree shadows that follow the character; full tree and shrub models only around the camera, lighter ones in the distance.', 'Distant grass tiles show fewer tufts; on the ground only the visible surroundings are drawn.']],
   ['0.48.0', 'Pflanzen neu aus der Bauapp, Licht wie in der Bauapp', 'Plants re-exported from the build app, lighting like the build app', ['Alle Bäume, Sträucher, Farne, Gräser, Stümpfe und Felsen sind neu aus der aktuellen Bauapp gebacken, mit 256-px-Texturen.', 'Licht nach dem Vorbild der Bauapp: warme Sonne, heller Rückschein vom Boden, weiche Schatten; am PC zusätzlich Umgebungslicht.'], ['All trees, shrubs, ferns, grasses, stumps and rocks are freshly baked from the current build app with 256 px textures.', 'Lighting modelled on the build app: warm sun, bright bounce light from the ground, soft shadows; on PC also environment light.']],
