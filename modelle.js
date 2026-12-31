@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.46.1';
-import { rng } from './logik.js?v=0.46.1';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.47.0';
+import { rng } from './logik.js?v=0.47.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -227,6 +227,10 @@ const KNOCHEN = [ // Name, Länge in Metern, Radius, Anzahl Fasern
 const blatt = new THREE.PlaneGeometry(1, 1), stab = new THREE.BoxGeometry(1, 1, 1), kegel = new THREE.ConeGeometry(1, 1, 5), yAchse = new THREE.Vector3(0, 1, 0);
 const rotRing = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: .85, depthTest: false, side: THREE.DoubleSide });
 
+/* Der Anzug nimmt die Farben der Landschaft an: Stoff und Fransen werden zur Bodenfarbe der Karte hin getönt und abgedunkelt, damit niemand als heller Fleck im Gras liegt. */
+const UMWELT = { wald: [0x55602c, .58, .78], dorf: [0x5a6230, .58, .8], steppe: [0x8f7d48, .55, .95], ruinen: [0x6c6a52, .55, .85] }; let umweltK = 'wald';
+const toene = m => { const u = UMWELT[umweltK], c0 = m.userData.c0; if (!c0) return; if (!u || m.userData.schnee) { m.color.copy(c0); return; } const z = new THREE.Color(u[0]), hl = Math.max(c0.r, c0.g, c0.b) || 1; m.color.copy(c0).lerp(z.multiplyScalar(hl * 1.15), u[1]).multiplyScalar(u[2]); };
+export function umweltTon(szene, karte) { umweltK = karte; if (szene) szene.traverse(o => { const l = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of l) if (m.userData && m.userData.c0) toene(m); }); }
 export function baueSkinFigur(seed, look) {
   const R = rng(seed + 99), P = ANZUG_FARBEN[look && look.f] || ANZUG_FARBEN.wald, deko = (look && look.d) || [];
   const f = () => new THREE.Color(P[Math.floor(R() * P.length)]).multiplyScalar(.8 + R() * .35), fx = hex => new THREE.Color(hex).multiplyScalar(.8 + R() * .35);
@@ -234,7 +238,7 @@ export function baueSkinFigur(seed, look) {
   // Uniform in der Anzugfarbe einfärben
   const ton = new THREE.Color(P[0]).lerp(new THREE.Color(P[P.length - 1]), .5); const hl = Math.max(ton.r, ton.g, ton.b); ton.multiplyScalar(.95 / hl);
   ton.lerp(new THREE.Color(0xffffff), .25); // der Stoff hat ein eigenes Tarnmuster, die Farbwahl tönt es
-  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .9); m.color.setRGB(1.02, 1.04, 1.08); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; mats.push(m); o.frustumCulled = false; } });
+  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .9); m.color.setRGB(1.02, 1.04, 1.08); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; m.userData.c0 = m.color.clone(); m.userData.schnee = !!(look && look.f === 'schnee'); toene(m); mats.push(m); o.frustumCulled = false; } });
   const kn = n => fig.getObjectByName('mixamorig' + n);
   for (const [name, meter, rad, anz] of KNOCHEN) {
     const b = kn(name); if (!b) continue;

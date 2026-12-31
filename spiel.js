@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.46.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.46.1';
-import { ton } from './ton.js?v=0.46.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.46.1';
-import { sauberOp2 } from './einsatz2.js?v=0.46.1';
-import { sauberSx, SPOT } from './spotter.js?v=0.46.1';
-import { baueOpUI } from './opui.js?v=0.46.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.46.1';
-import { baueVerlauf } from './verlauf.js?v=0.46.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite } from './natur.js?v=0.46.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.46.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.47.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.47.0';
+import { ton } from './ton.js?v=0.47.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.47.0';
+import { sauberOp2 } from './einsatz2.js?v=0.47.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.47.0';
+import { baueOpUI } from './opui.js?v=0.47.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.47.0';
+import { baueVerlauf } from './verlauf.js?v=0.47.0';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.47.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.47.0';
 
-export const VERSION = '0.46.1';
+export const VERSION = '0.47.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -551,7 +551,7 @@ function baueNeu(k, ringe = 3, seed = 7) {
   alt.szene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.dispose(); });
   figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = ''; steine.length = 0; wurfHilfe = null; S.wetter = null; S.tagZeit = null;
   G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu();
-  veredle(G, welt, TOUCH, k).catch(e => console.warn('Natur-Assets nicht geladen', e));
+  veredle(G, welt, TOUCH, k).catch(e => console.warn('Natur-Assets nicht geladen', e)); umweltTon(G.szene, k);
   if (M.bereit) { const sm = schuetzenModell = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick); smKey = ''; }
 }
 // Minen liegen als kleine, erdfarbene Scheiben im Gras: sichtbar, aber leicht zu übersehen
@@ -1075,12 +1075,13 @@ function bild(jetzt) {
   G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel'); if (K.FERN && modus === 'sniper' && G.szene.fog) { G.szene.fog.near = Math.max(G.szene.fog.near, 650); G.szene.fog.far = Math.max(G.szene.fog.far, 1900); if (G._n.schuetze) G._n.schuetze.visible = false; G.ueber.visible = false; } /* auch die großen Himmelsrichtungen und Zonenringe am Boden bleiben aus der Ferne weg */
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto && !auflFest() && !PERF.lauf) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
-  sektorGanz(G.szene, !!(S.sekA && S.sekA.ganz)); kamera(dt, modus); { /* am Boden reicht der Blick im Wald nicht weit: ferne Zellen weglassen (Handy 130 m, PC 240 m), bei Dunst noch weniger */ const boden = modus === 'schleicher' || modus === 'frei', kp = G.kamera.position, fw = G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 400; sektorWeite(G.szene, kp.x, kp.z, boden ? Math.min(TOUCH ? 130 : 240, fw) : 0); } { let hl = 0; if (opLauf() && opG.helis) { const kp = G.kamera.position; for (const h of opG.helis()) hl = Math.max(hl, klemme(1.15 - Math.hypot(h[0] - kp.x, h[1] - kp.y, h[2] - kp.z) / 240, 0, 1)); } if (ton.heli) ton.heli(S.schirm === 'spiel' ? hl * hl * .55 : 0); } visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
+  sektorGanz(G.szene, !!(S.sekA && S.sekA.ganz)); kamera(dt, modus); { /* am Boden reicht der Blick im Wald nicht weit: ferne Zellen weglassen (Handy 130 m, PC 240 m), bei Dunst noch weniger */ const boden = modus === 'schleicher' || modus === 'frei', kp = G.kamera.position, fw = G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 400; sektorWeite(G.szene, kp.x, kp.z, boden ? Math.min(TOUCH ? 130 : 240, fw) : 0, TOUCH ? 55 : 110); /* Ferne: halbe Kronen; Übersicht am Handy: dazu ohne Kleinkram */ sektorDetail(G.szene, kp.x, kp.z, modus === 'ueber' && !(opG.anflug && opG.anflug()) ? (TOUCH ? -1 : 0) : boden ? (TOUCH ? 50 : 140) : modus === 'sniper' && TOUCH && !K.FERN ? 70 : K.FERN && modus === 'sniper' ? -1 : 0); if (G.halmFokus) G.halmFokus(modus === 'schleicher' ? S.x : null, S.z); } { let hl = 0; if (opLauf() && opG.helis) { const kp = G.kamera.position; for (const h of opG.helis()) hl = Math.max(hl, klemme(1.15 - Math.hypot(h[0] - kp.x, h[1] - kp.y, h[2] - kp.z) / 240, 0, 1)); } if (ton.heli) ton.heli(S.schirm === 'spiel' ? hl * hl * .55 : 0); } visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
   if ($('blind').hidden) { G.renderer.render(G.szene, G.kamera);
     /* Zellen oder ganze Gruppen? Durchs Zielfernrohr immer Zellen, in der Übersicht immer ganz; am Boden wird alle drei Sekunden für ein Bild die andere Art probiert und die billigere behalten (ein Zeichenaufruf zählt wie 2000 Dreiecke). */
     const inf = G.renderer.info.render, kosten = inf.calls * 2000 + inf.triangles, a = S.sekA || (S.sekA = { t: 0, st: 0, ganz: false, k0: 0 });
     if (modus === 'ueber' && !(opG.anflug && opG.anflug())) { a.ganz = true; a.st = 0; } else if (modus === 'sniper' && !K.FERN) { a.ganz = false; a.st = 0; }
-    else if (a.st === 1) { a.k0 = kosten; a.ganz = !a.ganz; a.st = 2; } else if (a.st === 2) { if (kosten > a.k0) a.ganz = !a.ganz; a.st = 0; a.t = S.zeit; } else if (S.zeit - a.t > 3) a.st = 1; }
+    else if (a.vor !== modus) { /* frisch am Boden: sofort Zellen mit Sichtweite, nicht erst nach drei Sekunden */ a.ganz = false; a.st = 0; a.t = S.zeit; }
+    else if (a.st === 1) { a.k0 = kosten; a.ganz = !a.ganz; a.st = 2; } else if (a.st === 2) { if (kosten > a.k0) a.ganz = !a.ganz; a.st = 0; a.t = S.zeit; } else if (S.zeit - a.t > 3) a.st = 1; a.vor = modus; }
   if (S.zeit - (S.sekT || 0) > 3 && !film && !/[?&]ganz=1/.test(location.search)) { S.sekT = S.zeit; try { sektorTeilen(G.szene); } catch (e) { } } /* später nachgeladene Pflanzen ebenfalls in Sektoren teilen */
   PERF.cpuVor = performance.now() - pf0;
 }
@@ -1094,6 +1095,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.47.0', 'Bauapp-Bäume, heller Waldboden, HUD ohne Überlappen', 'Build-app trees, brighter forest floor, HUD without overlap', ['Wald, Steppe und Ruinen nutzen jetzt die Bäume und Sträucher aus der Bauapp; in der Ferne mit weniger Blattflächen.', 'Der Waldboden ist deutlich heller und hat Laub-, Erd- und Moosflecken statt einer schwarzen Fläche.', 'Das Gras bleibt da, wenn man von oben auf die eigene Figur schaut.', 'Der Ghillie-Anzug nimmt die Farben der Karte an.', 'HUD: Felder ordnen sich selbst, nichts überdeckt sich mehr; Sprechblasen weichen aus.', 'Im Spiel: Menü-Knopf mit Einstellungen, HUD anpassen und Lobby verlassen.', 'Handy: Kleinkram am Boden wird nur in der Nähe gezeichnet, die Übersicht kostet deutlich weniger.'], ['Forest, steppe and ruins now use the trees and shrubs from the build app; fewer leaf cards in the distance.', 'The forest floor is much brighter with litter, soil and moss patches.', 'Grass stays when you look down at your own character.', 'The ghillie suit takes on the colours of the map.', 'HUD: panels arrange themselves, nothing overlaps; speech bubbles keep clear.', 'In game: menu button with settings, HUD editor and leave lobby.', 'Phone: ground clutter is only drawn nearby, the overview costs far less.']],
   ['0.46.1', 'Fernstellung ausgebaut', 'Long-range position built', ['Am Hang steht jetzt eine richtige Stellung: Sandsackwall, Tarnnetz, Spektiv, Munitionskiste und Liegematte.', 'Die schwebenden Himmelsrichtungs-Buchstaben und Zonenringe sind aus der Fernsicht verschwunden.'], ['The hillside now has a proper position: sandbag wall, camo net, spotting scope, ammo crate and shooting mat.', 'The floating compass letters and zone rings are gone from the long-range view.']],
   ['0.46.0', 'Koop auf große Distanz, neuer Hubschrauber', 'Long-range co-op, new helicopter', ['Spotter (Koop): Sniper und Spotter liegen jetzt auf einem Hang rund 450 m vom Turm – Ziele auf 300 bis 600 m, Steppe als Karte.', 'Echte Geschossgeschwindigkeiten und Luftwiderstand: je nach Gewehr 4 bis 8 Klicks Höhe, Flugzeit bis über eine Sekunde, Wind zählt.', 'Zielfernrohr dort mit 3×, 11× und 27×.', 'Hubschrauber: geladenes Modell („Rescue Helicopter“ von blueskinrulez, CC-BY 4.0), olivgrün lackiert, mit drehendem Rotor.'], ['Spotter (co-op): sniper and spotter now lie on a hillside about 450 m from the tower – targets at 300 to 600 m, steppe map.', 'Real muzzle velocities and drag: 4 to 8 clicks of elevation depending on the rifle, flight time over a second, wind matters.', 'Scope there with 3×, 11× and 27×.', 'Helicopter: downloaded model (“Rescue Helicopter” by blueskinrulez, CC-BY 4.0), painted olive, with spinning rotor.']],
   ['0.45.1', 'Pistole und Messer ziehen, Rauch, Regen', 'Draw pistol and knife, smoke, rain', ['Handy: Pistole oder Messer antippen nimmt sie in die Hand – mit Fadenkreuz in der Bildmitte, näherer Kamera und großem roten Auslöser. Noch einmal antippen steckt sie weg.', 'Rauch: wolkige Ballen, die sich drehen, quellen und verwehen; die bunten Punkte sollten weg sein.', 'Regen: Der nasse Boden wird nicht mehr fast schwarz.', 'Namensschilder schärfer.'], ['Phone: tapping pistol or knife draws it – crosshair in the centre, closer camera and a big red trigger. Tap again to holster.', 'Smoke: cloudy puffs that turn, swell and drift; the coloured dots should be gone.', 'Rain: wet ground no longer turns almost black.', 'Sharper name tags.']],
@@ -1116,6 +1118,35 @@ $('neuKn').onclick = () => { ton.klick(); neuZeig(); };
 $('karte').addEventListener('pointerdown', e => { if (opLauf() && S.schirm === 'spiel' && opui.tabUm && !hudEdit.an) { e.preventDefault(); e.stopPropagation(); opui.tabUm(); } }); /* Tipp auf die Minikarte öffnet das Tablet */
 /* HUD anpassen: Jedes Element der Spielanzeige lässt sich verschieben und in der Größe ändern. Beim Ziehen rastet es an der Bildschirmmitte, an den Rändern und an den Kanten der anderen Elemente ein. Gespeichert je Gerät und Ausrichtung. */
 const HUD_IDS = ['links', 'oben', 'karte', 'knoepfe', 'opPanel', 'opAbz', 'opAktion', 'opLeiste', 'opFunk', 'opTrupp', 'spHud', 'perf', 'hinweis', 'stick'];
+/* Nichts im HUD darf sich überdecken. Alle 0,3 s werden die Felder gemessen und in Spalten geordnet: links Status → Trupp → Aufgaben,
+   rechts Radar → Leistung/Menü → Funk; unten bleibt der Hinweis über den Knöpfen. Was man im HUD-Editor selbst verschoben hat, bleibt, wo es ist. */
+const ORD_U = [['opAbz', ['links']], ['opPanel', ['links', 'opAbz']], ['spMenu', ['karte']], ['perf', ['karte']], ['opFunk', ['karte', 'perf', 'spMenu']], ['spHud', ['links']], ['hinweis', ['oben', 'links', 'opAbz', 'opPanel']]], ORD_O = [['opAktion', ['opLeiste', 'knoepfe']]];
+function hudOrdnen() {
+  const im = S.schirm === 'spiel' && !film; document.body.classList.toggle('imSpiel', im); const kn = $('spMenu'); if (kn) kn.hidden = !im;
+  const R = id => { const e = $(id); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 ? r : null; };
+  const yVon = e => { const t = (e.style.translate || '').split(' '); return parseFloat(t[1]) || 0; }, zVon = e => (parseFloat(getComputedStyle(e).zoom) || 1);
+  const setze = (e, y) => { y = Math.round(y); if (Math.abs(yVon(e) - y) < 1) return; e.style.translate = y ? '0px ' + y + 'px' : ''; };
+  if (hudEdit.an) return;
+  for (const [id, refs] of ORD_U) { const e = $(id); if (!e || hudDaten[id]) continue; if (!im) { if (e.style.translate) e.style.translate = ''; continue; } const r = R(id); if (!r) continue; const z = zVon(e), y0 = yVon(e), top0 = r.top - y0 * z; let grenze = -1e9;
+    for (const q of refs) { const b = R(q); if (b && r.left < b.right - 2 && r.right > b.left + 2) grenze = Math.max(grenze, b.bottom + 5); } setze(e, Math.max(0, grenze - top0) / z); }
+  for (const [id, refs] of ORD_O) { const e = $(id); if (!e || hudDaten[id]) continue; if (!im) { if (e.style.translate) e.style.translate = ''; continue; } const r = R(id); if (!r) continue; const z = zVon(e), y0 = yVon(e);
+    const bot0 = r.bottom - y0 * z; let grenze = 1e9; for (const q of refs) { const b = R(q); if (b && r.left < b.right - 2 && r.right > b.left + 2 && b.top > innerHeight * .45) grenze = Math.min(grenze, b.top - 6); } setze(e, Math.min(0, grenze - bot0) / z); }
+  /* Sprechblasen der Kameraden weichen den Feldern aus: opui fragt diese Liste ab */
+  window.__hudR = im ? ['links', 'oben', 'karte', 'opPanel', 'opAbz', 'opFunk', 'perf', 'knoepfe', 'opLeiste', 'opAktion', 'banner'].map(R).filter(Boolean).map(r => [r.left, r.top, r.right, r.bottom]) : [];
+}
+setInterval(() => { try { hudOrdnen(); } catch (e) { } }, 280);
+/* Menü im Spiel: Einstellungen, HUD anpassen, Lobby verlassen */
+const spMenuBox = document.createElement('div'); spMenuBox.id = 'spMenuBox'; spMenuBox.hidden = true; document.body.appendChild(spMenuBox);
+{ const k = document.createElement('button'); k.id = 'spMenu'; k.hidden = true; k.textContent = '☰'; k.setAttribute('aria-label', 'Menü'); document.body.appendChild(k);
+  const st = document.createElement('style'); st.textContent = `#spMenu{position:fixed;right:max(6px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:31;width:32px;height:28px;min-width:0;padding:0;font:700 15px/1 system-ui,sans-serif;background:rgba(9,12,14,.82);color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;pointer-events:auto}#spMenu[hidden]{display:none}
+body.imSpiel #perf{right:calc(max(6px,env(safe-area-inset-right)) + 38px)}
+#spMenuBox{position:fixed;inset:0;z-index:44;background:rgba(4,6,7,.8);display:flex;align-items:center;justify-content:center;padding:14px}#spMenuBox[hidden]{display:none}
+#spMenuBox .karte{zoom:var(--z,1);width:min(340px,100%);display:flex;flex-direction:column;gap:9px}#spMenuBox h2{margin:0 0 4px;font-size:16px;letter-spacing:.16em}#spMenuBox button{width:100%}#spMenuBox button.rot{background:#3a1512;color:#ffb0a4;border:1px solid #e5372b}
+@media (pointer:coarse) and (orientation:portrait){body.opAn #hinweis{left:max(8px,env(safe-area-inset-left));right:calc(42vw + 22px);transform:none;max-width:none;top:112px}#opAktion{left:max(8px,env(safe-area-inset-left)) !important;right:136px !important;transform:none !important;min-width:0 !important;max-width:none !important}}`; document.head.appendChild(st);
+  let sicher = false; const zeichne = () => { spMenuBox.innerHTML = `<div class="karte box"><h2>${W('MENÜ', 'MENU')}</h2><button data-a="w">${W('Weiter spielen', 'Resume')}</button><button data-a="e" class="zweit">⚙ ${W('Einstellungen', 'Settings')}</button><button data-a="h" class="zweit">${W('HUD anpassen', 'Edit HUD')}</button><button data-a="x" class="rot">${sicher ? W('Wirklich verlassen? Nochmal tippen', 'Really leave? Tap again') : W('Lobby verlassen', 'Leave lobby')}</button></div>`; };
+  k.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ton.klick(); sicher = false; zeichne(); spMenuBox.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); });
+  spMenuBox.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) { if (e.target === spMenuBox) spMenuBox.hidden = true; return; } const a = b.dataset.a; ton.klick();
+    if (a === 'w') spMenuBox.hidden = true; else if (a === 'e') { spMenuBox.hidden = true; einstZeig(); } else if (a === 'h') { spMenuBox.hidden = true; if (typeof hudStart === 'function') hudStart(); } else if (a === 'x') { if (!sicher) { sicher = true; zeichne(); } else { spMenuBox.hidden = true; lobbyVerlassen(); } } }); }
 const hudKey = () => 'st_hud_' + (innerWidth > innerHeight ? 'q' : 'h'), hudEdit = { an: false, wahl: null, zug: null };
 let hudDaten = {}; const hudLaden = () => { try { hudDaten = JSON.parse(speicher.get(hudKey()) || '{}') || {}; } catch (e) { hudDaten = {}; } hudAnwenden(); };
 function hudAnwenden() { for (const id of HUD_IDS) { const el = $(id); if (!el) continue; const d = hudDaten[id]; el.style.translate = d && (d.x || d.y) ? Math.round(d.x) + 'px ' + Math.round(d.y) + 'px' : ''; el.style.scale = d && d.s && d.s !== 1 ? String(d.s) : ''; } }
@@ -1181,7 +1212,7 @@ $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(ei
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
 // Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
-veredle(G, welt, TOUCH, aktKarte).catch(e => console.warn('Natur-Assets nicht geladen', e));
+veredle(G, welt, TOUCH, aktKarte).catch(e => console.warn('Natur-Assets nicht geladen', e)); umweltTon(G.szene, aktKarte);
 M.beiDeko = () => { for (const f of figuren.values()) f.lk = ''; if (vorschau) vorschauNeu(); };
 let reh = null; ladeReh().then(r => { reh = r; }).catch(e => console.warn('Reh nicht geladen', e));
 function rehTick(dt) { // Reh folgt dem Stand vom Host, weich nachgeführt
