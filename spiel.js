@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.44.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.44.0';
-import { ton } from './ton.js?v=0.44.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.44.0';
-import { sauberOp2 } from './einsatz2.js?v=0.44.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.44.0';
-import { baueOpUI } from './opui.js?v=0.44.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.44.0';
-import { baueVerlauf } from './verlauf.js?v=0.44.0';
-import { veredle, sektorTeilen } from './natur.js?v=0.44.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.44.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.44.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.44.1';
+import { ton } from './ton.js?v=0.44.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.44.1';
+import { sauberOp2 } from './einsatz2.js?v=0.44.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.44.1';
+import { baueOpUI } from './opui.js?v=0.44.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.44.1';
+import { baueVerlauf } from './verlauf.js?v=0.44.1';
+import { veredle, sektorTeilen } from './natur.js?v=0.44.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.44.1';
 
-export const VERSION = '0.44.0';
+export const VERSION = '0.44.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -957,7 +957,7 @@ einstBox.addEventListener('click', e => { if (e.target === einstBox || e.target.
   if (k === 'spr') { sprache = v; speicher.set('st_sprache', sprache); texte(); } else if (k === 'aufl') { EINST.aufl = v; speicher.set('st_aufl', v); } else if (k === 'tex') { speicher.set('st_scharf', v); texte(); } else if (k === 'perf') { PERF.an = v === '1'; speicher.set('st_perf', v); texte(); } einstZeig(); });
 einstBox.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k; if (k === 'maus') { EINST.maus = klemme(+e.target.value || 1, .2, 3); speicher.set('st_maus', String(EINST.maus)); einstBox.querySelector('#eMausW').textContent = EINST.maus.toFixed(2) + '×'; } else if (k === 'laut') { EINST.laut = klemme(+e.target.value, 0, 1); speicher.set('st_laut', String(EINST.laut)); if (ton.laut) ton.laut(EINST.laut); einstBox.querySelector('#eLautW').textContent = Math.round(EINST.laut * 100) + ' %'; } });
 /* Leistungsmessung: Anzeige im Spiel (Bilder je Sekunde, Zeit je Bild, Rechenzeit, Auflösung, Dreiecke) und ein Messlauf über vier Auflösungen, dessen Ergebnis sich kopieren lässt */
-const PERF = { an: speicher.get('st_perf') === '1', n: 0, t: 0, cpu: 0, max: 0, lauf: null, cpuVor: 0 };
+const PERF = { an: speicher.get('st_perf') !== '0', n: 0, t: 0, cpu: 0, max: 0, lauf: null, cpuVor: 0 };
 const perfEl = document.createElement('div'); perfEl.id = 'perf'; perfEl.hidden = true; document.body.appendChild(perfEl);
 const perfBox = document.createElement('div'); perfBox.id = 'perfBox'; perfBox.hidden = true; document.body.appendChild(perfBox);
 function perfStart() { if (PERF.lauf) return; const dpr = Math.min(window.devicePixelRatio || 1, 2), jetzt = G.renderer.getPixelRatio(); PERF.lauf = { i: -1, alt: jetzt, st: [[W('Automatik', 'auto'), null, 4], ['×1.0', 1, 3], ['×0.7', .7, 3], ['×' + dpr.toFixed(1) + W(' (voll)', ' (full)'), dpr, 3]], erg: [], ms: [], cpu: 0, t: 0, fest: false }; perfWeiter(); }
@@ -1079,6 +1079,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.44.1', 'Leistungsanzeige', 'Performance display', ['Die Leistungsanzeige ist jetzt von Anfang an eingeschaltet. Ausschalten: Zahnrad im Hauptmenü.'], ['The performance display is now on by default. Turn it off via the gear icon in the main menu.']],
   ['0.44.0', 'Einstellungen und Sichtfeld-Laden', 'Settings and view culling', ['Zahnrad im Hauptmenü: Sprache, Auflösung, Texturen, Blick-Empfindlichkeit, Lautstärke, Leistungsanzeige.', 'Bäume, Büsche und Felsen sind in Kreissektoren geteilt: Gezeichnet wird nur, was gerade im Sichtfeld liegt – beim Blick durchs Zielfernrohr deutlich weniger.', 'Spind und Waffentisch: alle Gewehre, Tarnungen, Mündungen, Fadenkreuze, Anhänger und Ghillie-Farben sind wieder wählbar (seit 0.43.2).'], ['Gear icon in the main menu: language, resolution, textures, look sensitivity, volume, performance display.', 'Trees, bushes and rocks are split into sectors: only what is in view gets drawn – far less through the scope.', 'Locker and weapon table: all rifles, camos, muzzles, reticles, charms and ghillie colours are selectable again (since 0.43.2).']],
   ['0.43.3', 'Leistungsmessung', 'Performance test', ['Im Menü „Leistung: an“ schalten: Im Spiel steht dann links die Anzeige (Bilder je Sekunde, Zeit je Bild, Auflösung, Dreiecke).', '„Messung starten“ prüft 13 Sekunden lang vier Auflösungen und zeigt einen Text zum Kopieren.', 'Die automatische Auflösung zielt jetzt auf 60 Bilder je Sekunde.'], ['Switch “Perf: on” in the menu: in a match the display sits on the left (frames per second, frame time, resolution, triangles).', '“Run test” checks four resolutions for 13 seconds and shows a text to copy.', 'Automatic resolution now aims for 60 frames per second.']],
   ['0.43.2', 'Spind und Waffentisch repariert', 'Locker and weapon table fixed', ['Die Auswahl im Spind und am Waffentisch ist wieder da.', 'Figur und Waffe stehen in der freien Fläche neben oder über dem Menü, im Hoch- und Querformat.', 'Blick durchs Visier: nach oben und unten schauen geht jetzt.', 'Kleinere Kopier-Knöpfe in der Lobby.'], ['The selection in the locker and at the weapon table is back.', 'Figure and weapon sit in the free area beside or above the menu, portrait and landscape.', 'Looking through the scope: you can now look up and down.', 'Smaller copy buttons in the lobby.']],
