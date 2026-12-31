@@ -340,7 +340,7 @@ ul.liste li{border-color:var(--linie)}
 #lStartInfo{font:600 11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--leise);text-transform:uppercase;letter-spacing:.06em}
 #lStart{font-size:20px;padding:16px 34px;min-width:min(320px,100%)}
 #lListe{max-height:46vh;overflow-y:auto}
-@media (min-width:900px), (orientation:landscape) and (min-width:560px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:60vh}#lobby #lListe li{padding:5px 8px}}
+@media (min-width:900px), (orientation:landscape) and (min-width:560px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:calc(60vh / var(--z,1)) !important}#lobby #lListe li{padding:5px 8px}}
 @media (max-width:640px){#lOpt{grid-template-columns:1fr}#lStart{width:100%}#lStartReihe{flex-direction:column;align-items:stretch}}
 /* größere Lagekarte */
 #karte{width:clamp(150px,17vw,236px) !important;height:clamp(150px,17vw,236px) !important}
@@ -358,9 +358,53 @@ ul.liste li{border-color:var(--linie)}
 #lCodeZeile small{font:700 11px ui-monospace,Menlo,monospace;letter-spacing:.14em;color:var(--leise)}
 #lCodeZeile b{font:700 26px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.22em;color:var(--gruen);user-select:all;-webkit-user-select:all}
 #lCodeZeile button{margin-left:auto;padding:7px 12px;font-size:12px;min-width:0;width:auto}
-#scharf{position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 46px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
+/* Große Bildschirme: die ganze Oberfläche wächst mit (Faktor --z aus spiel.js), damit auf Full HD, QHD und 4K nichts winzig bleibt */
+#menue,#lobby,#ende,#server,#laden,#oben,#links,#unten,#knoepfe,#hinweis,#banner,#sprache{zoom:var(--z,1)}
+#lListe{max-height:calc(46vh / var(--z,1)) !important}
+#karte{width:calc(clamp(150px,17vw,236px) * var(--z,1)) !important;height:calc(clamp(150px,17vw,236px) * var(--z,1)) !important}
+@media (max-width:900px){#karte{width:118px !important;height:118px !important}}
+/* ---- Lobby neu geordnet: Kopfzeile mit Code, links Einstellungen, rechts Spieler und Bots */
+#lobby{padding:12px 16px}
+#lobby .karte.lNeu{display:flex !important;flex-direction:column;width:min(1100px,100%) !important;max-height:100%;overflow-y:auto}
+#lKopf{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#lKopf h2{margin:0 auto 0 0;padding:0;border:0}
+#lKopf button{padding:7px 11px;font-size:12px;min-width:0;width:auto;margin:0}
+#lCodeZeile{margin:0 !important;padding:4px 8px !important;gap:8px !important}#lCodeZeile b{font-size:20px !important}#lCodeZeile button{margin-left:0 !important}
+#lText{margin:6px 0 2px;font-size:12px}
+#lKopf #lRaus{position:static !important;margin:0}#lKopf h2{font-size:18px}#lKopf h2:before,#lKopf h2:after{display:none}
+#lSpalten{padding-bottom:64px}
+@media (orientation:landscape) and (max-height:620px){#sprache{top:auto !important;bottom:max(8px,env(safe-area-inset-bottom))}#scharf{top:auto !important;bottom:max(8px,env(safe-area-inset-bottom));right:calc(max(10px,env(safe-area-inset-right)) + 62px) !important}}
+#lSpalten{display:grid;grid-template-columns:1fr;gap:4px 22px;align-items:start}
+@media (min-width:760px), (orientation:landscape) and (min-width:560px){#lSpalten{grid-template-columns:1.2fr 1fr}}
+#lLinks,#lRechts{min-width:0}
+#lobby .karte.lNeu #lListe{grid-template-columns:1fr 1fr;display:grid;gap:4px;max-height:none !important}
+#lWahl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#lWahl label{display:block;font:600 10.5px ui-monospace,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--leise)}
+#lWahl select{display:block;width:100%;margin-top:3px;padding:8px 8px;background:#111416;color:var(--text);border:1px solid var(--rand);font:600 13px ui-monospace,Menlo,Consolas,monospace;border-radius:0}
+#lWahl select:disabled{opacity:.6}
+#lKartenText{margin:4px 0 0;font-size:11px}
+#lOpt .opt i{font:700 9px ui-monospace,Menlo,monospace;font-style:normal;letter-spacing:.08em;padding:1px 5px;border:1px solid;margin-right:6px}
+#lOpt .opt i.a{color:#aab7bd;border-color:#56626a}#lOpt .opt i.s{color:#ff8d78;border-color:#ff8d7888}#lOpt .opt i.k{color:#7fe08a;border-color:#7fe08a88}
+#lobby .karte.lNeu #lStartReihe{margin-top:auto}
+@media (max-width:520px){#lWahl{grid-template-columns:1fr 1fr}#lobby .karte.lNeu #lListe{grid-template-columns:1fr}}
+/* Ausrüstung: Lasche am linken Rand statt zweier breiter Knöpfe */
+#ausr{zoom:var(--z,1);position:fixed;left:0;top:50%;z-index:6;transform:translateY(-50%);writing-mode:vertical-rl;padding:12px 6px;font-size:11px;letter-spacing:.14em;min-width:0;width:auto;background:#111416;color:var(--gruen);border:1px solid var(--gruen);border-left:0}
+#ausrMenu{zoom:var(--z,1);position:fixed;left:34px;top:50%;z-index:7;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;background:#0b0d0f;border:1px solid var(--rand);padding:8px}#ausrMenu[hidden]{display:none}
+#ausrMenu button{min-width:150px;padding:9px 12px;font-size:13px}
+#vCodeZeile{gap:6px;margin:6px 0}#vCodeZeile button{width:auto;min-width:0;padding:9px 14px}
+/* Hauptmenü im Querformat: zwei Spalten statt schmaler Säule */
+@media (orientation:landscape) and (max-height:620px) and (min-width:600px){#menue .karte{width:min(900px,calc(100% - 90px)) !important;max-height:calc(100% - 16px);display:grid;grid-template-columns:1fr 1fr;column-gap:22px;align-content:center;grid-auto-flow:dense}#menue .karte>*{grid-column:2;min-width:0}#menue .karte>h1,#menue .karte>#mUnter,#menue .karte>#mPunkte,#menue .karte>#mStatus,#menue .karte>#mTasten{grid-column:1}}
+#lModus{grid-template-columns:repeat(3,1fr) !important}
+@media (max-width:520px){#lModus{grid-template-columns:1fr !important}}
+#spHud{zoom:var(--z,1);position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 8px);z-index:7;width:270px;font:600 12px ui-monospace,Menlo,Consolas,monospace;color:#dfe7ea;letter-spacing:.04em;pointer-events:none}
+#spHud .k{background:#ffb300;color:#0b0d0e;font-weight:700;padding:3px 8px;letter-spacing:.14em;font-size:11px}
+#spHud .z{background:rgba(9,12,14,.8);border-left:3px solid #56626a;padding:4px 8px;margin-top:3px;line-height:1.35}#spHud .z b{color:#ffb300}
+#spHud .z.gross{font-size:15px;border-left-color:#ffb300}#spHud .z.m{border-left-color:#ffd45a}#spHud .z.ok{border-left-color:#58d68d;color:#9be8b8}#spHud .z.rot{border-left-color:#e5372b;color:#ffb4ad}
+#spHud .kn{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:3px;pointer-events:auto}#spHud .kn button{font:700 11px ui-monospace,Menlo,monospace;padding:7px 4px;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;min-width:0;width:auto;letter-spacing:.03em}
+#spHud .h{background:rgba(9,12,14,.7);padding:4px 8px;margin-top:3px;color:#aab7bd;font-weight:500;font-size:10.5px;line-height:1.35;letter-spacing:0}
+@media (pointer:coarse){#spHud{width:190px;font-size:9.5px}#spHud .z.gross{font-size:12px}#spHud .h{display:none}}
+#scharf{zoom:var(--z,1);position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 46px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
 @media (pointer:coarse){#lStart{min-width:0;font-size:15px;padding:11px 18px}#lStartInfo{flex:1;min-width:0;font-size:10.5px}}
-@media (orientation:landscape) and (max-height:560px){#lobby{padding:4px}#lobby .karte{width:100% !important;max-width:none;max-height:100vh;max-height:100dvh;padding:10px 14px}}
+@media (orientation:landscape) and (max-height:560px){#lobby{padding:10px 14px}#lobby .karte{max-width:none;padding:10px 14px}}
 #lModus button:disabled{opacity:1;cursor:default}
 #lobby .karte button.zweit{font-size:13px;padding:9px 8px}
 #lobby #lText{margin:0 0 4px;font-size:12px}
@@ -402,7 +446,6 @@ ul.liste li{border-color:var(--linie)}
     <input id="code" maxlength="8" autocomplete="off" style="font-size:14px;padding:9px 14px;margin-top:0;text-transform:uppercase">
     <button id="spielen" class="gross"></button>
     <div class="reihe" style="margin-top:8px"><button id="mServer" class="zweit voll"></button></div>
-    <div class="reihe" style="margin-top:8px"><button id="mSpind" class="zweit voll"></button><button id="mWaffe" class="zweit voll"></button></div>
     <p id="mPunkte"></p>
     <p id="mStatus"></p>
     <div class="tasten" id="mTasten"></div>
@@ -410,33 +453,31 @@ ul.liste li{border-color:var(--linie)}
 </div>
 
 <div id="lobby" class="schicht" hidden>
-  <div class="karte">
-    <h2 id="lTitel"></h2>
+  <div class="karte lNeu">
+    <div id="lKopf"><h2 id="lTitel"></h2><div id="lCodeZeile"><small id="lCodeText"></small><b id="lCode"></b><button id="lCodeKopie" class="zweit"></button></div><button id="lKopie" class="zweit"></button><button id="lOeff" class="zweit"></button><button id="lRaus" class="zweit"></button></div>
     <p id="lText"></p>
-    <div id="lCodeZeile"><small id="lCodeText"></small><b id="lCode"></b><button id="lCodeKopie" class="zweit"></button></div>
-    <div class="link" id="lLink"></div>
-    <div class="reihe"><button id="lKopie" class="zweit voll"></button><button id="lOeff" class="zweit voll"></button></div>
-    <h4 class="lAbs" data-de="1 · Karte, Wetter, Uhrzeit" data-en="1 · Map, weather, time"></h4>
-    <p id="lKartenText" style="margin:2px 0 4px"></p>
-    <div class="reihe" id="lKarten" style="margin-bottom:6px"></div>
-    <div class="reihe" id="lHost2"><button id="lWetter" class="zweit voll"></button><button id="lZeit" class="zweit voll"></button></div>
-    <button id="lRaus" class="zweit"></button>
-    <h4 class="lAbs" data-de="2 · Spielmodus und Regeln" data-en="2 · Game mode and rules"></h4>
-    <div id="lModus"></div>
-    <div id="lOpt"></div>
-    <h4 class="lAbs" id="lBotsTitel" data-de="3 · Bots" data-en="3 · Bots"></h4>
-    <div class="reihe" id="lHost">
-      <button id="lBotMinus" class="zweit">− Bot</button>
-      <button id="lBotPlus" class="zweit">+ Bot</button>
-      <button id="lHalb" class="zweit voll"></button>
-      <button id="lVoll" class="zweit voll"></button>
+    <div id="lSpalten">
+      <div id="lLinks">
+        <h4 class="lAbs" data-de="1 · Spielmodus" data-en="1 · Game mode"></h4>
+        <div id="lModus"></div>
+        <h4 class="lAbs" data-de="2 · Karte, Wetter, Uhrzeit" data-en="2 · Map, weather, time"></h4>
+        <div id="lWahl"><label><span id="lKarteL"></span><select id="lKarteS"></select></label><label><span id="lWetterL"></span><select id="lWetterS"></select></label><label><span id="lZeitL"></span><select id="lZeitS"></select></label></div>
+        <p id="lKartenText"></p>
+        <h4 class="lAbs" data-de="3 · Regeln" data-en="3 · Rules"></h4>
+        <div id="lOpt"></div>
+        <h4 class="lAbs" data-de="4 · Deine Rolle" data-en="4 · Your role"></h4>
+        <div class="reihe"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
+      </div>
+      <div id="lRechts">
+        <h4 class="lAbs" data-de="Spieler" data-en="Players"></h4>
+        <ul class="liste" id="lListe"></ul>
+        <h4 class="lAbs" id="lBotsTitel" data-de="Bots" data-en="Bots"></h4>
+        <div class="reihe" id="lHost"><button id="lBotMinus" class="zweit">− Bot</button><button id="lBotPlus" class="zweit">+ Bot</button><button id="lHalb" class="zweit voll"></button><button id="lVoll" class="zweit voll"></button></div>
+        <p id="lWarte"></p>
+      </div>
     </div>
-    <h4 class="lAbs" data-de="4 · Deine Rolle und Ausrüstung" data-en="4 · Your role and gear"></h4>
-    <div class="reihe"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
-    <div class="reihe" style="margin-top:6px"><button id="lSpind" class="zweit voll"></button><button id="lWaffe" class="zweit voll"></button></div>
-    <p id="lWarte"></p>
-    <ul class="liste" id="lListe" style="margin-top:10px"></ul>
     <div id="lStartReihe"><span id="lStartInfo"></span><button id="lStart"></button></div>
+    <div hidden><div id="lLink"></div><div id="lKarten"></div><div id="lHost2"><button id="lWetter"></button><button id="lZeit"></button></div><button id="lSpind"></button><button id="lWaffe"></button></div>
   </div>
 </div>
 
@@ -458,6 +499,7 @@ ul.liste li{border-color:var(--linie)}
   <div class="karte">
     <h2 id="vTitel"></h2>
     <p id="vText"></p>
+    <div class="reihe" id="vCodeZeile"><input id="vCode" maxlength="8" autocomplete="off" style="text-transform:uppercase;margin:0;flex:1;min-width:0"><button id="vBeitritt" class="zweit"></button></div>
     <ul class="liste" id="vListe"></ul>
     <div class="reihe"><button id="vZurueck" class="zweit">←</button><button id="vNeu" class="zweit voll"></button><button id="vEigen" class="voll"></button></div>
   </div>
@@ -474,9 +516,11 @@ ul.liste li{border-color:var(--linie)}
   </div>
 </div>
 
+<button id="ausr" class="zweit"></button>
+<div id="ausrMenu" hidden><button id="mSpind" class="zweit"></button><button id="mWaffe" class="zweit"></button></div>
 <button id="sprache" class="zweit">EN</button>
 <button id="scharf" class="zweit"></button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.41.0"></script>
+<script type="module" src="./spiel.js?v=0.42.0"></script>
 </body>
 </html>

@@ -28,6 +28,10 @@ Version 0.35.1 (prototype)
 
 The sniper wins by finding everyone, or when nobody has reached the tower after 8 rounds.
 
+## Third mode: Spotter (co-op)
+
+Two players share the tower against bot squads (same flow as Operation, without mortar, patrols and helicopter). The sniper no longer gets automatic highlights and has to dial **elevation** and **windage** clicks on the scope (arrow keys); bullets drop and drift with the wind. The spotter looks through binoculars, marks targets (fire button) and reads range, wind and the firing solution to the sniper, then calls corrections from the last impact. Without a second human a radio spotter calls targets and the sniper sees the solution himself. Game-scale ballistics: 1 click = 1 mrad, muzzle velocity depends on the rifle.
+
 ## Map: Abandoned village
 
 A fifth map built from assets of my own asset builder ("Bauapp"): twelve different decayed houses (farmhouse, farm with annex, smithy, village shop, burnt-out house, barn, tenement, corner house, manor, bakery, office, forest hut) plus oaks, birches, maples, pines, spruces, shrubs, dead trees, deadwood, stumps, ferns and tall grass. Everything is baked (one mesh and one material per asset, with LODs). Houses are solid: nobody can enter them, and they block the sniper's line of sight. The web build uses 1K textures (512 on phones); the 2K masters are not part of the repository.

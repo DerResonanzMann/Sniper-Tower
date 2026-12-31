@@ -206,6 +206,7 @@ export class Partie {
     // Allein gegen Bots darf man sich als Sniper festlegen. Mit mehreren Menschen entscheidet das Los: jedes gekaufte Sniper-Los zählt doppelt dazu.
     const menschen = alle.filter(p => !p.bot), wunsch = menschen.length === 1 && menschen[0].ws ? menschen : [];
     let kand = wunsch.length ? wunsch : alle.filter(p => p.id !== this.letzterSniper || p.lose > 0); if (!kand.length) kand = alle;
+    if (this.opt && this.opt.mo === 2) { const m2 = kand.filter(p => !p.bot); kand = m2.length ? m2 : alle.filter(p => !p.bot).length ? alle.filter(p => !p.bot) : kand; } // Koop „Spotter": Sniper ist immer ein Mensch
     let summe = 0; for (const p of kand) summe += 1 + 2 * (p.lose || 0); let wurf = this.Z() * summe, wahl = kand[kand.length - 1];
     for (const p of kand) { wurf -= 1 + 2 * (p.lose || 0); if (wurf < 0) { wahl = p; break; } }
     this.sniper = wahl.id; this.letzterSniper = this.sniper; for (const p of alle) p.lose = 0;
@@ -345,8 +346,9 @@ export class Partie {
   setzeFertig(id) { const p = this.sp.get(id); if (p && this.phase === 'bewegen') p.fertig = true; }
   setzeBlick(id, w, f, ox, oz, n) { if (id === this.sniper && isFinite(w)) { this.blickW = w; if (isFinite(n)) this.blickN = klemme(n, -1.4, .5); if (isFinite(f)) this.blickF = klemme(f, .02, .9); if (isFinite(ox) && isFinite(oz)) this.turmO = [klemme(ox, -1, 1), klemme(oz, -1, 1)]; } }
   imBlick(p) { return Math.abs(wDiff(Math.atan2(p.z, p.x), this.blickW)) < this.blickF + .04; }
-  schuss(id, d) {
+  schuss(id, d, k) {
     if (this.phase !== 'sniper' || id !== this.sniper || this.schuesse <= 0) return;
+    if (this.spAn && this.spAn() && !this.sp.get(id)?.bot) d = this.spFlug(d, k); // Koop „Spotter": Geschossabfall, Wind und eingestellte Klicks
     const L = Math.hypot(d[0], d[1], d[2]); if (!(L > 0)) return;
     const o = turmAuge(); if (this.turmO && !this.sp.get(id)?.bot) { o[0] += this.turmO[0]; o[2] += this.turmO[1]; } const t = strahl(this.w, o, [d[0] / L, d[1] / L, d[2] / L], 160, this.lebende());
     this.feuer(t.p, t.typ === 'spieler' ? t.id : null, !!t.kopf);

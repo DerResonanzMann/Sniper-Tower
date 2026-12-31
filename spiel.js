@@ -1,16 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.41.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.41.0';
-import { ton } from './ton.js?v=0.41.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.41.0';
-import { sauberOp2 } from './einsatz2.js?v=0.41.0';
-import { baueOpUI } from './opui.js?v=0.41.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.41.0';
-import { baueVerlauf } from './verlauf.js?v=0.41.0';
-import { veredle } from './natur.js?v=0.41.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.41.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.42.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.42.0';
+import { ton } from './ton.js?v=0.42.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.42.0';
+import { sauberOp2 } from './einsatz2.js?v=0.42.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.42.0';
+import { baueOpUI } from './opui.js?v=0.42.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.42.0';
+import { baueVerlauf } from './verlauf.js?v=0.42.0';
+import { veredle } from './natur.js?v=0.42.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.42.0';
 
-export const VERSION = '0.41.0';
+export const VERSION = '0.42.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -63,7 +64,8 @@ const netz = { conns: new Map(), zumHost: null, code: null, peer: null, kanal: n
 const BC = param.has('bc');
 const figuren = new Map();
 const neueFigur = (seed, look) => { if (aktKarte === 'winter') look = Object.assign({}, look || { d: [] }, { f: 'schnee' }); else if (aktKarte === 'steppe' && (!look || !look.f || look.f === 'wald')) look = Object.assign({}, look || { d: [] }, { f: 'trocken' }); return M.bereit ? baueSkinFigur(seed, look) : baueFigur(seed, look); };
-const istSniper = () => !!Z && Z.sniper === ich;
+const istSpotter = () => !!Z && !!Z.sx && Z.sx.sp === ich && Z.phase !== 'ende' && Z.phase !== 'lobby'; // Koop „Spotter": sitzt mit im Turm, sieht durchs Fernglas, markiert statt zu schießen
+const istSniper = () => !!Z && (Z.sniper === ich || istSpotter());
 const meinSp = () => Z ? Z.sp.find(p => p.id === ich) : null;
 const optJetzt = () => (Z && Z.opt || { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 18 }), opLauf = () => !!(Z && Z.mo && Z.op), gebieteMax = () => opLauf() ? Math.min(2, optJetzt().ge) : optJetzt().ge, gebieteJetzt = () => Z ? [Z.sek, Z.sek2, Z.sek3, Z.sek4].filter(v => v != null) : [];
 const zNr = z => K.GR.length + 2 - z; // angezeigte Zonennummer: 1 = ganz außen, wo die Schleicher starten
@@ -103,7 +105,8 @@ function hostEmpfang(id, m) {
     case 'pos': partie.pos(id, +m.x, +m.z, +m.r, m.h === 2 ? 2 : 0, !!m.s); break;
     case 'blick': partie.setzeBlick(id, +m.w, +m.f, +m.ox, +m.oz, +m.n); break;
     case 'fertig': partie.setzeFertig(id); break;
-    case 'schuss': if (Array.isArray(m.d) && m.d.length === 3 && m.d.every(v => typeof v === 'number' && isFinite(v))) partie.schuss(id, m.d); break;
+    case 'schuss': if (Array.isArray(m.d) && m.d.length === 3 && m.d.every(v => typeof v === 'number' && isFinite(v))) partie.schuss(id, m.d, Array.isArray(m.k) ? m.k : null); break;
+    case 'spMarke': case 'spKlick': if (partie.spNachricht) partie.spNachricht(id, m); break;
     case 'trupp': case 'perk': case 'sperre': case 'melder': case 'bereit': case 'marke': case 'dreh': case 'grad': case 'rauch': case 'waerme': case 'serie': case 'hack': case 'moerser': case 'patrouille': case 'heli': case 'pistole': case 'messer': partie.opNachricht(id, m); break; // Modus Operation
   }
 }
@@ -220,6 +223,7 @@ function empfang(m) {
     case 'mineBumm': { G.trefferEffekt([m.x, hoehe(m.x, m.z) + .3, m.z]); ton.einschlag(0); ton.schuss(0, .6); const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('MINE', 'MINE'), W('Du bist raus', 'You are out')); } else if (sn) { fx('treffer'); banner(W('MINE', 'MINE'), nameVon(m.id) + ' · +3'); } else hinweis(nameVon(m.id) + W(' ist auf eine Mine gekrochen.', ' crawled onto a mine.'), 3.5); break; }
     case 'lichtOk': ton.klick(); hinweis(W('Scheinwerfer gesetzt.', 'Spotlight placed.'), 2); break;
     case 'gebietNein': hinweis(W('Das zweite Gebiet muss neben dem ersten liegen, nicht darauf. Tipp an eine andere Stelle.', 'The second area must not sit on top of the first. Tap somewhere else.'), 3); break;
+    case 'spPing': if (opG && opG.marke) opG.marke(+m.x || 0, +m.z || 0, '#ffd45a', 20); ton.piep(1200, .06); hinweis(W('ZIEL ', 'TARGET ') + (m.nr | 0) + W(' markiert', ' marked'), 2.5); break;
     case 'gesehen': ton.alarm(); fx('treffer'); hinweis(W('AUFGEDECKT! Du hast dich im Blick des Snipers bewegt. Still liegen!', 'SPOTTED! You moved while the sniper was looking your way. Hold still!'), 4); break;
     case 'knapp': hinweis(W('KNAPP DANEBEN · +5 Punkte', 'CLOSE CALL · +5 points'), 3); ton.piep(1200, .06); break;
     case 'zoneTot': { const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('ZONE GESPERRT', 'ZONE LOCKED'), W('Du warst nach Ablauf der Zeit noch in der gesperrten Zone', 'You were still inside the locked zone when the timer ran out')); } break; }
@@ -253,7 +257,7 @@ const PHASEN = ['lobby', 'spawn', 'bewegen', 'sniper', 'ende'], WETTER_OK = ['kl
 function pruefeBild(b) { // der Host ist ein fremder Rechner: nichts aus seinem Bild landet ungeprüft in der Seite
   if (!b || typeof b !== 'object' || !Array.isArray(b.sp) || b.sp.length > 26 || !PHASEN.includes(b.phase)) return false;
   b.sd = Math.round(zahl(b.sd, 7, 1, 99999)); b.ka = KARTEN.includes(b.ka) ? b.ka : 'wald'; b.ri = Math.round(zahl(b.ri, 3, 3, 6)); b.we = WETTER_OK.includes(b.we) ? b.we : 'klar'; b.tz = ['tag', 'daemmerung', 'nacht'].includes(b.tz) ? b.tz : 'tag';
-  b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 100); b.mo = b.mo ? 1 : 0; b.op = b.mo ? sauberOp(b.op, sauberOp2) : null; if (!b.op) b.mo = 0; b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
+  b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 100); b.mo = b.mo === 2 ? 2 : b.mo ? 1 : 0; b.op = b.mo ? sauberOp(b.op, sauberOp2) : null; if (!b.op) b.mo = 0; b.sx = b.mo === 2 ? sauberSx(b.sx) : null; b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
   b.ende = b.ende && typeof b.ende === 'object' ? { sieger: b.ende.sieger === 'sniper' ? 'sniper' : 'schleicher', grund: String(b.ende.grund || '').slice(0, 12) } : null;
   { const o = b.opt && typeof b.opt === 'object' ? b.opt : {}; b.opt = { ts: zahl(o.ts, 20, 10, 60), tm: zahl(o.tm, 20, 12, 60), tn: zahl(o.tn, 45, 20, 120), li: zahl(o.li, 2, 0, 5), ge: zahl(o.ge, 2, 0, 4), mi: zahl(o.mi, 6, 0, 12), pl: zahl(o.pl, 12, 2, 24), mo: o.mo ? 1 : 0, to: zahl(o.to, 15, 4, 30) }; }
   for (const k of ['sek', 'sek2', 'sek3', 'sek4']) b[k] = b[k] == null ? null : zahl(b[k], 0, -7, 7); for (const k of ['sr', 'st', 'sz', 'sn2']) b[k] = zahl(b[k], 0, 0, 999);
@@ -324,7 +328,7 @@ function phaseWechsel(alt) {
 function schirm(n) {
   S.schirm = n;
   for (const id of ['menue', 'lobby', 'ende', 'laden', 'server']) zeig($(id), n === id);
-  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue');
+  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue'); zeig($('ausr'), n === 'menue' || n === 'lobby'); zeig($('ausrMenu'), false);
   if (n !== 'spiel') { zeig($('blind'), false); G.setzeFlare(0, 1); if (document.pointerLockElement) document.exitPointerLock(); }
   if (n === 'menue') txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte);
 }
@@ -341,7 +345,7 @@ function texte() {
   $('mTasten').innerHTML = W(
     '<b>Schleicher:</b> WASD kriechen · Maus umsehen · <b>Shift</b> schneller kriechen (lauter, hinterlässt eine Spur) · <b>Enter</b> fertig<br><b>Sniper:</b> Maus zielen · Linksklick schießen · Mausrad oder <b>Q</b> zoomen<br><b>Controller:</b> Sticks, RB schneller, RT schießen, LT zoomen, Start fertig',
     '<b>Sneaker:</b> WASD crawl · mouse look · <b>Shift</b> crawl faster (louder, leaves a trail) · <b>Enter</b> ready<br><b>Sniper:</b> mouse aim · left click fire · wheel or <b>Q</b> zoom<br><b>Controller:</b> sticks, RB faster, RT fire, LT zoom, Start ready');
-  txt($('lKopie'), W('Einladungslink kopieren', 'Copy invite link')); txt($('lStart'), W('Einsatz starten', 'Start mission'));
+  txt($('lKopie'), W('Link kopieren', 'Copy link')); txt($('ausr'), W('Ausrüstung', 'Gear')); txt($('vBeitritt'), W('Beitreten', 'Join')); $('vCode').placeholder = W('Lobby-Code eingeben', 'Enter lobby code'); txt($('lStart'), W('Einsatz starten', 'Start mission'));
   txt($('eWeiter'), W('Nächster Einsatz', 'Next mission')); txt($('sZurueck'), W('Fertig', 'Done'));
   knopfKey = ''; if (Z && Z.phase === 'lobby') lobbyNeu(); if (Z && Z.phase === 'ende') endeNeu(); if (S.schirm === 'laden') ladenNeu();
 }
@@ -353,10 +357,10 @@ function lobbyNeu() {
   txt($('lLink'), einladung()); zeig($('lLink'), istHost && netz.online); txt($('lCode'), netz.code || ''); txt($('lCodeText'), W('LOBBY-CODE', 'LOBBY CODE')); if (!$('lCodeKopie')._s || /^(Code|Copy)/.test($('lCodeKopie')._s)) txt($('lCodeKopie'), W('Code kopieren', 'Copy code')); zeig($('lCodeZeile'), netz.online && !!netz.code); zeig($('lKopie'), istHost && netz.online); if (!istHost) txt($('lTitel'), 'Lobby ' + netz.code);
   const html = Array.from({ length: optJetzt().pl }, (_, i) => { const p = Z.sp[i]; return p ? `<li class="${p.id === ich ? 'ich' : ''}${p.b ? ' bot' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(p.n)}</span><small>${p.lo ? '★'.repeat(Math.min(3, p.lo)) + ' ' : p.ws ? '◎ ' : ''}${p.b ? 'BOT' : p.id === ich ? W('DU', 'YOU') : W('SPIELER', 'PLAYER')} · ${p.p}</small></li>` : `<li class="leer"><i>${String(i + 1).padStart(2, '0')}</i><span>${W('frei', 'open')}</span><small>—</small></li>`; }).join(''); // immer zwölf Plätze: die Karte ändert ihre Größe nicht, wenn jemand dazukommt
   if ($('lListe')._h !== html) { $('lListe')._h = html; $('lListe').innerHTML = html; }
-  { const namen = KARTEN_NAMEN(), ich2 = Z.sp.find(p => p.id === ich), html2 = KARTEN.map(k => `<button data-k="${k}" class="zweit ${ich2 && ich2.vk === k ? 'an' : ''}">${namen[k]}<small>${Z.sp.filter(p => p.vk === k).length} ${W('Stimmen', 'votes')}${(Z.ka || 'wald') === k ? ' · ✓' : ''}</small></button>`).join(''); if ($('lKarten')._h !== html2) { $('lKarten')._h = html2; $('lKarten').innerHTML = html2; } txt($('lKartenText'), W('Karte wählen (bei Gleichstand entscheidet der Zufall):', 'Vote for a map (a tie is decided at random):')); }
+  { const namen = KARTEN_NAMEN(), ich2 = Z.sp.find(p => p.id === ich), html2 = KARTEN.map(k => `<button data-k="${k}" class="zweit ${ich2 && ich2.vk === k ? 'an' : ''}">${namen[k]}<small>${Z.sp.filter(p => p.vk === k).length} ${W('Stimmen', 'votes')}${(Z.ka || 'wald') === k ? ' · ✓' : ''}</small></button>`).join(''); if ($('lKarten')._h !== html2) { $('lKarten')._h = html2; $('lKarten').innerHTML = html2; } txt($('lKartenText'), W('Karte: Jeder stimmt ab, bei Gleichstand entscheidet der Zufall. ✓ = aktuell vorn.', 'Map: everyone votes, a tie is decided at random. ✓ = currently leading.')); const ks = $('lKarteS'), ko = `<option value="">${W('Abstimmen …', 'Vote …')}</option>` + KARTEN.map(k => `<option value="${k}">${namen[k]} (${Z.sp.filter(p => p.vk === k).length})${(Z.ka || 'wald') === k ? ' ✓' : ''}</option>`).join(''); if (document.activeElement !== ks) { if (ks._h !== ko) { ks._h = ko; ks.innerHTML = ko; } ks.value = ich2 && ich2.vk ? ich2.vk : ''; } txt($('lKarteL'), W('Karte', 'Map')); txt($('lWetterL'), W('Wetter', 'Weather')); txt($('lZeitL'), W('Uhrzeit', 'Time')); }
   zeig($('lHost'), istHost); istHostAkt = istHost;
   { const wn = { zufall: W('Zufall', 'Random'), klar: W('Klar', 'Clear'), nebel: W('Nebel', 'Fog'), niederschlag: W('Regen / Schnee', 'Rain / snow'), unwetter: W('Unwetter', 'Storm') }, zn = { zufall: W('Zufall', 'Random'), tag: W('Tag', 'Day'), daemmerung: W('Dämmerung', 'Dusk'), nacht: W('Nacht', 'Night') };
-    txt($('lWetter'), W('Wetter: ', 'Weather: ') + (wn[Z.ww] || wn.zufall)); txt($('lZeit'), W('Uhrzeit: ', 'Time: ') + (zn[Z.wz] || zn.zufall)); $('lWetter').disabled = $('lZeit').disabled = !istHost; }
+    txt($('lWetter'), W('Wetter: ', 'Weather: ') + (wn[Z.ww] || wn.zufall)); txt($('lZeit'), W('Uhrzeit: ', 'Time: ') + (zn[Z.wz] || zn.zufall)); $('lWetter').disabled = $('lZeit').disabled = !istHost; for (const [id, namen2, wert] of [['lWetterS', wn, Z.ww || 'zufall'], ['lZeitS', zn, Z.wz || 'zufall']]) { const e = $(id), o2 = Object.keys(namen2).map(k => `<option value="${k}">${namen2[k]}</option>`).join(''); if (document.activeElement !== e) { if (e._h !== o2) { e._h = o2; e.innerHTML = o2; } e.value = wert; } e.disabled = !istHost; } }
   zeig($('lWarte'), !istHost); txt($('lWarte'), W('Warte auf den Host …', 'Waiting for the host …'));
   zeig($('lOeff'), istHost && netz.online && !BC); txt($('lOeff'), netz.oeffentlich ? W('Öffentlich: an', 'Public: on') : W('Öffentlich: aus', 'Public: off')); $('lOeff').classList.toggle('an', netz.oeffentlich);
   const me = Z.sp.find(p => p.id === ich), will = !!(me && me.ws), allein = Z.sp.filter(p => !p.b).length === 1, lose = me ? me.lo || 0 : 0;
@@ -366,9 +370,10 @@ function lobbyNeu() {
   { const extra = Math.max(0, Math.min(3, Z.sp.length - 4)); if (extra) txt($('lKartenText'), W('Karte wählen (Gleichstand: Zufall). ', 'Vote for a map (tie: random). ') + Z.sp.length + W(' Spieler: ', ' players: ') + (3 + extra) + W(' Ringe, die Schleicher starten weiter draußen.', ' rings, sneakers start further out.')); }
   $('lStart').disabled = Z.sp.length < 2; txt($('lStartInfo'), Z.sp.length < 2 ? W('Mindestens 2 Spieler: fülle mit Bots auf oder lade jemanden ein.', 'At least 2 players: fill up with bots or invite someone.') : Z.sp.length + ' / ' + optJetzt().pl + W(' Plätze besetzt', ' slots taken'));
   { const o = optJetzt(), zl0 = [['pl', W('Plätze', 'Slots'), 1, ''], ['to', W('Einsatzdauer', 'Mission time'), 1, ' min'], ['ts', W('Startwahl', 'Start pick'), 5, ' s'], ['tm', W('Kriechen', 'Crawl'), 5, ' s'], ['tn', W('Suchen', 'Search'), 5, ' s'], ['li', W('Scheinwerfer', 'Spotlights'), 1, ''], ['ge', W('Rote Zonen', 'Red zones'), 1, ''], ['mi', W('Minen', 'Mines'), 1, '']], zl = zl0.filter(x => o.mo ? !['ts', 'tm', 'tn'].includes(x[0]) : x[0] !== 'to');
-    { const hm = `<button data-m="0" class="${o.mo ? '' : 'an'}" ${istHost ? '' : 'disabled'}>${W('Klassisch', 'Classic')}<span>${W('Runden: kriechen, dann sucht der Sniper', 'Rounds: crawl, then the sniper searches')}</span></button><button data-m="1" class="${o.mo ? 'an' : ''}" ${istHost ? '' : 'disabled'}>Operation<span>${W('Echtzeit: drei Trupps mit Aufgaben', 'Real time: three squads with tasks')}</span></button>`; if ($('lModus')._h !== hm) { $('lModus')._h = hm; $('lModus').innerHTML = hm; } }
+    { const mk = (m, t, u) => `<button data-m="${m}" class="${(o.mo | 0) === m ? 'an' : ''}" ${istHost ? '' : 'disabled'}>${t}<span>${u}</span></button>`, hm = mk(0, W('Klassisch', 'Classic'), W('Runden: kriechen, dann sucht der Sniper', 'Rounds: crawl, then the sniper searches')) + mk(1, 'Operation', W('Echtzeit: drei Trupps mit Aufgaben', 'Real time: three squads with tasks')) + mk(2, W('Spotter (Koop)', 'Spotter (co-op)'), W('Zu zweit im Turm gegen Bot-Trupps: einer zielt, einer sagt an', 'Two in the tower against bot squads: one aims, one calls')); if ($('lModus')._h !== hm) { $('lModus')._h = hm; $('lModus').innerHTML = hm; } }
     for (const e of document.querySelectorAll('.lAbs')) txt(e, W(e.dataset.de, e.dataset.en)); zeig($('lBotsTitel'), istHost); zeig($('lMine'), !o.mo);
-    const h2 = zl.map(([k, n, st, e]) => `<div class="opt"><span>${n}</span>${istHost ? `<button data-o="${k}" data-d="${-st}">−</button>` : ''}<b>${k === 'mo' ? (o.mo ? 'Operation' : W('Klassisch', 'Classic')) : o[k] + e}</b>${istHost ? `<button data-o="${k}" data-d="${st}">+</button>` : ''}</div>`).join(''); if ($('lOpt')._h !== h2) { $('lOpt')._h = h2; $('lOpt').innerHTML = h2; } }
+    const FUER = { pl: 'a', to: 'a', ts: 'k', tm: 'k', tn: 's', li: 's', ge: 's', mi: 's' }, FN = { a: W('ALLE', 'ALL'), s: 'SNIPER', k: o.mo ? W('ANGREIFER', 'ATTACKERS') : W('SCHLEICHER', 'SNEAKERS') }, rang = { a: 0, k: 1, s: 2 }; zl.sort((x, y) => rang[FUER[x[0]] || 'a'] - rang[FUER[y[0]] || 'a']);
+    const h2 = zl.map(([k, n, st, e]) => `<div class="opt"><span><i class="${FUER[k] || 'a'}">${FN[FUER[k] || 'a']}</i>${n}</span>${istHost ? `<button data-o="${k}" data-d="${-st}">−</button>` : ''}<b>${k === 'mo' ? (o.mo ? 'Operation' : W('Klassisch', 'Classic')) : o[k] + e}</b>${istHost ? `<button data-o="${k}" data-d="${st}">+</button>` : ''}</div>`).join(''); if ($('lOpt')._h !== h2) { $('lOpt')._h = h2; $('lOpt').innerHTML = h2; } }
   txt($('lHalb'), W('Halb füllen', 'Fill half')); txt($('lVoll'), W('Voll füllen', 'Fill all')); $('lHalb').title = W('Füllt die Lobby bis zur Hälfte der Plätze mit Bots', 'Fills the lobby with bots up to half the slots'); $('lVoll').title = W('Füllt alle freien Plätze mit Bots', 'Fills every free slot with bots'); txt($('lRaus'), W('Lobby verlassen', 'Leave lobby')); zeig($('lStartReihe'), istHost);
 }
 function endeNeu() {
@@ -456,7 +461,7 @@ $('knoepfe').addEventListener('pointerdown', e => {
 // ---------------------------------------------------------------- Siegesfilme am Turm
 let schuetzenModell = null, film = null, smKey = '', istHostAkt = false; const istHostJetzt = () => istHostAkt;
 // Schleicher sehen immer, wo der Turm steht: Marke über der Turmspitze, am Bildrand als Pfeil, mit Entfernung
-const turmMarke = document.createElement('div'); turmMarke.style.cssText = 'position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font:700 ' + (TOUCH ? 12 : 17) + 'px ui-monospace,Menlo,monospace;letter-spacing:.08em;line-height:1.15;color:#ffd45a;background:rgba(0,0,0,.58);border:1px solid rgba(255,212,90,.55);border-radius:3px;padding:5px 10px 3px;text-shadow:0 0 3px #000;text-align:center;white-space:nowrap;display:none'; document.body.appendChild(turmMarke);
+const turmMarke = document.createElement('div'); turmMarke.style.cssText = 'position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font:700 ' + (TOUCH ? 12 : Math.round(17 * Math.max(1, Math.min(innerWidth / 1500, innerHeight / 820, 2.4)))) + 'px ui-monospace,Menlo,monospace;letter-spacing:.08em;line-height:1.15;color:#ffd45a;background:rgba(0,0,0,.58);border:1px solid rgba(255,212,90,.55);border-radius:3px;padding:5px 10px 3px;text-shadow:0 0 3px #000;text-align:center;white-space:nowrap;display:none'; document.body.appendChild(turmMarke);
 const tmV = new THREE.Vector3();
 function turmMarkeTick(modus) {
   const an = modus === 'schleicher' && Z && (Z.phase === 'bewegen' || Z.phase === 'sniper') && !film && S.schirm === 'spiel'; if (!an) { if (turmMarke.style.display !== 'none') turmMarke.style.display = 'none'; return; }
@@ -581,7 +586,7 @@ function feuer() {
   if (S.zeit - S.feuerT < .55) return;
   if (S.geladen === false) { if (S.ladeT == null) { hinweis(TOUCH ? W('Erst durchladen!', 'Chamber a round first!') : W('Erst durchladen: R drücken', 'Chamber a round first: press R'), 1.6); ton.piep(240, .06); } return; }
   S.geladen = false; knopfKey = ''; setTimeout(durchladen, 260); // lädt von selbst nach, das Zielen bleibt dabei erhalten
-  S.feuerT = S.zeit; S.kick = 1; G.kamera.getWorldDirection(vTmp); anHost({ t: 'schuss', d: [vTmp.x, vTmp.y, vTmp.z] }); S.pitch += .01;
+  S.feuerT = S.zeit; S.kick = 1; G.kamera.getWorldDirection(vTmp); anHost(istSpotter() ? { t: 'spMarke', d: [vTmp.x, vTmp.y, vTmp.z] } : { t: 'schuss', d: [vTmp.x, vTmp.y, vTmp.z], k: [S.eh | 0, S.ew | 0] }); S.pitch += .01;
 }
 const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && ((profil.minen || 0) > 0 || opLauf()) && (Z.mi || []).length < optJetzt().mi;
 const darfGebiet = () => Z && istSniper() && (opLauf() ? Z.phase === 'spawn' && [Z.sek, Z.sek2].filter(v => v != null).length < gebieteMax() : Z.phase === 'bewegen' && Z.runde >= 2 && gebieteJetzt().length < optJetzt().ge && Z.zeit > K.T_MOVE - K.T_SEKWAHL);
@@ -604,7 +609,24 @@ $('kompass').addEventListener('pointerup', e => { if (!darfGebiet() || (werkzeug
 
 // ---------------------------------------------------------------- Eingabe
 const E = { tasten: new Set(), joy: null, blick: null, zug: null, mx: 0, my: 0, pad: [] };
+/* Koop „Spotter": Klicks für Höhe und Seite am Zielfernrohr, Anzeige für beide Rollen */
+const spHudEl = document.createElement('div'); spHudEl.id = 'spHud'; spHudEl.hidden = true; document.body.appendChild(spHudEl);
+function spKlick(dh, dw) { if (!Z || !Z.sx || Z.sniper !== ich) return; S.eh = klemme((S.eh | 0) + dh, -SPOT.KLICK, SPOT.KLICK); S.ew = klemme((S.ew | 0) + dw, -SPOT.KLICK, SPOT.KLICK); anHost({ t: 'spKlick', eh: S.eh, ew: S.ew, w: profil.waffe || '' }); ton.klick(); }
+spHudEl.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); spKlick(+b.dataset.h || 0, +b.dataset.w || 0); });
+function spHud() {
+  const da = !!Z && !!Z.sx && S.schirm === 'spiel' && Z.phase === 'sniper' && (Z.sniper === ich || istSpotter()); if (spHudEl.hidden === da) spHudEl.hidden = !da; if (!da) return;
+  const sx = Z.sx, sn = Z.sniper === ich, vz = v => (v > 0 ? '+' : '') + v, o = turmAuge(), peil = (x, z) => { const g = (Math.round(Math.atan2(x, -z) * 180 / Math.PI) + 360) % 360; return String(g).padStart(3, '0') + '°'; };
+  let h = `<div class="k">${sn ? W('ZIELFERNROHR', 'SCOPE') : W('FERNGLAS · SPOTTER', 'BINOCULARS · SPOTTER')}</div>`;
+  h += `<div class="z gross">${W('HÖHE', 'ELEV')} <b>${vz(sn ? S.eh | 0 : sx.eh)}</b> · ${W('SEITE', 'WIND')} <b>${vz(sn ? S.ew | 0 : sx.ew)}</b></div>`;
+  if (sn) h += `<div class="kn"><button data-h="1">${W('Höhe', 'Elev')} +</button><button data-h="-1">${W('Höhe', 'Elev')} −</button><button data-w="-1">◄ ${W('Seite', 'Wind')}</button><button data-w="1">${W('Seite', 'Wind')} ►</button></div>`;
+  if (sx.wd[1] > 0) { const rel = sx.wd[0] - Math.atan2(Math.cos(S.yaw), Math.sin(S.yaw)), quer = Math.sin(rel) * sx.wd[1]; h += `<div class="z">${W('WIND', 'WIND')} <b>${sx.wd[1].toFixed(1)} m/s</b> · ${Math.abs(quer) < .4 ? W('längs', 'along') : quer > 0 ? W('von links', 'from left') : W('von rechts', 'from right')}</div>`; }
+  for (const m of sx.mk) h += `<div class="z m">${W('ZIEL', 'TGT')} ${m[0]} · ${peil(m[1], m[2])}${m[3] ? ' · <b>' + m[3] + ' m</b>' : ''}${m[5] != null ? ' → ' + W('Höhe ', 'elev ') + '<b>' + vz(m[5]) + '</b> ' + W('Seite ', 'wind ') + '<b>' + vz(m[6]) + '</b>' : ''}</div>`;
+  if (sx.lz) { const dv = sx.lz[0], dh = sx.lz[1], gut = Math.abs(dv) < .2 && Math.abs(dh) < .2; h += `<div class="z ${gut ? 'ok' : 'rot'}">${W('LETZTER SCHUSS', 'LAST SHOT')}: ${gut ? W('sitzt', 'on target') : (Math.abs(dv) >= .2 ? Math.abs(dv).toFixed(1) + ' m ' + (dv < 0 ? W('tief', 'low') : W('hoch', 'high')) + ' ' : '') + (Math.abs(dh) >= .2 ? Math.abs(dh).toFixed(1) + ' m ' + (dh > 0 ? W('rechts', 'right') : W('links', 'left')) : '')}</div>`; }
+  h += `<div class="h">${sn ? (sx.auto ? W('Funk-Spotter sagt Ziele an. Pfeiltasten: Höhe und Seite einstellen.', 'Radio spotter calls targets. Arrow keys: set elevation and windage.') : W('Dein Spotter sagt Entfernung und Klicks an. Pfeiltasten: einstellen.', 'Your spotter calls range and clicks. Arrow keys: adjust.')) : W('Klick/Feuer: Ziel markieren. Sag dem Sniper Höhe und Seite an.', 'Click/fire: mark a target. Call elevation and windage to the sniper.')}</div>`;
+  if (spHudEl._h !== h) { spHudEl._h = h; spHudEl.innerHTML = h; }
+}
 addEventListener('keydown', e => {
+  if (Z && Z.sx && Z.sniper === ich && Z.phase === 'sniper' && S.schirm === 'spiel' && /^Arrow/.test(e.code)) { spKlick(e.code === 'ArrowUp' ? 1 : e.code === 'ArrowDown' ? -1 : 0, e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0); e.preventDefault(); return; }
   if (e.target.tagName === 'INPUT') return; if (e.repeat) return; E.tasten.add(e.code); ton.an();
   if (S.schirm !== 'spiel' || !Z) return;
   if (opui.taste(e)) { if (e.code === 'Space') e.preventDefault(); return; }
@@ -885,7 +907,7 @@ let letzte = performance.now(), letzterPiep = 0, fpsN = 0, fpsT = 0, pxStufe = 0
 function bild(jetzt) {
   requestAnimationFrame(bild);
   const dt = Math.min(.1, (jetzt - letzte) / 1000); letzte = jetzt; S.zeit += dt;
-  if (G.setzeSektor) G.setzeSektor.sperr = opLauf();
+  if (G.setzeSektor) G.setzeSektor.sperr = opLauf(); spHud();
   if (G.aufloesung) G.aufloesung((jetzt - (bild.vor || jetzt)) / 1000); bild.vor = jetzt;
   const pad = gamepad(dt), modus = kamModus();
   if (S.hinweisT > 0) { S.hinweisT -= dt; if (S.hinweisT <= 0) zeig($('hinweis'), false); }
@@ -974,8 +996,14 @@ function bild(jetzt) {
 $('name').value = speicher.get('st_name') || ''; $('code').value = (param.get('r') || '').toUpperCase(); $('code').oninput = () => texte();
 const scharfAn = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH : v === '1'; };
 $('scharf').onclick = () => { speicher.set('st_scharf', scharfAn() ? '0' : '1'); texte(); ton.klick(); hinweisLobby(W('Texturen: gilt ab der nächsten geladenen Karte.', 'Textures: applies from the next map load.')); };
+/* Oberfläche an die Bildschirmgröße anpassen: ab etwa Full HD wächst alles mit, Tablets bekommen etwas mehr als Handys */
+function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min(w, h) >= 700 ? klemme(Math.min(w / 900, h / 700), 1, 1.6) : 1) : klemme(Math.min(w / 1500, h / 820), 1, 2.4); document.documentElement.style.setProperty('--z', z.toFixed(3)); S.uiZ = z; }
+uiMass(); addEventListener('resize', uiMass);
 $('sprache').onclick = () => { sprache = sprache === 'de' ? 'en' : 'de'; speicher.set('st_sprache', sprache); texte(); };
 $('spielen').onclick = () => starte(($('code').value || param.get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+$('ausr').onclick = () => { zeig($('ausrMenu'), $('ausrMenu').hidden); ton.klick(); };
+$('vBeitritt').onclick = () => { const k = ($('vCode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (k.length < 4) { $('vCode').focus(); return; } ton.an(); starte(k); };
+$('vCode').onkeydown = e => { if (e.key === 'Enter') $('vBeitritt').onclick(); };
 $('mServer').onclick = () => { ton.an(); ton.klick(); serverAuf(); };
 $('vZurueck').onclick = () => { ton.klick(); schirm('menue'); };
 $('vNeu').onclick = () => { ton.klick(); serverNeu(); };
@@ -983,6 +1011,9 @@ $('vEigen').onclick = () => starte('');
 $('vListe').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.c) starte(b.dataset.c); });
 const KARTEN_NAMEN = () => ({ wald: W('Wald', 'Forest'), steppe: W('Steppe', 'Steppe'), winter: W('Winterwald', 'Winter forest'), ruinen: W('Ruinen', 'Ruins'), dorf: W('Verlassenes Dorf', 'Abandoned village') });
 $('lKarten').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !Z || Z.phase !== 'lobby') return; anHost({ t: 'stimme', k: b.dataset.k }); ton.klick(); });
+$('lKarteS').onchange = e => { const k = e.target.value; if (!k || !Z || Z.phase !== 'lobby') return; const me = Z.sp.find(p => p.id === ich); if (me && me.vk === k) return; anHost({ t: 'stimme', k }); ton.klick(); e.target.blur(); };
+$('lWetterS').onchange = e => { if (!Z || !istHostJetzt()) return; anHost({ t: 'wahl', w: e.target.value, z: Z.wz || 'zufall' }); ton.klick(); e.target.blur(); };
+$('lZeitS').onchange = e => { if (!Z || !istHostJetzt()) return; anHost({ t: 'wahl', w: Z.ww || 'zufall', z: e.target.value }); ton.klick(); e.target.blur(); };
 $('lWetter').onclick = () => { if (!Z || !istHostJetzt()) return; const l = ['zufall', 'klar', 'nebel', 'niederschlag', 'unwetter']; anHost({ t: 'wahl', w: l[(l.indexOf(Z.ww || 'zufall') + 1) % l.length], z: Z.wz || 'zufall' }); ton.klick(); };
 $('lZeit').onclick = () => { if (!Z || !istHostJetzt()) return; const l = ['zufall', 'tag', 'daemmerung', 'nacht']; anHost({ t: 'wahl', w: Z.ww || 'zufall', z: l[(l.indexOf(Z.wz || 'zufall') + 1) % l.length] }); ton.klick(); };
 $('lMine').onclick = () => { if ((profil.minen || 0) >= optJetzt().mi) return; if (profil.punkte < 5) { hinweisLobby(W('Zu wenig Punkte für eine Mine (5).', 'Not enough points for a mine (5).')); ton.piep(300, .15); return; } profil.punkte -= 5; profil.minen = (profil.minen || 0) + 1; sichere(); ton.sieg(); lobbyNeu(); };
@@ -995,7 +1026,7 @@ $('sZurueck').onclick = () => { ton.klick(); S.visierProbe = false; smKey = ''; 
 $('sAnsicht').onclick = () => { S.liegend = !S.liegend; ladenNeu(); ton.klick(); };
 $('lBotPlus').onclick = () => { botPlus(); ton.klick(); }; $('lBotMinus').onclick = () => { botMinus(); ton.klick(); };
 $('lStart').onclick = () => { ton.an(); partie.start(); };
-$('lModus').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); o.mo = +b.dataset.m; if (o.mo === 1) o.pl = Math.max(o.pl || 0, 10); anHost({ t: 'opt', o }); ton.klick(); if (o.mo === 1) setTimeout(() => { if (istHost && partie && partie.phase === 'lobby' && partie.opt.mo === 1) { let n = 0; while (partie.sp.size < Math.min(10, partie.opt.pl) && n++ < 12) botPlus(); } }, 80); }); // Operation: Lobby auf 10 auffüllen (ein Sniper, drei Trupps zu je drei)
+$('lModus').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); o.mo = +b.dataset.m; if (o.mo >= 1) o.pl = Math.max(o.pl || 0, 10); anHost({ t: 'opt', o }); ton.klick(); if (o.mo >= 1) setTimeout(() => { if (istHost && partie && partie.phase === 'lobby' && partie.opt.mo >= 1) { let n = 0; while (partie.sp.size < Math.min(10, partie.opt.pl) && n++ < 12) botPlus(); } }, 80); }); // Operation: Lobby auf 10 auffüllen (ein Sniper, drei Trupps zu je drei)
 $('lOpt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); if (b.dataset.o === 'mo') o.mo = o.mo ? 0 : 1; else o[b.dataset.o] += +b.dataset.d; anHost({ t: 'opt', o }); ton.klick(); });
 const botsBis = n => { if (!istHost) return; let s = 0; while (partie.sp.size < Math.min(n, partie.opt.pl) && s++ < 30) botPlus(); ton.klick(); };
 $('lHalb').onclick = () => botsBis(Math.ceil(partie.opt.pl / 2)); $('lVoll').onclick = () => botsBis(partie.opt.pl);
@@ -1004,7 +1035,7 @@ function lobbyVerlassen() { ton.klick(); try { if (istHost && netz.gemeldet) rpc
   partie = null; istHost = false; ich = 'h'; Z = null; figuren.forEach(f => { G.szene.remove(f.fig.grp, f.tag, f.saeule); if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); f.fig.weg(); }); figuren.clear(); $('spielen').disabled = false; txt($('mStatus'), ''); schirm('menue'); }
 $('lRaus').onclick = lobbyVerlassen;
 $('lCodeKopie').onclick = async () => { try { await navigator.clipboard.writeText(netz.code || ''); txt($('lCodeKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lCodeKopie'), W('Code oben markieren', 'Select the code')); } setTimeout(() => txt($('lCodeKopie'), W('Code kopieren', 'Copy code')), 1800); };
-$('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Bitte den Link oben markieren', 'Please select the link above')); } setTimeout(() => txt($('lKopie'), W('Einladungslink kopieren', 'Copy invite link')), 1800); };
+$('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Bitte den Link oben markieren', 'Please select the link above')); } setTimeout(() => txt($('lKopie'), W('Link kopieren', 'Copy link')), 1800); };
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
 // Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
