@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.49.0';
-import { weissTextur } from './modelle.js?v=0.49.0';
+import { K, hoehe, rng } from './logik.js?v=0.50.0';
+import { weissTextur } from './modelle.js?v=0.50.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -82,14 +82,21 @@ async function bauTeil(datei, mobil, norm) { // erstes Netz der Datei, auf den B
   if (typeof norm === 'number') { const f = norm / h; geo.scale(f, f, f); } else if (norm === 'radius') { geo.scale(1 / rad, 1 / rad, 1 / rad); }
   geo.computeBoundingSphere(); return { geo, mat: bauStoff(netz.material, mobil), name: datei, hoch: null, blatt: false, rad, h };
 }
-const scharfWahl = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return v == null ? !mobil : v === '1'; }; // Schalter „Texturen“ im Menü
-async function ladeBau(mobil) { const scharf = scharfWahl(mobil);
+/* Der Turm selbst: Holz-Wachturm aus der Bauapp (gebacken, am PC 4K). Die Plattform liegt im Modell auf 6,98 m und wird auf die Spielhöhe K.TURM gebracht. */
+let turmVorlage = null;
+async function bauTurm(G, mobil) { const N = G._n; if (!N.turm || N.turm.userData.bau) return; N.turmSchnitt = N.turmSchnitt || { value: new THREE.Vector2(0, hoehe(0, 0)) }; if (!turmVorlage) turmVorlage = await glb('./modelle/bau/turm' + (mobil ? '_g' : '') + '.glb'); if (N.turm.userData.bau) return;
+  const m = turmVorlage.scene.clone(true), s = K.TURM / 6.98; m.traverse(o => { if (!o.isMesh) return; if (/_Glow|_Feuer|_Lichtstrahlen/.test(o.name)) { o.visible = false; return; } o.material = bauStoff(o.material.clone(), mobil); o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+    /* Aus der Sicht des Schützen verschwinden die Geländerholme zwischen den Eckpfosten: sonst verdecken sie alles, was näher als rund 85 m liegt. Alle anderen sehen den ganzen Turm. */
+    const mt = o.material; mt.customProgramCacheKey = () => 'turmSchnitt'; mt.onBeforeCompile = sh => { sh.uniforms.uTurmSchnitt = N.turmSchnitt; sh.vertexShader = 'varying vec3 vTurmP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vTurmP = (modelMatrix * vec4(transformed, 1.0)).xyz;'); sh.fragmentShader = 'varying vec3 vTurmP;\nuniform vec2 uTurmSchnitt;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n { float ty = vTurmP.y - uTurmSchnitt.y; if (uTurmSchnitt.x > .5 && ty > ' + (K.TURM + .2).toFixed(2) + ' && ty < ' + (K.TURM + 1.75).toFixed(2) + ') { float au = max(abs(vTurmP.x), abs(vTurmP.z)), in2 = min(abs(vTurmP.x), abs(vTurmP.z)); if (au > 1.9 && in2 < 1.94) discard; } }'); }; });
+  m.scale.setScalar(s); m.position.y = -.05; N.turm.add(m); N.turm.userData.bau = m; for (const o of N.turm.userData.alt || []) o.visible = false; G.renderer.shadowMap.needsUpdate = true; }
+const scharfWahl = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return v == null ? !mobil : v === '1' || v === '2'; }, vierK = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return !mobil && (v == null ? (navigator.deviceMemory || 8) >= 8 : v === '2'); }; // Schalter „Texturen“ im Menü
+async function ladeBau(mobil) { const scharf = scharfWahl(mobil), vk = vierK(mobil);
   const P = {}, stoffe = {}, auf = []; let fernIx = {}; try { fernIx = await (await fetch('./modelle/dorf/fern.json')).json(); } catch (e) { }
   /* Fern-Stufe: dieselben Eckpunkte, aber nur Stamm, Äste und die größten Blattflächen (werkzeug/fernlod.py) */
   const mitFern = (t, datei) => { const ix = fernIx[datei]; if (ix && !t.geo.userData.fern) { const h = new THREE.BufferGeometry(); for (const nm in t.geo.attributes) h.setAttribute(nm, t.geo.attributes[nm]); h.setIndex(ix); h.boundingSphere = t.geo.boundingSphere; h.boundingBox = t.geo.boundingBox; t.geo.userData.fern = h; const iw = fernIx[datei + '~']; if (iw) { const w = new THREE.BufferGeometry(); for (const nm in t.geo.attributes) w.setAttribute(nm, t.geo.attributes[nm]); w.setIndex(iw); w.boundingSphere = t.geo.boundingSphere; w.boundingBox = t.geo.boundingBox; t.geo.userData.weit = w; h.userData.weit = w; } } return t; };
   for (const [art, dateien] of Object.entries(BAU_BAUM)) for (let v = 0; v < 3; v++) { const d = 'p_' + dateien[v % dateien.length];
-    auf.push((async () => { const fern = mitFern(await bauTeil(d + '_g', mobil, 6.8), d + '_g'), nah = mobil && !scharf ? fern : await bauTeil(d, mobil, 6.8); if (nah !== fern) fern.geo.userData.nah = { geo: nah.geo, mat: nah.mat }; /* Nah-Stufe: wird je Zelle rund um die Kamera eingewechselt */ P[art + v + '_n'] = [nah]; P[art + v + '_m'] = [fern]; P[art + v + '_g'] = [fern]; stoffe[nah.name] = nah.mat; stoffe[fern.name] = fern.mat; })()); }
-  auf.push((async () => { const a = mitFern(await bauTeil('p_strauch_1_g', mobil, 'radius'), 'p_strauch_1_g'), b = mitFern(await bauTeil('p_strauch_2_g', mobil, 'radius'), 'p_strauch_2_g'); if (!mobil) { /* PC: volle Sträucher nur rund um die Kamera */ const na = await bauTeil('p_strauch_1', mobil, 'radius'), nb = await bauTeil('p_strauch_2', mobil, 'radius'); a.geo.userData.nah = { geo: na.geo, mat: na.mat }; b.geo.userData.nah = { geo: nb.geo, mat: nb.mat }; stoffe[na.name] = na.mat; stoffe[nb.name] = nb.mat; } P.bush_l = [a]; P.bush_2 = [b]; stoffe[a.name] = a.mat; stoffe[b.name] = b.mat; })());
+    auf.push((async () => { /* Handy: eine leichte Stufe mit 256-px-Textur. PC: in der Nähe das volle Modell mit 4K- oder 2K-Textur, dahinter die mittlere Stufe mit 1K. */ const fn = d + (mobil ? '_g' : '_m'), fern = mitFern(await bauTeil(fn, mobil, 6.8), fn), nah = mobil ? fern : await bauTeil(d + (vk ? '_4k' : ''), mobil, 6.8); if (nah !== fern) fern.geo.userData.nah = { geo: nah.geo, mat: nah.mat }; /* Nah-Stufe: wird je Zelle rund um die Kamera eingewechselt */ P[art + v + '_n'] = [nah]; P[art + v + '_m'] = [fern]; P[art + v + '_g'] = [fern]; stoffe[nah.name] = nah.mat; stoffe[fern.name] = fern.mat; })()); }
+  auf.push((async () => { const sf = mobil ? '_g' : '_m', a = mitFern(await bauTeil('p_strauch_1' + sf, mobil, 'radius'), 'p_strauch_1' + sf), b = mitFern(await bauTeil('p_strauch_2' + sf, mobil, 'radius'), 'p_strauch_2' + sf); if (!mobil) { /* PC: volle Sträucher nur rund um die Kamera */ const na = await bauTeil('p_strauch_1' + (vk ? '_4k' : ''), mobil, 'radius'), nb = await bauTeil('p_strauch_2' + (vk ? '_4k' : ''), mobil, 'radius'); a.geo.userData.nah = { geo: na.geo, mat: na.mat }; b.geo.userData.nah = { geo: nb.geo, mat: nb.mat }; stoffe[na.name] = na.mat; stoffe[nb.name] = nb.mat; } P.bush_l = [a]; P.bush_2 = [b]; stoffe[a.name] = a.mat; stoffe[b.name] = b.mat; })());
   await Promise.all(auf); P._stoff = name => stoffe[name]; P._bau = true; return P;
 }
 async function dorfHaeuser(N, welt, mobil) {
@@ -100,7 +107,7 @@ async function dorfHaeuser(N, welt, mobil) {
       for (const h of welt.haeuser) { if (h.typ !== typ) continue; const m = new THREE.Mesh(geo, mat); m.position.set(h.x, hoehe(h.x, h.z) - .3, h.z); m.rotation.y = h.rot * Math.PI / 2; m.castShadow = true; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; szene.add(m); } } }));
   // Verfall rund ums Dorf: tote Bäume, Totholz, Stümpfe und Felsen aus der Bauapp
   const dummy = new THREE.Object3D(), R = rng(welt.seed * 13 + 5), frei = (x, z) => !welt.mauern.some(m => x > m.x0 - 1 && x < m.x1 + 1 && z > m.z0 - 1 && z < m.z1 + 1);
-  const streue = async (datei, zahl, gr0, gr1, norm) => { let t; try { t = await bauTeil(datei + (mobil ? '_g' : ''), mobil, norm); } catch (e) { return; } const orte = []; let v = 0; while (orte.length < zahl && v++ < zahl * 20) { const h = welt.haeuser[Math.floor(R() * welt.haeuser.length)], a = R() * 6.2832, d = 6 + R() * 16, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (Math.hypot(x, z) > 9 && frei(x, z)) orte.push([x, z]); }
+  const streue = async (datei, zahl, gr0, gr1, norm) => { let t; try { t = await bauTeil(datei + (mobil ? '_g' : vierK(mobil) ? '_4k' : ''), mobil, norm); } catch (e) { return; } const orte = []; let v = 0; while (orte.length < zahl && v++ < zahl * 20) { const h = welt.haeuser[Math.floor(R() * welt.haeuser.length)], a = R() * 6.2832, d = 6 + R() * 16, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (Math.hypot(x, z) > 9 && frei(x, z)) orte.push([x, z]); }
     const m = new THREE.InstancedMesh(t.geo, t.mat, orte.length); orte.forEach(([x, z], i) => { const s = gr0 + R() * (gr1 - gr0); dummy.position.set(x, hoehe(x, z) - .05, z); dummy.rotation.set(0, R() * 6.28, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); };
   await Promise.all([streue('p_tot_1', mobil ? 8 : 18, .7, 1.1), streue('p_totholz_1', mobil ? 8 : 20, .5, .9), streue('p_stumpf_1', mobil ? 8 : 18, .5, .9), streue('p_felsb_1', mobil ? 6 : 14, .35, .8), streue('p_farn_1', mobil ? 60 : 260, .8, 1.4), streue('p_hoch_1', mobil ? 80 : 420, .8, 1.5), streue('p_wiese_1', mobil ? 60 : 300, .8, 1.4)]);
 }
@@ -149,11 +156,16 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const ef = bau || await ladeEf(N, winter).catch(e => { console.warn('Emberfolk-Pflanzen nicht geladen', e); return null; });
   if (dorf) dorfHaeuser(N, welt, mobil).catch(e => console.warn('Dorf nicht geladen', e));
   const dummy = new THREE.Object3D(), farbe = new THREE.Color(), szene = N.szene;
-  const [himmelT, bodenD, bodenN, rindeD, tanneT, kieferT, fernT, grasT, busch, fels1, fels2, farn, stumpf1, stumpf2, stamm, aeste, kraut] = await Promise.all([
+  let [himmelT, bodenD, bodenN, rindeD, tanneT, kieferT, fernT, grasT, busch, fels1, fels2, farn, stumpf1, stumpf2, stamm, aeste, kraut] = await Promise.all([
     bild('./tex/himmel.jpg'), bild('./tex/boden_d.webp', true, [2, 2]), mobil ? null : bild('./tex/boden_n.webp', false, [2, 2]), bild('./tex/rinde_d.webp', true, [2, 5]),
     bild('./tex/tanne.webp'), bild('./tex/kiefer.webp'), bild('./tex/nadelwand.webp', true, [3, 1]), bild('./tex/gras.webp'),
     teile('./modelle/n_busch.glb', 'einheit'), teile('./modelle/n_fels1.glb'), teile('./modelle/n_fels2.glb'), teile('./modelle/n_farn.glb'),
     teile('./modelle/n_stumpf1.glb'), teile('./modelle/n_stumpf2.glb'), teile('./modelle/n_stamm.glb', 'keine'), teile('./modelle/n_aeste.glb', 'keine'), teile('./modelle/n_kraut.glb', 'keine')]);
+
+  if (bau) { /* Felsen, Farn und Stümpfe ebenfalls aus der Bauapp (gebacken) statt der bisherigen Modelle */
+    try { const sfx = mobil ? '_g' : vierK(mobil) ? '_4k' : '', mitte = t => { const g = t.geo; g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); g.computeBoundingSphere(); return t; };
+      const [bf, bfa, bs] = await Promise.all([bauTeil('p_felsb_1' + sfx, mobil, 'radius'), bauTeil('p_farn_1' + sfx, mobil, 'radius'), bauTeil('p_stumpf_1' + sfx, mobil, 'radius')]);
+      fels1 = [mitte(bf)]; fels2 = []; farn = [mitte(bfa)]; stumpf1 = [mitte(bs)]; stumpf2 = [{ ...bs }]; } catch (e) { console.warn('Bauapp-Kleinteile nicht geladen', e); } }
 
   // ---- Himmel: echtes Panorama (nur die obere Hälfte ist gespeichert), Sonne passend zum Sonnenlicht gedreht
   himmelT.wrapS = THREE.RepeatWrapping; himmelT.wrapT = THREE.ClampToEdgeWrapping; himmelT.repeat.set(1, 2048 / 1100); himmelT.offset.set(0, 1 - 2048 / 1100); himmelT.anisotropy = 1;
@@ -167,6 +179,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   N.stammMat.map = rindeD; N.stammMat.needsUpdate = true;
   // Wachturm: verwittertes Holz, Leinen für die Sandsäcke, Bretter für die Kisten
   Promise.all([bild('./tex/planken.webp', true, [1, 1]), bild('./tex/leinen.webp', true, [3, 2])]).then(([pl, le]) => { N.turmHolz[0].map = pl; N.turmHolz[0].color.setRGB(.92, .76, .58); N.turmHolz[1].map = pl; N.turmHolz[1].color.setRGB(.74, .6, .46); N.sackM.map = le; N.sackM.color.setRGB(1.25, 1.12, .82); for (const m of [...N.turmHolz, N.sackM]) m.needsUpdate = true;
+    bauTurm(G, mobil).catch(e => console.warn('Wachturm nicht geladen', e));
     N.turm.traverse(o => { if (o.userData && o.userData.kiste) { o.material = new THREE.MeshLambertMaterial({ map: pl, color: new THREE.Color(.42, .5, .28) }); } }); if (winter) for (const m of N.turmHolz) m.color.multiplyScalar(1.05); }).catch(() => { });
   const istKiefer = b => b.k > .74;
   welt.baeume.forEach((b, i) => { const RB = rng(i * 11 + 5); N.staemme.setColorAt(i, farbe.setHex(istKiefer(b) ? 0xd9c4b0 : 0xb8aa9c).multiplyScalar(.78 + RB() * .3)); });

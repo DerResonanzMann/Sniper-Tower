@@ -1,9 +1,11 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.49.0';
-import { OP2 } from './einsatz2.js?v=0.49.0';
+import { OP } from './einsatz.js?v=0.50.0';
+import { OP2 } from './einsatz2.js?v=0.50.0';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { baueSoldatModell } from './modelle.js?v=0.49.0';
+import { baueSoldatModell } from './modelle.js?v=0.50.0';
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
+/* Lastwagen der Verstärkung und Sanitätswagen: aus der Bauapp gebacken (PC 2K, Handy leichter) */
+const FZ_VORLAGE = {}; { const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; for (const n of ['lkw', 'sanka']) try { new GLTFLoader().load(new URL('./modelle/bau/' + n + (grobL ? '_g' : '') + '.glb', import.meta.url).href, g => { FZ_VORLAGE[n] = g; }, undefined, () => { }); } catch (e) { } }
 let heliVorlage = null; try { new GLTFLoader().load(new URL('./modelle/heli/heli.gltf', import.meta.url).href, g => { heliVorlage = g; }, undefined, () => { }); } catch (e) { }
 
 export function baueOpGrafik(c) {
@@ -37,6 +39,9 @@ export function baueOpGrafik(c) {
   const kreuzTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fillStyle = '#d02a1c'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#fff'; x.fillRect(26, 12, 12, 40); x.fillRect(12, 26, 40, 12); return new THREE.CanvasTexture(cv); })();
   /* Geländewagen der Verstärkung / Sanitätswagen: Rahmen, Kotflügel, Fahrerhaus mit Scheiben, Pritsche mit Plane über Spriegeln, Stoßstange, Reserverad, Profilreifen mit Felgen */
   function baueFahrzeug(sani) {
+    { const v = FZ_VORLAGE[sani ? 'sanka' : 'lkw']; if (v) { const g = new THREE.Group(), m = v.scene.clone(true); m.traverse(o => { if (!o.isMesh) return; if (/_Glow|_Feuer|_Lichtstrahlen/.test(o.name)) { o.visible = false; return; } o.castShadow = true; o.frustumCulled = false; if (o.material && o.material.isMeshStandardMaterial) { o.material.envMapIntensity = 1; } }); m.scale.setScalar(sani ? .95 : .72); g.add(m);
+        if (sani) for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.PlaneGeometry(.8, .8), new THREE.MeshBasicMaterial({ map: kreuzTex, transparent: true, side: THREE.DoubleSide })); k.position.set(s * 1.06, 1.22, -.9); k.rotation.y = s * Math.PI / 2; g.add(k); }
+        return g; } }
     const g = new THREE.Group(), lack = mat(sani ? 0xdcd9cc : 0x39432c), lack2 = mat(sani ? 0xc9c5b6 : 0x2e3724), plane = mat(sani ? 0xd2cebf : 0x4a5437), dunkel = mat(0x16181a), felge = mat(0x3a3f36), glas = new THREE.MeshLambertMaterial({ color: 0x23323a, emissive: 0x0b1418 });
     const teil = (b, h, t, m, x, y, z, rx = 0, rz = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), m); q.position.set(x, y, z); q.rotation.set(rx, 0, rz); g.add(q); return q; };
     teil(1.7, .18, 4.5, dunkel, 0, .62, 0); /* Rahmen */

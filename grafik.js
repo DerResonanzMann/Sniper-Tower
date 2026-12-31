@@ -1,7 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.49.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.50.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -232,6 +232,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   { // Militärposten: Tarnnetz, Sandsäcke, Kisten, Antenne, Scheinwerfer, Stacheldrahtzaun
     const RT = rng(55), netzM = [0x3f5a2a, 0x556b2f, 0x6b6a3a, 0x2f4429].map(c => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
     for (let i = 0; i < 46; i++) { const a = RT() * 6.28, rr = RT() * 2.3, m = new THREE.Mesh(new THREE.PlaneGeometry(.5 + RT() * .5, .4 + RT() * .5), netzM[i % 4]); m.position.set(Math.cos(a) * rr, T + 3.4 - rr * .36 + RT() * .08, Math.sin(a) * rr); m.rotation.set(-Math.PI / 2 + (RT() - .5) * .9, 0, RT() * 3); turm.add(m); }
+    turm.userData.alt = turm.children.slice(); /* Gerüst, Plattform, Dach und Netz des gebauten Turms: werden ausgeblendet, sobald der Wachturm aus der Bauapp geladen ist */
     const sack = new THREE.SphereGeometry(1, 12, 8); { const p = sack.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setY(i, Math.sign(y) * Math.pow(Math.abs(y), .6)); } sack.computeVertexNormals(); } const sackM = sackStoff;
     const saecke = new THREE.InstancedMesh(sack, sackM, 3 * 22); let si = 0;
     for (let lage = 0; lage < 3; lage++) for (let i = 0; i < 22; i++) { const a = (i + lage * .5) / 22 * 6.2832; if (Math.abs(a - 1.57) < .35 && lage < 3) { dummy.scale.set(0, 0, 0); } else dummy.scale.set(.36, .15, .22); dummy.position.set(Math.cos(a) * 2.9, .14 + lage * .27, Math.sin(a) * 2.9); dummy.rotation.set(0, -a + Math.PI / 2, 0); dummy.updateMatrix(); saecke.setMatrixAt(si, dummy.matrix); saecke.setColorAt(si, farbe.setHex(0x9a8f68).multiplyScalar(.8 + RT() * .35)); si++; }
