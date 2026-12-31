@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.43.2';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.43.2';
-import { ton } from './ton.js?v=0.43.2';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.43.2';
-import { sauberOp2 } from './einsatz2.js?v=0.43.2';
-import { sauberSx, SPOT } from './spotter.js?v=0.43.2';
-import { baueOpUI } from './opui.js?v=0.43.2';
-import { baueOpGrafik } from './opgrafik.js?v=0.43.2';
-import { baueVerlauf } from './verlauf.js?v=0.43.2';
-import { veredle } from './natur.js?v=0.43.2';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.43.2';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.43.3';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.43.3';
+import { ton } from './ton.js?v=0.43.3';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.43.3';
+import { sauberOp2 } from './einsatz2.js?v=0.43.3';
+import { sauberSx, SPOT } from './spotter.js?v=0.43.3';
+import { baueOpUI } from './opui.js?v=0.43.3';
+import { baueOpGrafik } from './opgrafik.js?v=0.43.3';
+import { baueVerlauf } from './verlauf.js?v=0.43.3';
+import { veredle } from './natur.js?v=0.43.3';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.43.3';
 
-export const VERSION = '0.43.2';
+export const VERSION = '0.43.3';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -339,13 +339,13 @@ function phaseWechsel(alt) {
 function schirm(n) {
   S.schirm = n;
   for (const id of ['menue', 'lobby', 'ende', 'laden', 'server']) zeig($(id), n === id);
-  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue'); zeig($('neuKn'), n === 'menue'); if (n !== 'menue') zeig($('neuBox'), false); zeig($('ausr'), n === 'menue' || n === 'lobby'); zeig($('ausrMenu'), false);
+  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue'); zeig($('neuKn'), n === 'menue'); zeig($('perfKn'), n === 'menue'); if (n !== 'menue') zeig($('neuBox'), false); zeig($('ausr'), n === 'menue' || n === 'lobby'); zeig($('ausrMenu'), false);
   if (n !== 'spiel') { zeig($('blind'), false); G.setzeFlare(0, 1); if (document.pointerLockElement) document.exitPointerLock(); }
   if (n === 'menue') { txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte); $('mRang').innerHTML = rangHtml(0); }
 }
 function hinweis(s, sek = 2.5) { S.hinweisT = sek; txt($('hinweis'), s); zeig($('hinweis'), true); }
 function texte() {
-  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); txt($('neuKn'), W('Was ist neu', "What's new")); $('neuKn').classList.toggle('frisch', speicher.get('st_neu') !== NEUES[0][0]); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
+  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); txt($('neuKn'), W('Was ist neu', "What's new")); txt($('perfKn'), W('Leistung: ', 'Perf: ') + (PERF.an ? W('an', 'on') : W('aus', 'off'))); $('perfKn').classList.toggle('an', PERF.an); $('neuKn').classList.toggle('frisch', speicher.get('st_neu') !== NEUES[0][0]); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
   txt($('mUnter'), W('Ein Schütze im Turm. Alle anderen kriechen im Ghillie-Suit durch den Wald. Wer gesehen wird, ist raus.', 'One shooter in the tower. Everyone else crawls through the forest in a ghillie suit. Get spotted and you are out.'));
   $('name').placeholder = W('Dein Name', 'Your name'); $('code').placeholder = W('Koordinaten der Lobby (nur zum Beitreten)', 'Lobby grid (only to join)');
   txt($('spielen'), $('code').value.trim() ? W('Beitreten', 'Join') : W('Spielen', 'Play'));
@@ -940,11 +940,34 @@ function hud(modus) {
 }
 
 let letzte = performance.now(), letzterPiep = 0, fpsN = 0, fpsT = 0, pxStufe = 0;
+/* Leistungsmessung: Anzeige im Spiel (Bilder je Sekunde, Zeit je Bild, Rechenzeit, Auflösung, Dreiecke) und ein Messlauf über vier Auflösungen, dessen Ergebnis sich kopieren lässt */
+const PERF = { an: speicher.get('st_perf') === '1', n: 0, t: 0, cpu: 0, max: 0, lauf: null, cpuVor: 0 };
+const perfEl = document.createElement('div'); perfEl.id = 'perf'; perfEl.hidden = true; document.body.appendChild(perfEl);
+const perfBox = document.createElement('div'); perfBox.id = 'perfBox'; perfBox.hidden = true; document.body.appendChild(perfBox);
+function perfStart() { if (PERF.lauf) return; const dpr = Math.min(window.devicePixelRatio || 1, 2), jetzt = G.renderer.getPixelRatio(); PERF.lauf = { i: -1, alt: jetzt, st: [[W('Automatik', 'auto'), null, 4], ['×1.0', 1, 3], ['×0.7', .7, 3], ['×' + dpr.toFixed(1) + W(' (voll)', ' (full)'), dpr, 3]], erg: [], ms: [], cpu: 0, t: 0, fest: false }; perfWeiter(); }
+function perfWeiter() { const L = PERF.lauf; if (L.i >= 0) { const v = L.ms.slice().sort((a, b) => a - b), n = v.length || 1, mit = v.reduce((a, b) => a + b, 0) / n, p95 = v[Math.min(n - 1, Math.floor(n * .95))] || 0, inf = G.renderer.info.render; L.erg.push({ name: L.st[L.i][0], pr: G.renderer.getPixelRatio(), fps: 1000 / (mit || 1), mit, p95, max: v[n - 1] || 0, cpu: L.cpu / n, tri: inf.triangles, calls: inf.calls }); }
+  L.i++; L.ms = []; L.cpu = 0; L.t = -.8; // die ersten 0,8 s jeder Stufe zählen nicht (Einschwingen)
+  if (L.i >= L.st.length) { G.pixel(L.alt); PERF.lauf = null; perfErgebnis(L.erg); return; } const pr = L.st[L.i][1]; L.fest = pr != null; L.dauer = L.st[L.i][2]; if (pr != null) G.pixel(pr); }
+function perfErgebnis(erg) { const me = Z && Z.sp ? Z.sp.find(p => p.id === ich) : null, mem = G.renderer.info.memory, c = G.renderer.domElement;
+  const kopf = ['Sniper Tower ' + VERSION + ' · Leistungsmessung', 'Gerät: ' + navigator.userAgent.replace(/Mozilla\/5\.0 |AppleWebKit\/[\d.]+ |\(KHTML, like Gecko\) /g, '').slice(0, 110), 'Bildschirm: ' + innerWidth + '×' + innerHeight + ' · Pixeldichte ' + (window.devicePixelRatio || 1) + ' · Touch ' + (TOUCH ? 'ja' : 'nein') + ' · Texturen ' + (scharfAn() ? 'scharf' : 'sparsam'),
+    'Lage: ' + (Z ? 'Karte ' + (Z.karte || aktKarte || '?') + ' · ' + (Z.we || '?') + ' · ' + (Z.tz || '?') + ' · Modus ' + (Z.mo | 0) + ' · Phase ' + Z.phase + ' · ' + (Z.sniper === ich ? 'Sniper' : me && me.zu ? 'Zuschauer' : 'Angreifer') + ' · ' + Z.sp.length + ' Spieler' : 'Menü'),
+    'Szene: ' + Math.round(erg[0].tri / 1000) + 'k Dreiecke · ' + erg[0].calls + ' Zeichenaufrufe · ' + mem.textures + ' Texturen · ' + mem.geometries + ' Geometrien · Bild ' + c.width + '×' + c.height];
+  const zeilen = erg.map(e => e.name + ' (×' + e.pr.toFixed(2) + '): ' + e.fps.toFixed(0) + ' FPS · ' + e.mit.toFixed(1) + ' ms · langsamste 5 %: ' + e.p95.toFixed(0) + ' ms · max ' + e.max.toFixed(0) + ' ms · Rechenzeit ' + e.cpu.toFixed(1) + ' ms');
+  const text = kopf.concat(zeilen).join('\n'); PERF.text = text;
+  perfBox.innerHTML = `<div class="karte"><h2>${W('LEISTUNGSMESSUNG', 'PERFORMANCE TEST')}</h2><pre></pre><p>${W('Bitte diesen Text kopieren und an Claude schicken (oder ein Bildschirmfoto davon).', 'Please copy this text and send it to Claude (or a screenshot of it).')}</p><div class="reihe"><button id="perfKop" class="zweit voll">${W('Kopieren', 'Copy')}</button><button id="perfZu" class="voll">${W('Schließen', 'Close')}</button></div></div>`; perfBox.querySelector('pre').textContent = text; perfBox.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); }
+perfBox.addEventListener('click', async e => { if (e.target.id === 'perfZu' || e.target === perfBox) perfBox.hidden = true; else if (e.target.id === 'perfKop') { try { await navigator.clipboard.writeText(PERF.text || ''); e.target.textContent = W('Kopiert ✓', 'Copied ✓'); } catch (x) { const r = document.createRange(); r.selectNodeContents(perfBox.querySelector('pre')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); e.target.textContent = W('Markiert – jetzt kopieren', 'Selected – copy now'); } } });
+perfEl.addEventListener('pointerdown', e => { if (e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); perfStart(); } });
+function perfTick(pf0, msRoh) {
+  const zeigen = PERF.an && S.schirm === 'spiel'; if (perfEl.hidden === zeigen) perfEl.hidden = !zeigen; if (!PERF.an) return;
+  const ms = Math.min(1000, Math.max(0, msRoh)), cpu = PERF.cpuVor; PERF.cpuVor = 0; PERF.pf0 = pf0; PERF.n++; PERF.t += ms; PERF.cpu += cpu; if (ms > PERF.max) PERF.max = ms;
+  const L = PERF.lauf; if (L) { L.t += ms / 1000; if (L.t > 0) { L.ms.push(ms); L.cpu += cpu; } if (L.t >= L.dauer) perfWeiter(); }
+  if (PERF.t >= 500) { const inf = G.renderer.info.render, L2 = PERF.lauf; const h = `<b>${Math.round(PERF.n * 1000 / PERF.t)} FPS</b> · ${(PERF.t / PERF.n).toFixed(1)} ms · max ${PERF.max.toFixed(0)} · ${W('Rechnen', 'CPU')} ${(PERF.cpu / PERF.n).toFixed(1)} ms<br>×${G.renderer.getPixelRatio().toFixed(2)} · ${Math.round(inf.triangles / 1000)}k ${W('Dreiecke', 'tris')} · ${inf.calls} ${W('Aufrufe', 'calls')}<br>` + (L2 ? `<i>${W('Messung läuft', 'measuring')}: ${L2.st[Math.min(L2.i, L2.st.length - 1)][0]} (${L2.i + 1}/${L2.st.length})</i>` : `<button>${W('Messung starten (13 s)', 'Run test (13 s)')}</button>`); if (perfEl._h !== h) { perfEl._h = h; perfEl.innerHTML = h; } PERF.n = 0; PERF.t = 0; PERF.cpu = 0; PERF.max = 0; }
+}
 function bild(jetzt) {
-  requestAnimationFrame(bild);
+  requestAnimationFrame(bild); const pf0 = performance.now();
   const dt = Math.min(.1, (jetzt - letzte) / 1000); letzte = jetzt; S.zeit += dt;
   if (G.setzeSektor) G.setzeSektor.sperr = opLauf(); spHud();
-  if (G.aufloesung) G.aufloesung((jetzt - (bild.vor || jetzt)) / 1000); bild.vor = jetzt;
+  if (G.aufloesung && !(PERF.lauf && PERF.lauf.fest)) G.aufloesung((jetzt - (bild.vor || jetzt)) / 1000); perfTick(pf0, jetzt - (bild.vor || jetzt)); bild.vor = jetzt;
   const pad = gamepad(dt), modus = kamModus();
   if (S.hinweisT > 0) { S.hinweisT -= dt; if (S.hinweisT <= 0) zeig($('hinweis'), false); }
   let flare = 0;
@@ -1026,6 +1049,7 @@ function bild(jetzt) {
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   kamera(dt, modus); visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
   if ($('blind').hidden) G.renderer.render(G.szene, G.kamera);
+  PERF.cpuVor = performance.now() - pf0;
 }
 
 // ---------------------------------------------------------------- Start
@@ -1037,6 +1061,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.43.3', 'Leistungsmessung', 'Performance test', ['Im Menü „Leistung: an“ schalten: Im Spiel steht dann links die Anzeige (Bilder je Sekunde, Zeit je Bild, Auflösung, Dreiecke).', '„Messung starten“ prüft 13 Sekunden lang vier Auflösungen und zeigt einen Text zum Kopieren.', 'Die automatische Auflösung zielt jetzt auf 60 Bilder je Sekunde.'], ['Switch “Perf: on” in the menu: in a match the display sits on the left (frames per second, frame time, resolution, triangles).', '“Run test” checks four resolutions for 13 seconds and shows a text to copy.', 'Automatic resolution now aims for 60 frames per second.']],
   ['0.43.2', 'Spind und Waffentisch repariert', 'Locker and weapon table fixed', ['Die Auswahl im Spind und am Waffentisch ist wieder da.', 'Figur und Waffe stehen in der freien Fläche neben oder über dem Menü, im Hoch- und Querformat.', 'Blick durchs Visier: nach oben und unten schauen geht jetzt.', 'Kleinere Kopier-Knöpfe in der Lobby.'], ['The selection in the locker and at the weapon table is back.', 'Figure and weapon sit in the free area beside or above the menu, portrait and landscape.', 'Looking through the scope: you can now look up and down.', 'Smaller copy buttons in the lobby.']],
   ['0.43.1', 'Lagekarte des Snipers', 'Sniper prep map', ['Überwachte Bereiche sind orange mit Augen-Muster, das Sperrgebiet rot mit Kreuzen und beschriftet wie die anderen.', 'Fehler behoben: Ein Tipp setzte ein Gebiet und nahm es gleich wieder weg.', 'In der Vorbereitung bleibt alles änderbar, bis die Zeit um ist: Gebiete, Minen, Melder, Scheinwerfer.', 'Lagekarte zoomen: zwei Finger, Mausrad oder + / −, mit dem Finger verschieben.'], ['Watched areas are orange with an eye pattern, the no-go area red with crosses and labelled like the others.', 'Fixed: one tap placed an area and removed it again.', 'During prep everything stays editable until time is up: areas, mines, sensors, spotlights.', 'Zoom the prep map: two fingers, wheel or + / −, drag to pan.']],
   ['0.43.0', 'Abseilen, Landepunkte, Vorbereitung änderbar', 'Fast-roping, landing points, editable prep', ['Operation: Der Sniper kann bis zum Absetzen der Trupps alles umstellen – Mine antippen = aufnehmen, in ein überwachtes Gebiet tippen = aufheben, Melder antippen = entfernen, Scheinwerfer beliebig oft versetzen.', 'Angreifer: drei feste Landepunkte, jede Partie woanders und immer aus drei Richtungen. Landepunkt antippen = Trupp wählen, änderbar bis „Bereit“ und Abflug.', 'Neuer Transporthubschrauber; die Trupps seilen sich ab statt mit dem Fallschirm zu springen.', 'Neu: Stufen und Dienstgrade. Jede beendete Partie bringt XP (40 plus 10 je Punkt), vom Schützen bis zum General. Zu sehen im Menü und am Ende der Partie.', 'Sniper-Wunsch: Jeder kann sich melden, in der Spielerliste steht „WILL SNIPER“, gelost wird unter den Gemeldeten (wer zuletzt dran war, setzt aus).', 'Eigene Anleitung für den Spotter-Modus. Lobby auf dem Handy kompakter, mehr Abstand zwischen den Abschnitten.', 'Der Lobby-Code ist jetzt eine Koordinate im Meldegitter, z. B. „32U NB 48 21“. Alte Codes funktionieren weiter.', 'Lobby: „Link kopieren“ steht neben „Code kopieren“; Hinweis „Mindestens 2 Spieler“ in Rot; Anleitung direkt unter dem Spielmodus; „↺ Standard“ setzt die Regeln zurück; der Titel zeigt statt des Codes die Datum-Zeit-Gruppe der Lobby.', 'Dieser „Was ist neu“-Knopf.'], ['Operation: until the squads are dropped the sniper can rearrange everything – tap a mine to pick it up, tap inside a watched area to remove it, tap a sensor to remove it, move spotlights as often as you like.', 'Attackers: three fixed landing points, different every match and always from three directions. Tap a landing point = choose squad, changeable until “Ready” and take-off.', 'New transport helicopter; squads fast-rope down instead of parachuting.', 'New: levels and ranks. Every finished match gives XP (40 plus 10 per point), from Private to General. Shown in the menu and at the end of a match.', 'Sniper wish: anyone can volunteer, the player list shows “WANTS SNIPER”, the draw is among volunteers (the last sniper sits out).', 'Separate guide for Spotter mode. Lobby more compact on phones, more space between sections.', 'The lobby code is now a grid coordinate, e.g. “32U NB 48 21”. Old codes still work.', 'Lobby: “Copy link” sits next to “Copy code”; the “At least 2 players” notice is red; guide right below the game mode; “↺ Defaults” resets the rules; the title shows the lobby date-time group instead of the code.', 'This “What’s new” button.']],
@@ -1049,6 +1074,7 @@ function neuZeig() { const de = sprache === 'de';
   $('neuBox').innerHTML = `<div class="karte"><h2>${W('WAS IST NEU', "WHAT'S NEW")}</h2><div class="liste">${NEUES.map(n => `<section><h3><b>V${n[0]}</b> ${esc(de ? n[1] : n[2])}</h3><ul>${(de ? n[3] : n[4]).map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`).join('')}</div><button id="neuZu" class="voll">${W('Schließen', 'Close')}</button></div>`;
   zeig($('neuBox'), true); speicher.set('st_neu', NEUES[0][0]); $('neuKn').classList.remove('frisch'); }
 $('neuKn').onclick = () => { ton.klick(); neuZeig(); };
+$('perfKn').onclick = () => { PERF.an = !PERF.an; speicher.set('st_perf', PERF.an ? '1' : '0'); texte(); ton.klick(); if (PERF.an) hinweisLobby(W('Leistungsanzeige an: Im Spiel links „Messung starten“ antippen.', 'Performance display on: in a match tap “Run test” on the left.')); };
 $('neuBox').addEventListener('click', e => { if (e.target === $('neuBox') || e.target.id === 'neuZu') { zeig($('neuBox'), false); ton.klick(); } });
 $('sprache').onclick = () => { sprache = sprache === 'de' ? 'en' : 'de'; speicher.set('st_sprache', sprache); texte(); };
 $('spielen').onclick = () => starte(codeRein($('code').value || param.get('r') || ''));

@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.43.2';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.43.3';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -412,7 +412,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     laserPunkt.visible = treffer < 320; laserPunkt.position.set(x0 + laserR.x * treffer, y0 + laserR.y * treffer + .05, z0 + laserR.z * treffer); const dk = kamera.position.distanceTo(laserPunkt.position); laserPunkt.scale.setScalar(Math.max(.22, dk * .012) * (.9 + .1 * Math.sin(zeitU.value * 31))); }
   /* Auflösung folgt der Bildrate: ruckelt es, wird feiner gerechnet erst wieder, wenn Luft ist. */
   const prGrob = matchMedia("(pointer:coarse)").matches; let prJetzt = Math.min(window.devicePixelRatio || 1, prGrob ? 1.3 : 2), prMs = 16, prT = 0; renderer.setPixelRatio(prJetzt);
-  function aufloesung(dt) { if (dt >= .1) return; prMs += (dt * 1000 - prMs) * .08; prT += dt; if (prT < 1.2) return; prT = 0; const max = Math.min(window.devicePixelRatio || 1, 2), min = prGrob ? .7 : 1; let n = prJetzt; if (prMs > 26) n -= .2; else if (prMs > 21) n -= .1; else if (prMs < 17.5 && n < max) n += .05; n = Math.max(min, Math.min(max, n)); if (Math.abs(n - prJetzt) > .01) { prJetzt = n; renderer.setPixelRatio(n); groesse(); } }
+  function aufloesung(dt) { if (dt >= .1) return; prMs += (dt * 1000 - prMs) * .08; prT += dt; if (prT < 1.2) return; prT = 0; const max = Math.min(window.devicePixelRatio || 1, 2), min = prGrob ? .7 : 1; let n = prJetzt; if (prMs > 24) n -= .2; else if (prMs > 18.6) n -= .1; else if (prMs < 17.2 && n < max) n += .05; /* Ziel: 60 Bilder je Sekunde (16,7 ms) */ n = Math.max(min, Math.min(max, n)); if (Math.abs(n - prJetzt) > .01) { prJetzt = n; renderer.setPixelRatio(n); groesse(); } }
   function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();
   let durchAlt = false;

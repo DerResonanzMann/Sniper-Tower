@@ -354,6 +354,12 @@ ul.liste li{border-color:var(--linie)}
 #lCodeZeile b{letter-spacing:.1em !important;white-space:nowrap}
 #kzKn{display:flex;gap:6px;justify-content:center;margin-top:-2px}#kzKn[hidden]{display:none}#kzKn button{font:700 13px ui-monospace,Menlo,monospace;padding:5px 12px;min-width:44px;width:auto;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;letter-spacing:.04em}
 #lCodeZeile button{flex:0 0 auto !important;padding:5px 9px !important;font-size:11px !important;letter-spacing:.04em;clip-path:none}#lCodeZeile #lCodeKopie{margin-left:auto !important}#lCodeZeile b{flex:0 1 auto !important}
+#perfKn{zoom:var(--z,1);position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 122px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}#perfKn.an{border-color:#58d68d;color:#58d68d}
+@media (orientation:landscape) and (max-height:620px){#perfKn{top:auto !important;bottom:max(8px,env(safe-area-inset-bottom));right:auto !important;left:calc(max(10px,env(safe-area-inset-left)) + 118px)}}
+#perf{position:fixed;left:max(6px,env(safe-area-inset-left));top:44%;z-index:9;background:rgba(6,8,9,.78);border-left:3px solid #58d68d;padding:4px 7px;font:600 10px ui-monospace,Menlo,Consolas,monospace;color:#cfe3d6;line-height:1.45;pointer-events:none;max-width:70vw}#perf[hidden]{display:none}#perf b{color:#58d68d;font-size:12px}#perf i{color:#ffb300;font-style:normal}
+#perf button{pointer-events:auto;margin-top:3px;font:700 10px ui-monospace,Menlo,monospace;padding:5px 8px;background:#14181b;color:#58d68d;border:1px solid #58d68d;clip-path:none;box-shadow:none;min-width:0;width:auto;letter-spacing:.03em}
+#perfBox{position:fixed;inset:0;z-index:60;background:rgba(4,6,7,.86);display:flex;align-items:center;justify-content:center;padding:14px}#perfBox[hidden]{display:none}#perfBox .karte{width:min(720px,100%);max-height:100%;overflow:auto}#perfBox h2{margin:0 0 8px;font-size:16px;letter-spacing:.14em}
+#perfBox pre{white-space:pre-wrap;word-break:break-word;font:500 11.5px ui-monospace,Menlo,Consolas,monospace;line-height:1.5;color:#dfe7ea;background:#07090a;border:1px solid #3a4349;padding:9px;margin:0;user-select:all;-webkit-user-select:all}#perfBox p{font-size:12px;color:var(--leise);margin:8px 0}
 #lStartInfo.rot{color:#ff5a4d;font-weight:700;border-left:3px solid #e5372b;padding-left:9px}
 #lStart{font-size:20px;padding:16px 34px;min-width:min(320px,100%)}
 #lListe{max-height:46vh;overflow-y:auto}
@@ -549,8 +555,9 @@ ul.liste li{border-color:var(--linie)}
 <button id="sprache" class="zweit">EN</button>
 <button id="scharf" class="zweit"></button>
 <button id="neuKn" class="zweit"></button>
+<button id="perfKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.43.2"></script>
+<script type="module" src="./spiel.js?v=0.43.3"></script>
 </body>
 </html>
