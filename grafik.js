@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.38.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.39.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -44,7 +44,7 @@ function bueschelGeo() {
 }
 
 export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
-  const KT = karte, renderer = rendererAlt || new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const KT = karte, renderer = rendererAlt || new THREE.WebGLRenderer({ canvas, antialias: !(typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches), powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
@@ -280,16 +280,16 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
       const g = r * (haupt ? .15 : .11); s.scale.set(g, g / 2, 1); s.position.set(x, hoehe(x, z) + 2 + g / 4, z); ueber.add(s); richtSchilder.push(s);
     }
   }
-  const keilMat = new THREE.MeshBasicMaterial({ color: 0xe2452f, transparent: true, opacity: .42, depthTest: false, side: THREE.DoubleSide });
+  const keilMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: .42, depthTest: false, side: THREE.DoubleSide });
   let keil = null, pfaehle = null;
   function setzeSektor(sek, nurVorschau = false, sek2 = null, sek3 = null, sek4 = null) {
     if (keil) { ueber.remove(keil); keil.geometry.dispose(); keil = null; }
     if (pfaehle) { szene.remove(pfaehle); pfaehle.dispose(); pfaehle = null; }
     if (!nurVorschau) { faerbeBoden(sek, sek2); sektU.value.set(sek == null ? -99 : sek, sek2 == null ? -99 : sek2, K.SEK / 2); sektU2.value.set(sek3 == null ? -99 : sek3, sek4 == null ? -99 : sek4); }
     const alle = [sek, sek2, sek3, sek4].filter(x => x != null); if (!alle.length) return;
-    const v = [], idx = [], n = 16;
-    for (const se of alle) { const o = v.length / 3; v.push(0, 2.5, 0); for (let i = 0; i <= n; i++) { const a = se - K.SEK / 2 + K.SEK * i / n; v.push(K.R * Math.cos(a), 2.5, K.R * Math.sin(a)); if (i) idx.push(o, o + i, o + i + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx);
+    const v = [], idx = [], n = 16, fb = [], sperrSet = setzeSektor.sperr ? [sek3, sek4].filter(x => x != null) : [];
+    for (const se of alle) { const o = v.length / 3, f = sperrSet.includes(se) && se !== sek && se !== sek2 ? [.49, .3, 1] : [.886, .27, .184]; for (let i = 0; i <= n + 1; i++) fb.push(f[0], f[1], f[2]); v.push(0, 2.5, 0); for (let i = 0; i <= n; i++) { const a = se - K.SEK / 2 + K.SEK * i / n; v.push(K.R * Math.cos(a), 2.5, K.R * Math.sin(a)); if (i) idx.push(o, o + i, o + i + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fb, 3)); g.setIndex(idx);
     keil = new THREE.Mesh(g, keilMat); keil.renderOrder = 4; keil.visible = keilAn; ueber.add(keil);
     if (nurVorschau) return;
     const je = Math.floor((K.R - K.INNEN) / 3) + 1, anz = 2 * je * alle.length; pfaehle = new THREE.InstancedMesh(new THREE.BoxGeometry(.1, 1.5, .1), new THREE.MeshLambertMaterial({ color: 0xd8402c }), anz);
@@ -410,6 +410,9 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     const p = laserGeo.attributes.position; p.setXYZ(0, x0, y0, z0); p.setXYZ(1, x0 + laserR.x * treffer, y0 + laserR.y * treffer, z0 + laserR.z * treffer); p.needsUpdate = true;
     laserStrahl.position.set(x0, y0, z0); laserStrahl.lookAt(laserV.set(x0 + laserR.x, y0 + laserR.y, z0 + laserR.z)); laserStrahl.scale.set(1, 1, treffer);
     laserPunkt.visible = treffer < 320; laserPunkt.position.set(x0 + laserR.x * treffer, y0 + laserR.y * treffer + .05, z0 + laserR.z * treffer); const dk = kamera.position.distanceTo(laserPunkt.position); laserPunkt.scale.setScalar(Math.max(.22, dk * .012) * (.9 + .1 * Math.sin(zeitU.value * 31))); }
+  /* Auflösung folgt der Bildrate: ruckelt es, wird feiner gerechnet erst wieder, wenn Luft ist. */
+  const prGrob = matchMedia("(pointer:coarse)").matches; let prJetzt = Math.min(window.devicePixelRatio || 1, prGrob ? 1.3 : 2), prMs = 16, prT = 0; renderer.setPixelRatio(prJetzt);
+  function aufloesung(dt) { if (dt >= .1) return; prMs += (dt * 1000 - prMs) * .08; prT += dt; if (prT < 1.2) return; prT = 0; const max = Math.min(window.devicePixelRatio || 1, 2), min = prGrob ? .7 : 1; let n = prJetzt; if (prMs > 26) n -= .2; else if (prMs > 21) n -= .1; else if (prMs < 17.5 && n < max) n += .05; n = Math.max(min, Math.min(max, n)); if (Math.abs(n - prJetzt) > .01) { prJetzt = n; renderer.setPixelRatio(n); groesse(); } }
   function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();
   let durchAlt = false;
@@ -616,7 +619,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     akt.geometry.attributes.position.needsUpdate = true;
   }
   const vW = new THREE.Vector3();
-  return { setzeLaser, schuetzenAuge, vogelSchreck, setzeEigenlicht, glimm, setzeNass, setzeLichter, setzeMauer, setzeWetter, setzeTageszeit, _n: { spurShader, deckeNeu, deckeTick, halmTick, wolkeU, turmHolz: [holz, holz2], sackM: sackStoff, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { aufloesung, setzeLaser, schuetzenAuge, vogelSchreck, setzeEigenlicht, glimm, setzeNass, setzeLichter, setzeMauer, setzeWetter, setzeTageszeit, _n: { spurShader, deckeNeu, deckeTick, halmTick, wolkeU, turmHolz: [holz, holz2], sackM: sackStoff, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur

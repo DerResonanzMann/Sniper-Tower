@@ -1,8 +1,8 @@
 // Sniper Tower – Modus „Operation", Teil 2: Unterstützung des Snipers (Mörser, Patrouillen, Helikopter), Pistole und Messer der Angreifer, Sturm auf den Turm
-import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.38.0';
-import { OP, imQuadrant } from './einsatz.js?v=0.38.0';
+import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.39.0';
+import { OP, imQuadrant } from './einsatz.js?v=0.39.0';
 
-export const OP2 = { MOERSER: 3, MOERSER_PAUSE: 40, STREUUNG: 13, PATROUILLEN: 2, SOLDATEN: 4, HELI_T: 90, HELI_R: 10, PISTOLE: 12, STURM_T: 10, LEICHE_R: 7 };
+export const OP2 = { MOERSER: 2, MOERSER_PAUSE: 40, STREUUNG: 13, PATROUILLEN: 2, SOLDATEN: 4, HELI_T: 90, HELI_R: 10, PISTOLE: 12, STURM_T: 10, LEICHE_R: 7 };
 const ab = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const heliRinge = () => [OP.RW + 12, (OP.RW + K.R) / 2, K.R - 12];
 
@@ -36,8 +36,12 @@ Object.assign(Partie.prototype, {
       case 'medic': { const t = m.tr | 0; if (sn || t < 0 || t > 2 || !p.lebt || p.wund > 0 || p.tr === t || op.medN <= 0 || !this.opTruppUnten(t) || op.med.some(q => q.tr === t)) return;
         const L = this.schleicher().filter(q => q.tr === t), mx = L.reduce((a, q) => a + q.x, 0) / L.length, mz = L.reduce((a, q) => a + q.z, 0) / L.length, r = Math.hypot(mx, mz) || 1, rr = klemme(r, OP.RW + 6, K.R - 3), tx = mx * rr / r, tz = mz * rr / r, a = Math.atan2(tz, tx);
         op.medN--; op.med.push({ tr: t, x: Math.cos(a) * (K.R + 22), z: Math.sin(a) * (K.R + 22), tx, tz, rot: 0, da: false, t: 26, n: 0 }); this.sende(null, { t: 'opMedic', tr: t, x: +tx.toFixed(1), z: +tz.toFixed(1), von: id }); break; }
-      case 'moerser': { const x = +m.x, z = +m.z, r = Math.hypot(x, z); if (!sn || !isFinite(r) || r > K.R || op.mo <= 0 || op.moT > 0) return; if (this.opGestoert()) { this.sende(id, { t: 'opGestoert' }); return; }
-        op.mo--; op.moT = OP2.MOERSER_PAUSE; for (let i = 0; i < 3; i++) { const a = this.Z() * 6.2832, d = Math.sqrt(this.Z()) * OP2.STREUUNG; op.gr.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, t: 5 + i * 1.3 + this.Z() * .5, pf: false }); }
+      case 'moerser': { if (!sn || op.mo <= 0 || op.moT > 0) return;
+        const roh = Array.isArray(m.p) ? m.p.slice(0, 4) : [[m.x, m.z]], zl = []; for (const q of roh) { const qx = +(q && q[0]), qz = +(q && q[1]); if (isFinite(qx) && isFinite(qz) && Math.hypot(qx, qz) <= K.R) zl.push([qx, qz]); } if (!zl.length) return;
+        if (this.opGestoert()) { this.sende(id, { t: 'opGestoert' }); return; }
+        /* 12 Granaten in vier Salven zu je drei, reihum auf die Ziele verteilt, mit unregelmäßigen Pausen */
+        op.mo--; op.moT = OP2.MOERSER_PAUSE; let t = 5; for (let sa = 0; sa < 4; sa++) { const zq = zl[sa % zl.length]; let tt = t; for (let i = 0; i < 3; i++) { const a = this.Z() * 6.2832, d = Math.sqrt(this.Z()) * OP2.STREUUNG; op.gr.push({ x: zq[0] + Math.cos(a) * d, z: zq[1] + Math.sin(a) * d, t: tt, pf: false }); tt += .35 + this.Z() * .9; } t = tt + 1.8 + this.Z() * 3.6; }
+        const x = zl[0][0], z = zl[0][1];
         this.sende(id, { t: 'opMoerserRuf', x, z }); break; }
       case 'patrouille': { const x = +m.x, z = +m.z, r = Math.hypot(x, z); if (!sn || !isFinite(r) || op.paN <= 0) return; if (this.opGestoert()) { this.sende(id, { t: 'opGestoert' }); return; }
         const rr = klemme(r, OP.RW + 9, K.R - 6), f = rr / (r || 1), tx = x * f, tz = z * f, a = Math.atan2(tz, tx);

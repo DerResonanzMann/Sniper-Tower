@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.38.0';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.39.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -84,7 +84,7 @@ Object.assign(Partie.prototype, {
     const op = this.op, sn = this.sp.get(this.sniper), menschen = this.schleicher().filter(p => !p.bot);
     this.t -= dt;
     if (sn && sn.bot && !op.vorDa && this.t < OP.T_VOR - 2) { op.vorDa = true; this.opBotVor(); }
-    if (sn && sn.bot && menschen.every(p => p.spawn) && this.t > 6) this.t = menschen.length ? 6 : 2.5;
+    if (sn && sn.bot && menschen.every(p => p.spawn) && this.t > 16) this.t = menschen.length ? 16 : 2.5;
     for (const t of [0, 1, 2]) if (!op.sp[t] && this.schleicher().some(p => p.tr === t) && !this.schleicher().some(p => p.tr === t && !p.bot)) this.opBotStart(t);
     if (this.t <= 0) this.opEinsatz();
   },
