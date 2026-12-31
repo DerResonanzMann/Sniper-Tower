@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.51.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.51.1';
-import { ton } from './ton.js?v=0.51.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.51.1';
-import { sauberOp2 } from './einsatz2.js?v=0.51.1';
-import { sauberSx, SPOT } from './spotter.js?v=0.51.1';
-import { baueOpUI } from './opui.js?v=0.51.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.51.1';
-import { baueVerlauf } from './verlauf.js?v=0.51.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.51.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.51.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.52.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.52.0';
+import { ton } from './ton.js?v=0.52.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.52.0';
+import { sauberOp2 } from './einsatz2.js?v=0.52.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.52.0';
+import { baueOpUI } from './opui.js?v=0.52.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.52.0';
+import { baueVerlauf } from './verlauf.js?v=0.52.0';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.52.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.52.0';
 
-export const VERSION = '0.51.1';
+export const VERSION = '0.52.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -414,7 +414,7 @@ function endeNeu() {
 let vorschau = null, gewehr = null;
 function vorschauNeu(cfg = profil.anzug) {
   const sichtbar = vorschau ? vorschau.grp.visible : false; if (vorschau) { G.szene.remove(vorschau.grp); vorschau.weg(); }
-  vorschau = neueFigur(5, cfg); vorschau.grp.position.set(0, K.TURM + .08, 0); vorschau.grp.visible = sichtbar; G.szene.add(vorschau.grp);
+  vorschau = neueFigur(5, cfg); vorschau.grp.position.set(0, K.TURM + .08, 0); vorschau.grp.visible = sichtbar; G.szene.add(vorschau.grp); window.__vfig = vorschau; /* für Testmessungen der Haltung */
 }
 let gewehrNr = 0;
 function gewehrNeu(wcfg = profil.waffe) {
@@ -786,7 +786,7 @@ function kamera(dt, modus) {
   if (modus === 'laden') {
     if (S.laden === 'anzug') {
       const px = 0, pz = 0, py = K.TURM + .08, hy = S.liegend ? .3 : .95, d = S.liegend ? 3.3 : 3.6;
-      vorschau.grp.visible = true; vorschau.haltung(S.liegend ? 0 : 2); vorschau.animiere(dt, S.liegend ? .9 : 0);
+      vorschau.grp.visible = true; vorschau.haltung(window.__vh ?? (S.liegend ? 0 : 2)); vorschau.animiere(window.__vdt ?? dt, window.__vv ?? (S.liegend ? .9 : 0)); /* __vh/__vv/__vdt: Haltung und Tempo für Testbilder */
       vorschau.grp.rotation.y = S.liegend ? .8 : 0; k.position.set(px + Math.cos(S.uYaw) * d, py + hy + (S.liegend ? 1.7 : .5), pz + Math.sin(S.uYaw) * d); k.lookAt(px, py + hy, pz); fov = 45;
     } else {
       const sc = G._n.schuetze, sm = schuetzenModell; sc.position.x = sc.position.z = 0;
@@ -953,12 +953,12 @@ function hud(modus) {
 let letzte = performance.now(), letzterPiep = 0, fpsN = 0, fpsT = 0, pxStufe = 0;
 /* Einstellungen: ein Zahnrad im Hauptmenü bündelt Sprache, Grafik, Blick-Empfindlichkeit, Lautstärke und Leistungsanzeige */
 const EINST = { maus: klemme(+(speicher.get('st_maus') || 1) || 1, .2, 3), laut: klemme(+(speicher.get('st_laut') ?? .8), 0, 1), aufl: ['auto', 'hoch', 'mittel', 'niedrig'].includes(speicher.get('st_aufl')) ? speicher.get('st_aufl') : 'auto' };
-/* Handy: keine wechselnde Auflösung mehr – fest das 1,25-Fache, die Bildrate holt die Szene selbst */ const auflFest = () => EINST.aufl === 'auto' ? (TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : 0) : EINST.aufl === 'hoch' ? Math.min(window.devicePixelRatio || 1, 2) : EINST.aufl === 'mittel' ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.3 : 1) : .7;
+/* Handy: keine wechselnde Auflösung mehr – fest das 1,25-Fache, die Bildrate holt die Szene selbst */ const auflFest = () => EINST.aufl === 'auto' ? (TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : 0) : EINST.aufl === 'hoch' ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.6 : 2) : EINST.aufl === 'mittel' ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.3 : 1) : .7;
 const einstBox = document.createElement('div'); einstBox.id = 'einstBox'; einstBox.hidden = true; document.body.appendChild(einstBox);
 function einstZeig() { const kn = (k, v, t, an) => `<button data-k="${k}" data-v="${v}" class="${an ? 'an' : ''}">${t}</button>`, zeile = (titel, inhalt, hilfe) => `<div class="ez"><span>${titel}${hilfe ? `<small>${hilfe}</small>` : ''}</span><div>${inhalt}</div></div>`;
   einstBox.innerHTML = `<div class="karte"><h2>${W('EINSTELLUNGEN', 'SETTINGS')}</h2>` +
     zeile(W('Sprache', 'Language'), kn('spr', 'de', 'Deutsch', sprache === 'de') + kn('spr', 'en', 'English', sprache === 'en')) +
-    zeile(W('Auflösung', 'Resolution'), kn('aufl', 'auto', W('Automatik', 'Auto'), EINST.aufl === 'auto') + kn('aufl', 'hoch', W('Hoch', 'High'), EINST.aufl === 'hoch') + kn('aufl', 'mittel', W('Mittel', 'Medium'), EINST.aufl === 'mittel') + kn('aufl', 'niedrig', W('Niedrig', 'Low'), EINST.aufl === 'niedrig'), W('Automatik hält 60 Bilder je Sekunde, wenn das Gerät es schafft', 'Auto holds 60 fps if the device can')) +
+    zeile(W('Auflösung', 'Resolution'), kn('aufl', 'auto', TOUCH ? W('Standard', 'Default') : W('Automatik', 'Auto'), EINST.aufl === 'auto') + kn('aufl', 'hoch', W('Hoch', 'High'), EINST.aufl === 'hoch') + kn('aufl', 'mittel', W('Mittel', 'Medium'), EINST.aufl === 'mittel') + kn('aufl', 'niedrig', W('Niedrig', 'Low'), EINST.aufl === 'niedrig'), W('Automatik hält 60 Bilder je Sekunde, wenn das Gerät es schafft', 'Auto holds 60 fps if the device can')) +
     zeile(W('Texturen', 'Textures'), (TOUCH ? '' : kn('tex', '2', '4K', tex4k())) + kn('tex', '1', W('Scharf', 'Sharp'), scharfAn() && !tex4k()) + kn('tex', '0', W('Sparsam', 'Light'), !scharfAn()), W('gilt ab der nächsten geladenen Karte', 'applies from the next map load')) +
     zeile(W('Blick-Empfindlichkeit', 'Look sensitivity'), `<input type="range" data-k="maus" min="0.2" max="3" step="0.05" value="${EINST.maus}"><b id="eMausW">${EINST.maus.toFixed(2)}×</b>`, W('Maus und Finger', 'mouse and touch')) +
     zeile(W('Lautstärke', 'Volume'), `<input type="range" data-k="laut" min="0" max="1" step="0.05" value="${EINST.laut}"><b id="eLautW">${Math.round(EINST.laut * 100)} %</b>`) +
@@ -973,7 +973,7 @@ einstBox.addEventListener('input', e => { const k = e.target.dataset && e.target
 const PERF = { an: speicher.get('st_perf') !== '0', n: 0, t: 0, cpu: 0, max: 0, lauf: null, cpuVor: 0 };
 const perfEl = document.createElement('div'); perfEl.id = 'perf'; perfEl.hidden = true; document.body.appendChild(perfEl);
 const perfBox = document.createElement('div'); perfBox.id = 'perfBox'; perfBox.hidden = true; document.body.appendChild(perfBox);
-function perfStart() { if (PERF.lauf) return; const dpr = Math.min(window.devicePixelRatio || 1, 2), jetzt = G.renderer.getPixelRatio(); PERF.lauf = { i: -1, alt: jetzt, st: [[W('Automatik', 'auto'), null, 4], ['×1.0', 1, 3], ['×0.7', .7, 3], ['×' + dpr.toFixed(1) + W(' (voll)', ' (full)'), dpr, 3]], erg: [], ms: [], cpu: 0, t: 0, fest: false }; perfWeiter(); }
+function perfStart() { if (PERF.lauf) return; const dpr = Math.min(window.devicePixelRatio || 1, 2), jetzt = G.renderer.getPixelRatio(); PERF.lauf = { i: -1, alt: jetzt, st: [[W('Eingestellt: ', 'Set: ') + ({ auto: TOUCH ? W('Standard', 'default') : W('Automatik', 'auto'), hoch: W('Hoch', 'high'), mittel: W('Mittel', 'medium'), niedrig: W('Niedrig', 'low') }[EINST.aufl] || EINST.aufl), null, 4], ['×1.0', 1, 3], ['×0.7', .7, 3], ['×' + dpr.toFixed(1) + W(' (voll)', ' (full)'), dpr, 3]], erg: [], ms: [], cpu: 0, t: 0, fest: false }; perfWeiter(); }
 function perfWeiter() { const L = PERF.lauf; if (L.i >= 0) { const v = L.ms.slice().sort((a, b) => a - b), n = v.length || 1, mit = v.reduce((a, b) => a + b, 0) / n, p95 = v[Math.min(n - 1, Math.floor(n * .95))] || 0, inf = G.renderer.info.render; L.erg.push({ name: L.st[L.i][0], pr: G.renderer.getPixelRatio(), fps: 1000 / (mit || 1), mit, p95, max: v[n - 1] || 0, cpu: L.cpu / n, tri: inf.triangles, calls: inf.calls }); }
   L.i++; L.ms = []; L.cpu = 0; L.t = -.8; // die ersten 0,8 s jeder Stufe zählen nicht (Einschwingen)
   if (L.i >= L.st.length) { G.pixel(L.alt); PERF.lauf = null; perfErgebnis(L.erg); return; } const pr = L.st[L.i][1]; L.fest = pr != null; L.dauer = L.st[L.i][2]; if (pr != null) G.pixel(pr); }
@@ -1104,6 +1104,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.52.0', 'Handy schneller, Spur überall, Lauf- und Duck-Animation neu', 'Faster on phones, trails everywhere, new run and crouch animation', ['Handy: Das Bodenmuster wird viel billiger gerechnet, die Anzeigen zeichnen ohne Weichzeichner; „Hoch" ist jetzt das 1,6-Fache.', 'Auf jeder Karte bleibt eine flache, eingedrückte Spur zurück – wie im Schnee, nur weniger tief.', 'Rennen und geduckt Schleichen: Beine, Arme und Oberkörper bewegen sich jetzt um die richtige Achse; der Kopf ist aufgerichtet.'], ['Phone: the ground pattern is computed far more cheaply, HUD panels draw without blur; "High" is now 1.6×.', 'Every map keeps a shallow pressed-in trail – like snow, only less deep.', 'Running and crouch-walking: legs, arms and torso now move around the correct axis; the head is raised.']],
   ['0.51.1', 'Hellere Spuren', 'Lighter trails', ['Spuren in Gras, Schlamm und Schnee sind deutlich heller: platt gedrücktes Gras ist gelblich statt fast schwarz, die Bahn am Boden nur leicht erdig.'], ['Trails in grass, mud and snow are much lighter: flattened grass is yellowish instead of almost black, the track on the ground only slightly earthy.']],
   ['0.51.0', 'Handy: feste Auflösung, Bildtafeln in der Übersicht', 'Phone: fixed resolution, billboards in the overview', ['Am Handy wechselt die Auflösung nicht mehr; sie steht fest.', 'In der Übersicht werden Bäume und Sträucher am Handy als Bildtafeln gezeichnet – ein Bruchteil der Dreiecke bei gleichem Aussehen.', 'Am Boden: volle Modelle bis 36 m, dahinter zwei leichtere Stufen; Kleinkram bis 40 m, Sichtweite 105 m.', 'Von der Kulisse außerhalb des Spielfelds steht am Handy nur jeder zweite Baum.'], ['On phones the resolution no longer changes; it is fixed.', 'In the overview trees and shrubs are drawn as billboards on phones – a fraction of the triangles with the same look.', 'On the ground: full models up to 36 m, two lighter levels beyond; clutter up to 40 m, view distance 105 m.', 'Of the scenery outside the play area only every second tree is shown on phones.']],
   ['0.50.2', 'Handy: Auflösung und Übersicht nachgeschärft', 'Phone: resolution and overview refined', ['Die 30-Bilder-Erkennung verlangt jetzt gleichmäßige Bilder; eine überlastete Szene regelt wieder herunter.', 'In der Handy-Übersicht zeigen ferne Bäume nur noch Stamm und wenige große Blattflächen.'], ['The 30 fps detection now requires steady frames; an overloaded scene lowers the resolution again.', 'In the phone overview distant trees show only trunk and a few large leaf cards.']],

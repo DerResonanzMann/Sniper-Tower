@@ -472,6 +472,7 @@ body #blind #kompass,body #blind.wahl #kompass,body #blind.op #kompass{grid-colu
 body #blind #opPerks{margin:6px 0 0;max-width:none;width:100%;grid-template-columns:1fr 1fr;gap:8px}body #blind #opPerks button{font-size:15px;padding:14px 16px}body #blind #opPerks button span{font-size:13.5px;margin-top:5px}body #blind #opPerks .reihe{justify-content:flex-start;font-size:15px;gap:12px;margin-top:6px}body #blind #opPerks .reihe button{padding:12px 26px;font-size:15px}
 #kzKn button{padding:8px 16px;font-size:15px}
 }
+@media (pointer:coarse){#oben,#links,#hinweis,#unten,.karte{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}} /* Handy: kein Weichzeichnen hinter den Anzeigen – das kostet dort jedes Bild Zeit */
 </style>
 </head>
 <body>
@@ -591,6 +592,6 @@ body #blind #opPerks{margin:6px 0 0;max-width:none;width:100%;grid-template-colu
 <button id="einstKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.51.1"></script>
+<script type="module" src="./spiel.js?v=0.52.0"></script>
 </body>
 </html>

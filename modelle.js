@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.51.1';
-import { rng } from './logik.js?v=0.51.1';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.52.0';
+import { rng } from './logik.js?v=0.52.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -273,8 +273,9 @@ export function baueSkinFigur(seed, look) {
   akt.ruhe.timeScale = .4; // ruhiges Atmen
   akt.tod.setLoop(THREE.LoopOnce, 1); akt.tod.clampWhenFinished = true;
   mixer.setTime(R() * 3);
-  const gew = { ruhe: 1, vor: 0, tod: 0, stehen: 0 }; let h0 = 0, tot = false, warTot = false, phi = 0, arbeit = false, aw = 0, at = R() * 6, duck = false, dw = 0;
-  const uArmL = kn('LeftForeArm'), uArmR = kn('RightForeArm'), ruecken = kn('Spine1');
+  const gew = { ruhe: 1, vor: 0, tod: 0, stehen: 0 }; let h0 = 0, tot = false, warTot = false, phi = 0, arbeit = false, aw = 0, at = R() * 6, duck = false, dw = 0; let hockY = 0; const hals = kn('Neck'), kopfK = kn('Head'), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), vA = new THREE.Vector3();
+  const dreh = (b, ang) => { if (!b || !ang) return; b.parent.getWorldQuaternion(qA); grp.getWorldQuaternion(qB); qA.premultiply(qB.invert()); vA.set(-1, 0, 0).applyQuaternion(qA.invert()); qB.setFromAxisAngle(vA, ang); b.quaternion.premultiply(qB); };
+  const kopfP0 = kopfK ? kopfK.position.clone() : null; const uArmL = kn('LeftForeArm'), uArmR = kn('RightForeArm'), ruecken = kn('Spine1');
   const beinL = kn('LeftUpLeg'), beinR = kn('RightUpLeg'), knieL = kn('LeftLeg'), knieR = kn('RightLeg'), armL = kn('LeftArm'), armR = kn('RightArm'), huefte = kn('Hips');
   function animiere(dt, v) {
     const geht = v > .08, ziel = tot ? 'tod' : h0 === 2 || arbeit ? 'stehen' : geht ? 'vor' : 'ruhe', t = Math.min(1, dt * 7);
@@ -283,21 +284,23 @@ export function baueSkinFigur(seed, look) {
     for (const k in gew) { gew[k] += ((k === ziel ? 1 : 0) - gew[k]) * t; akt[k].setEffectiveWeight(gew[k]); }
     akt.vor.timeScale = geht ? Math.max(.6, v / .75) : 1;
     mixer.update(dt);
-    if (h0 === 2 && !tot && geht) { // Sprint: Beine und Arme schwingen über der Standpose
-      phi += v * dt * (2.1 + 1.3 * dw); const s = Math.sin(phi), w = gew.stehen, am = 1 - .45 * dw; /* geduckt: kürzere, schnellere Schritte, die Arme bleiben ruhig */
-      beinL.rotation.x += -s * .95 * w * am; beinR.rotation.x += s * .95 * w * am; knieL.rotation.x += Math.max(0, -s) * 1.1 * w * am + .15 * w; knieR.rotation.x += Math.max(0, s) * 1.1 * w * am + .15 * w;
-      armL.rotation.x += s * .8 * w * (1 - .8 * dw); armR.rotation.x += -s * .8 * w * (1 - .8 * dw); huefte.rotation.x += .18 * w * (1 - dw);
-    }
+    /* Aufrecht soll der Kopf als Kopf zu erkennen sein: Hals etwas länger, Kopf mit Kapuze etwas größer – sonst verschwindet er zwischen den Schultern des Anzugs. */
+    if (kopfK) { const kf = gew.stehen * (tot ? 0 : 1); kopfK.scale.setScalar(1 + .24 * kf); if (kopfP0) kopfK.position.copy(kopfP0).multiplyScalar(1 + .55 * kf); }
+    /* Stehen, Rennen und geduckt Schleichen: Die Gelenke werden um die Querachse der Figur gedreht (nicht um zufällige Knochenachsen) – positive Winkel schwingen nach vorn. */
     dw += ((duck && !tot ? 1 : 0) - dw) * Math.min(1, dt * 6);
-    if (dw > .01) { /* geduckt schleichen: Knie gebeugt, Oberkörper vorgeneigt, Arme vor dem Körper, die Figur sinkt tiefer */
-      const DK = (typeof window !== 'undefined' && window.__duck) || [-.78, 1.35, .42, .3];
-      beinL.rotation.x += DK[0] * dw; beinR.rotation.x += DK[0] * dw; knieL.rotation.x += DK[1] * dw; knieR.rotation.x += DK[1] * dw; huefte.rotation.x += DK[2] * dw; if (ruecken) ruecken.rotation.x += .2 * dw;
-      armL.rotation.x += -.35 * dw; armR.rotation.x += -.35 * dw; if (uArmL) uArmL.rotation.x += -.3 * dw; if (uArmR) uArmR.rotation.x += -.3 * dw; }
+    { const w = gew.stehen * (tot ? 0 : 1) * (1 - aw); if (w > .02) {
+        if (geht) phi += v * dt * (1.75 + 1.4 * dw); const lauf = geht ? Math.min(1, v / 3.2) : 0, s = Math.sin(phi), c = Math.cos(phi), weit = (.66 - .34 * dw) * lauf;
+        const hock = dw, th = .85 * hock, kn0 = 1.3 * hock; /* Hocke: Oberschenkel vor, Unterschenkel zurück – der Fuß bleibt unter der Hüfte */
+        dreh(ruecken, -(.16 * lauf * (1 - hock) + .46 * hock) * w); dreh(hals, (.12 + .2 * hock) * w); dreh(kopfK, (.1 + .16 * hock) * w);
+        dreh(beinL, (th + s * weit) * w); dreh(beinR, (th - s * weit) * w);
+        /* Knie beugt stark, während das Bein nach vorn schwingt (Schwungbein); das Standbein bleibt fast gestreckt */ dreh(knieL, -(kn0 + (.12 + 1.05 * Math.max(0, c)) * lauf * (1 - .5 * hock)) * w); dreh(knieR, -(kn0 + (.12 + 1.05 * Math.max(0, -c)) * lauf * (1 - .5 * hock)) * w);
+        dreh(armL, (-s * .75 * lauf * (1 - hock) + .45 * hock) * w); dreh(armR, (s * .75 * lauf * (1 - hock) + .45 * hock) * w); dreh(uArmL, (.85 * lauf + .7 * hock) * w); dreh(uArmR, (.85 * lauf + .7 * hock) * w);
+        /* Hüfte so weit senken, dass das Standbein den Boden erreicht */ hockY = (-.29 * hock - .8 * (1 - Math.cos(weit * s)) * (1 - .6 * hock)) * w; } else hockY = 0; }
     if (aw > .01) { // kniend arbeiten: Beine angewinkelt, Oberkörper vor, die Hände schrauben und stecken zusammen
       const NK = (typeof window !== 'undefined' && window.__knie) || [-1.05, 2.0, .34, .74], s1 = Math.sin(at * 7.5), s2 = Math.sin(at * 5.1 + 1.3);
       beinL.rotation.x += NK[0] * aw; beinR.rotation.x += (NK[0] + .5) * aw; knieL.rotation.x += NK[1] * aw; knieR.rotation.x += (NK[1] + .25) * aw; huefte.rotation.x += NK[2] * aw; if (ruecken) ruecken.rotation.x += .22 * aw;
       armR.rotation.x += (.35 + s1 * .28) * aw; armL.rotation.x += (.25 + s2 * .22) * aw; if (uArmR) uArmR.rotation.x += (-.2 + s1 * .3) * aw; if (uArmL) uArmL.rotation.z += s2 * .25 * aw;
-      fig.position.y = -NK[3] * aw + Math.abs(s1) * .012 * aw; } else fig.position.y = -((typeof window !== 'undefined' && window.__duck) || [0, 0, 0, .3])[3] * dw;
+      fig.position.y = -NK[3] * aw + Math.abs(s1) * .012 * aw; } else fig.position.y = hockY;
     const lg = (h0 === 0 && !arbeit) || tot; fleck.scale.set(lg ? .85 : .45, lg ? 1.45 : .45, 1); ring.position.y = lg ? .5 : 1.9; ring.rotation.z += dt * 2;
   }
   animiere(0, 0);
