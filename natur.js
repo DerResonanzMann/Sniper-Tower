@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.47.2';
-import { weissTextur } from './modelle.js?v=0.47.2';
+import { K, hoehe, rng } from './logik.js?v=0.48.0';
+import { weissTextur } from './modelle.js?v=0.48.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -75,7 +75,7 @@ async function ladeEf(N, winter) {
 
 // ---- Karte „Dorf": Bäume, Sträucher und Häuser unverändert aus Olivers Bauapp (gebacken, je ein Netz und ein Stoff)
 const BAU_BAUM = { oak: ['eiche_1', 'eiche_2'], birch: ['birke_1', 'birke_2'], maple: ['ahorn_1', 'vogel_1'], pine: ['kiefer_1', 'kiefer_2'], fir: ['tanne_1', 'tanne_2'] };
-const bauStoff = (m, mobil) => { let s = m; if (mobil) { s = new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors, side: m.side, alphaTest: m.alphaTest }); } else { s.envMapIntensity = .5; s.alphaToCoverage = s.alphaTest > 0; } if (s.map) s.map.anisotropy = mobil ? 2 : 8; s.transparent = false; s.depthWrite = true; return s; };
+const bauStoff = (m, mobil) => { let s = m; if (mobil) { s = new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors, side: m.side, alphaTest: m.alphaTest }); } else { s.envMapIntensity = 1; s.alphaToCoverage = s.alphaTest > 0; } if (s.map) s.map.anisotropy = mobil ? 2 : 8; s.transparent = false; s.depthWrite = true; return s; };
 async function bauTeil(datei, mobil, norm) { // erstes Netz der Datei, auf den Boden gestellt; norm: Zielhöhe in Metern, 'radius' oder nichts
   const g = await glb('./modelle/dorf/' + datei + '.glb'); g.scene.updateMatrixWorld(true); let netz = null; g.scene.traverse(o => { if (o.isMesh && !netz) netz = o; }); if (!netz) throw new Error('leer: ' + datei);
   const geo = netz.geometry.clone(); geo.applyMatrix4(netz.matrixWorld); geo.computeBoundingBox(); const b = geo.boundingBox, h = b.max.y - Math.max(0, b.min.y), rad = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;

@@ -1,6 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.47.2';
+import { RoomEnvironment } from './lib/RoomEnvironment.js';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.48.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -46,12 +47,14 @@ function bueschelGeo() {
 export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const KT = karte, renderer = rendererAlt || new THREE.WebGLRenderer({ canvas, antialias: !(typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches), powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   const szene = new THREE.Scene(); szene.background = new THREE.Color(HIMMEL); szene.fog = new THREE.Fog(HIMMEL, 60, 330);
   const kamera = new THREE.PerspectiveCamera(55, 1, .1, 1400); szene.add(kamera);
-  const hemi = new THREE.HemisphereLight(0xd6e8ff, 0x56633a, 1.55); szene.add(hemi);
-  const sonne = new THREE.DirectionalLight(0xffe3b3, 3.1); sonne.position.set(95, 120, 60); szene.add(sonne, sonne.target);
+  /* Licht wie in der Bauapp: warme Sonne, Himmelslicht mit hellem, warmem Boden-Rückschein, weiche Schatten und (am PC) ein Umgebungslicht für alle gebackenen Stoffe */
+  const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x8d7566, 1.5); szene.add(hemi);
+  const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; if (!grobL) { try { const pm = new THREE.PMREMGenerator(renderer); szene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; szene.environmentIntensity = .3; pm.dispose(); } catch (e) { } }
+  const sonne = new THREE.DirectionalLight(0xffe0b4, 3.5); sonne.position.set(95, 120, 60); szene.add(sonne, sonne.target);
   sonne.castShadow = true; sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.intensity = .82; sonne.shadow.bias = -.0006; sonne.shadow.normalBias = .35;
   { const c = sonne.shadow.camera, w = K.R + 12; c.left = -w; c.right = w; c.top = w; c.bottom = -w; c.near = 20; c.far = 340; c.updateProjectionMatrix(); }
   let himmel;
@@ -613,7 +616,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     { const decke = { nebel: 1, regen: .88, gewitter: .94, schneefall: .86, schneesturm: 1, sturm: .88 }[w] || (KT === 'winter' ? .45 : .26), nachtF = tagZeit === 'nacht' ? .16 : tagZeit === 'daemmerung' ? .6 : 1; truebung.visible = decke > 0; truebung.material.opacity = decke; truebung.material.color.setHex({ nebel: KT === 'winter' ? 0xdfe5ea : 0xb9c2c6, regen: 0x7c858c, gewitter: 0x4a5058, schneefall: 0xcdd4da, schneesturm: 0xe6ebf0, sturm: KT === 'steppe' ? 0xb89a6a : 0x8a8f90 }[w] || 0xd4dbe0).multiplyScalar(nachtF); wolkeU.value = w === 'klar' && tagZeit !== 'nacht' ? (KT === 'winter' ? .6 : 1) : 0; }
     { const g0 = K.GR[0], g2 = K.GR[K.GR.length - 2]; wf = { nebel: [2, g2 * 1.8], regen: [30, Math.max(240, g0 * 2.4)], gewitter: [24, Math.max(175, g0 * 2)], schneefall: [34, Math.max(230, g0 * 2.3)], schneesturm: [2, g2 * 1.75], sturm: [14, Math.max(140, g0 * 1.7)] }[w]; } // bei dichtem Nebel und Schneesturm sieht man die zweite Zone am Turm noch etwa halb klar, dahinter verschwindet alles; bei den anderen Wettern reicht die Sicht bis zur Startzone
     wf = wf || (KT === 'winter' ? [18, Math.max(190, K.R * 2.1)] : [16, Math.max(210, K.R * 2.3)]); // auch bei klarem Wetter liegt weicher Dunst in der Ferne // im Winter liegt immer leichter Dunst in der Luft
-    const tf = tagZeit === 'nacht' ? .3 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * (tagZeit === 'nacht' ? Math.max(d, .26) : d); // nachts bleibt ein Rest Streulicht, sonst säuft alles im Schwarz ab himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .1 : tagZeit === 'daemmerung' ? .55 : 1);
+    const tf = tagZeit === 'nacht' ? .3 : tagZeit === 'daemmerung' ? .62 : 1, d = ({ nebel: .85, regen: .62, gewitter: .42, schneefall: .9, schneesturm: .78, sturm: .8 }[w] || 1) * tf; hemiZiel = hemi0 * (tagZeit === 'nacht' ? Math.max(d, .26) : d); if (szene.environment) szene.environmentIntensity = .3 * hemiZiel / hemi0; // nachts bleibt ein Rest Streulicht, sonst säuft alles im Schwarz ab himmelF = (w === 'klar' ? 1 : d / tf * .7) * (tagZeit === 'nacht' ? .1 : tagZeit === 'daemmerung' ? .55 : 1);
     sonne.intensity = sonne0 * (w === 'klar' ? 1 : w === 'schneefall' ? .45 : w === 'sturm' ? .5 : .15) * (tagZeit === 'nacht' ? .18 : tagZeit === 'daemmerung' ? .7 : 1);
     sonne.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x9db4ff) : tagZeit === 'daemmerung' ? new THREE.Color(0xff9a55) : sonneFarbe0); hemi.color.copy(tagZeit === 'nacht' ? new THREE.Color(0x6f8cd0) : tagZeit === 'daemmerung' ? new THREE.Color(0xf0c8a8) : hemiFarbe0);
     windU.value = { nebel: .5, regen: 1.7, gewitter: 3.2, schneefall: 1.2, schneesturm: 3.6, sturm: 3.8 }[w] || 1; windX = { regen: 2, gewitter: 7, schneefall: 1.2, schneesturm: 13, sturm: 0 }[w] || 0; fall = { regen: 24, gewitter: 30, schneefall: 2, schneesturm: 5 }[w] || (KT === 'winter' ? 1.5 : 0); if (KT === 'winter' && !windX) windX = .5;

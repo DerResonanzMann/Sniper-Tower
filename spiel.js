@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.47.2';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.47.2';
-import { ton } from './ton.js?v=0.47.2';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.47.2';
-import { sauberOp2 } from './einsatz2.js?v=0.47.2';
-import { sauberSx, SPOT } from './spotter.js?v=0.47.2';
-import { baueOpUI } from './opui.js?v=0.47.2';
-import { baueOpGrafik } from './opgrafik.js?v=0.47.2';
-import { baueVerlauf } from './verlauf.js?v=0.47.2';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.47.2';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.47.2';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.48.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.48.0';
+import { ton } from './ton.js?v=0.48.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.48.0';
+import { sauberOp2 } from './einsatz2.js?v=0.48.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.48.0';
+import { baueOpUI } from './opui.js?v=0.48.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.48.0';
+import { baueVerlauf } from './verlauf.js?v=0.48.0';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.48.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.48.0';
 
-export const VERSION = '0.47.2';
+export const VERSION = '0.48.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -1104,6 +1104,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.48.0', 'Pflanzen neu aus der Bauapp, Licht wie in der Bauapp', 'Plants re-exported from the build app, lighting like the build app', ['Alle Bäume, Sträucher, Farne, Gräser, Stümpfe und Felsen sind neu aus der aktuellen Bauapp gebacken, mit 256-px-Texturen.', 'Licht nach dem Vorbild der Bauapp: warme Sonne, heller Rückschein vom Boden, weiche Schatten; am PC zusätzlich Umgebungslicht.'], ['All trees, shrubs, ferns, grasses, stumps and rocks are freshly baked from the current build app with 256 px textures.', 'Lighting modelled on the build app: warm sun, bright bounce light from the ground, soft shadows; on PC also environment light.']],
   ['0.47.2', 'Third-Person-Kamera und große Vorbereitung', 'Third-person camera and large preparation screen', ['Die Kamera schaut jetzt wie in einem Third-Person-Spiel über die Schulter nach vorn; die Maus dreht frei nach oben und unten.', 'Blätter und Äste zwischen Kamera und Figur werden ausgeblendet.', 'PC: In der Vorbereitung ist die Lagekarte groß links, Zeit, Werkzeuge, Erklärung und Perks stehen als Spalte rechts.', 'Die Turm-Marke weicht den Anzeigen aus.'], ['The camera now looks forward over the shoulder like a third-person game; the mouse turns freely up and down.', 'Leaves and branches between camera and character are hidden.', 'PC: in preparation the map is large on the left; timer, tools, help and perks form a column on the right.', 'The tower marker keeps clear of the HUD.']],
   ['0.47.1', 'Ducken, freies Zielen, ruhigere Anzeigen', 'Crouch, free aim, calmer markers', ['Operation: geduckt schleichen (Knopf „Ducken" oder V) – schneller als kriechen, aber im Blick des Schützen wird man markiert.', 'Pistole ziehen (Knopf oder F): Blick über die Schulter, frei nach oben und unten zielen; geschossen wird aufs Fadenkreuz.', 'Truppmitglieder: dünne Eckwinkel statt dicker Rahmen, kleine Namen.', 'Kreuz auch an der eigenen Figur, wenn man am Boden liegt; liegt ein ganzer Trupp, bleibt es aus der Ferne groß.', 'Der Fleck unter der Figur ist weg.', 'Das helle Tuch neben den Landepunkten ist weg: dort liegen jetzt eine Kiste und ein Seilbündel.', 'Figuren außerhalb des Bildes oder im Dunst werden weder gezeichnet noch animiert.', 'Handy: Die Grasdecke wird aus großer Höhe gleichmäßig ausgedünnt; Tropfenringe gibt es nur in Bodennähe.'], ['Operation: crouch-walk (button or V), pistol aims freely over the shoulder (button or F), thin corner marks instead of thick squad frames, smaller names, cross on your own downed character, patch under the figure removed.', 'The pale cloth next to the landing points is gone: a crate and a rope coil lie there now.', 'Figures outside the picture or in the haze are neither drawn nor animated.', 'Phone: the grass cover is thinned evenly from high above; rain rings only near the ground.']],
   ['0.47.0', 'Bauapp-Bäume, heller Waldboden, HUD ohne Überlappen', 'Build-app trees, brighter forest floor, HUD without overlap', ['Wald, Steppe und Ruinen nutzen jetzt die Bäume und Sträucher aus der Bauapp; in der Ferne mit weniger Blattflächen.', 'Der Waldboden ist deutlich heller und hat Laub-, Erd- und Moosflecken statt einer schwarzen Fläche.', 'Das Gras bleibt da, wenn man von oben auf die eigene Figur schaut.', 'Der Ghillie-Anzug nimmt die Farben der Karte an.', 'HUD: Felder ordnen sich selbst, nichts überdeckt sich mehr; Sprechblasen weichen aus.', 'Im Spiel: Menü-Knopf mit Einstellungen, HUD anpassen und Lobby verlassen.', 'Handy: Kleinkram am Boden wird nur in der Nähe gezeichnet, die Übersicht kostet deutlich weniger.'], ['Forest, steppe and ruins now use the trees and shrubs from the build app; fewer leaf cards in the distance.', 'The forest floor is much brighter with litter, soil and moss patches.', 'Grass stays when you look down at your own character.', 'The ghillie suit takes on the colours of the map.', 'HUD: panels arrange themselves, nothing overlaps; speech bubbles keep clear.', 'In game: menu button with settings, HUD editor and leave lobby.', 'Phone: ground clutter is only drawn nearby, the overview costs far less.']],
