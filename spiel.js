@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.43.3';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.43.3';
-import { ton } from './ton.js?v=0.43.3';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.43.3';
-import { sauberOp2 } from './einsatz2.js?v=0.43.3';
-import { sauberSx, SPOT } from './spotter.js?v=0.43.3';
-import { baueOpUI } from './opui.js?v=0.43.3';
-import { baueOpGrafik } from './opgrafik.js?v=0.43.3';
-import { baueVerlauf } from './verlauf.js?v=0.43.3';
-import { veredle } from './natur.js?v=0.43.3';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.43.3';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.44.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.44.0';
+import { ton } from './ton.js?v=0.44.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.44.0';
+import { sauberOp2 } from './einsatz2.js?v=0.44.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.44.0';
+import { baueOpUI } from './opui.js?v=0.44.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.44.0';
+import { baueVerlauf } from './verlauf.js?v=0.44.0';
+import { veredle, sektorTeilen } from './natur.js?v=0.44.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.44.0';
 
-export const VERSION = '0.43.3';
+export const VERSION = '0.44.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -339,13 +339,13 @@ function phaseWechsel(alt) {
 function schirm(n) {
   S.schirm = n;
   for (const id of ['menue', 'lobby', 'ende', 'laden', 'server']) zeig($(id), n === id);
-  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue'); zeig($('neuKn'), n === 'menue'); zeig($('perfKn'), n === 'menue'); if (n !== 'menue') zeig($('neuBox'), false); zeig($('ausr'), n === 'menue' || n === 'lobby'); zeig($('ausrMenu'), false);
+  zeig($('hud'), n === 'spiel'); zeig($('sprache'), false); zeig($('scharf'), false); zeig($('perfKn'), false); zeig($('neuKn'), n === 'menue'); zeig($('einstKn'), n === 'menue'); if (n !== 'menue') einstBox.hidden = true; if (n !== 'menue') zeig($('neuBox'), false); zeig($('ausr'), n === 'menue' || n === 'lobby'); zeig($('ausrMenu'), false);
   if (n !== 'spiel') { zeig($('blind'), false); G.setzeFlare(0, 1); if (document.pointerLockElement) document.exitPointerLock(); }
   if (n === 'menue') { txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte); $('mRang').innerHTML = rangHtml(0); }
 }
 function hinweis(s, sek = 2.5) { S.hinweisT = sek; txt($('hinweis'), s); zeig($('hinweis'), true); }
 function texte() {
-  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); txt($('neuKn'), W('Was ist neu', "What's new")); txt($('perfKn'), W('Leistung: ', 'Perf: ') + (PERF.an ? W('an', 'on') : W('aus', 'off'))); $('perfKn').classList.toggle('an', PERF.an); $('neuKn').classList.toggle('frisch', speicher.get('st_neu') !== NEUES[0][0]); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
+  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); txt($('neuKn'), W('Was ist neu', "What's new")); txt($('einstKn'), '⚙ ' + W('Einstellungen', 'Settings')); txt($('perfKn'), W('Leistung: ', 'Perf: ') + (PERF.an ? W('an', 'on') : W('aus', 'off'))); $('perfKn').classList.toggle('an', PERF.an); $('neuKn').classList.toggle('frisch', speicher.get('st_neu') !== NEUES[0][0]); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
   txt($('mUnter'), W('Ein Schütze im Turm. Alle anderen kriechen im Ghillie-Suit durch den Wald. Wer gesehen wird, ist raus.', 'One shooter in the tower. Everyone else crawls through the forest in a ghillie suit. Get spotted and you are out.'));
   $('name').placeholder = W('Dein Name', 'Your name'); $('code').placeholder = W('Koordinaten der Lobby (nur zum Beitreten)', 'Lobby grid (only to join)');
   txt($('spielen'), $('code').value.trim() ? W('Beitreten', 'Join') : W('Spielen', 'Play'));
@@ -682,7 +682,7 @@ cv.addEventListener('mousedown', e => {
   if (e.button === 0) { if (!gefangen && !keinLock && cv.requestPointerLock) { fangeMaus(true); return; } feuer(); if (opLauf()) opui.pistole(); }
 });
 addEventListener('mouseup', e => { if (e.button === 2 && Z && istSniper() && Z.phase === 'sniper') S.zoom = 0; });
-function blick(dx, dy, touch) {
+function blick(dx, dy, touch) { { const f = EINST.maus; dx *= f; dy *= f; }
   const s = kamModus() === 'frei' ? (touch ? .009 : .0045) : (touch ? .0055 : .0023) * G.kamera.fov / 55;
   S.yaw -= dx * s; S.pitch = klemme(S.pitch - dy * s, -1.45, kamModus() === 'frei' ? 1.2 : .5); S.sx = (S.sx || 0) - dx * .0035; S.sy = (S.sy || 0) - dy * .0035;
 }
@@ -940,6 +940,22 @@ function hud(modus) {
 }
 
 let letzte = performance.now(), letzterPiep = 0, fpsN = 0, fpsT = 0, pxStufe = 0;
+/* Einstellungen: ein Zahnrad im Hauptmenü bündelt Sprache, Grafik, Blick-Empfindlichkeit, Lautstärke und Leistungsanzeige */
+const EINST = { maus: klemme(+(speicher.get('st_maus') || 1) || 1, .2, 3), laut: klemme(+(speicher.get('st_laut') ?? .8), 0, 1), aufl: ['auto', 'hoch', 'mittel', 'niedrig'].includes(speicher.get('st_aufl')) ? speicher.get('st_aufl') : 'auto' };
+const auflFest = () => EINST.aufl === 'auto' ? 0 : EINST.aufl === 'hoch' ? Math.min(window.devicePixelRatio || 1, 2) : EINST.aufl === 'mittel' ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.3 : 1) : .7;
+const einstBox = document.createElement('div'); einstBox.id = 'einstBox'; einstBox.hidden = true; document.body.appendChild(einstBox);
+function einstZeig() { const kn = (k, v, t, an) => `<button data-k="${k}" data-v="${v}" class="${an ? 'an' : ''}">${t}</button>`, zeile = (titel, inhalt, hilfe) => `<div class="ez"><span>${titel}${hilfe ? `<small>${hilfe}</small>` : ''}</span><div>${inhalt}</div></div>`;
+  einstBox.innerHTML = `<div class="karte"><h2>${W('EINSTELLUNGEN', 'SETTINGS')}</h2>` +
+    zeile(W('Sprache', 'Language'), kn('spr', 'de', 'Deutsch', sprache === 'de') + kn('spr', 'en', 'English', sprache === 'en')) +
+    zeile(W('Auflösung', 'Resolution'), kn('aufl', 'auto', W('Automatik', 'Auto'), EINST.aufl === 'auto') + kn('aufl', 'hoch', W('Hoch', 'High'), EINST.aufl === 'hoch') + kn('aufl', 'mittel', W('Mittel', 'Medium'), EINST.aufl === 'mittel') + kn('aufl', 'niedrig', W('Niedrig', 'Low'), EINST.aufl === 'niedrig'), W('Automatik hält 60 Bilder je Sekunde, wenn das Gerät es schafft', 'Auto holds 60 fps if the device can')) +
+    zeile(W('Texturen', 'Textures'), kn('tex', '1', W('Scharf', 'Sharp'), scharfAn()) + kn('tex', '0', W('Sparsam', 'Light'), !scharfAn()), W('gilt ab der nächsten geladenen Karte', 'applies from the next map load')) +
+    zeile(W('Blick-Empfindlichkeit', 'Look sensitivity'), `<input type="range" data-k="maus" min="0.2" max="3" step="0.05" value="${EINST.maus}"><b id="eMausW">${EINST.maus.toFixed(2)}×</b>`, W('Maus und Finger', 'mouse and touch')) +
+    zeile(W('Lautstärke', 'Volume'), `<input type="range" data-k="laut" min="0" max="1" step="0.05" value="${EINST.laut}"><b id="eLautW">${Math.round(EINST.laut * 100)} %</b>`) +
+    zeile(W('Leistungsanzeige', 'Performance display'), kn('perf', '1', W('An', 'On'), PERF.an) + kn('perf', '0', W('Aus', 'Off'), !PERF.an), W('zeigt im Spiel Bilder je Sekunde und bietet eine Messung an', 'shows fps in a match and offers a test run')) +
+    `<button id="einstZu" class="voll">${W('Fertig', 'Done')}</button></div>`; einstBox.hidden = false; }
+einstBox.addEventListener('click', e => { if (e.target === einstBox || e.target.id === 'einstZu') { einstBox.hidden = true; ton.klick(); return; } const b = e.target.closest('button[data-k]'); if (!b) return; const k = b.dataset.k, v = b.dataset.v; ton.klick();
+  if (k === 'spr') { sprache = v; speicher.set('st_sprache', sprache); texte(); } else if (k === 'aufl') { EINST.aufl = v; speicher.set('st_aufl', v); } else if (k === 'tex') { speicher.set('st_scharf', v); texte(); } else if (k === 'perf') { PERF.an = v === '1'; speicher.set('st_perf', v); texte(); } einstZeig(); });
+einstBox.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k; if (k === 'maus') { EINST.maus = klemme(+e.target.value || 1, .2, 3); speicher.set('st_maus', String(EINST.maus)); einstBox.querySelector('#eMausW').textContent = EINST.maus.toFixed(2) + '×'; } else if (k === 'laut') { EINST.laut = klemme(+e.target.value, 0, 1); speicher.set('st_laut', String(EINST.laut)); if (ton.laut) ton.laut(EINST.laut); einstBox.querySelector('#eLautW').textContent = Math.round(EINST.laut * 100) + ' %'; } });
 /* Leistungsmessung: Anzeige im Spiel (Bilder je Sekunde, Zeit je Bild, Rechenzeit, Auflösung, Dreiecke) und ein Messlauf über vier Auflösungen, dessen Ergebnis sich kopieren lässt */
 const PERF = { an: speicher.get('st_perf') === '1', n: 0, t: 0, cpu: 0, max: 0, lauf: null, cpuVor: 0 };
 const perfEl = document.createElement('div'); perfEl.id = 'perf'; perfEl.hidden = true; document.body.appendChild(perfEl);
@@ -967,7 +983,8 @@ function bild(jetzt) {
   requestAnimationFrame(bild); const pf0 = performance.now();
   const dt = Math.min(.1, (jetzt - letzte) / 1000); letzte = jetzt; S.zeit += dt;
   if (G.setzeSektor) G.setzeSektor.sperr = opLauf(); spHud();
-  if (G.aufloesung && !(PERF.lauf && PERF.lauf.fest)) G.aufloesung((jetzt - (bild.vor || jetzt)) / 1000); perfTick(pf0, jetzt - (bild.vor || jetzt)); bild.vor = jetzt;
+  { const af = auflFest(); if (af && !PERF.lauf && Math.abs(G.renderer.getPixelRatio() - af) > .01) G.pixel(af); }
+  if (G.aufloesung && !(PERF.lauf && PERF.lauf.fest) && !auflFest()) G.aufloesung((jetzt - (bild.vor || jetzt)) / 1000); perfTick(pf0, jetzt - (bild.vor || jetzt)); bild.vor = jetzt;
   const pad = gamepad(dt), modus = kamModus();
   if (S.hinweisT > 0) { S.hinweisT -= dt; if (S.hinweisT <= 0) zeig($('hinweis'), false); }
   let flare = 0;
@@ -1046,9 +1063,10 @@ function bild(jetzt) {
   G.turmSichtbar(true);
   G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
-  fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
+  fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto && !auflFest() && !PERF.lauf) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   kamera(dt, modus); visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
   if ($('blind').hidden) G.renderer.render(G.szene, G.kamera);
+  if (S.zeit - (S.sekT || 0) > 3 && !film && !/[?&]ganz=1/.test(location.search)) { S.sekT = S.zeit; try { sektorTeilen(G.szene); } catch (e) { } } /* später nachgeladene Pflanzen ebenfalls in Sektoren teilen */
   PERF.cpuVor = performance.now() - pf0;
 }
 
@@ -1061,6 +1079,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.44.0', 'Einstellungen und Sichtfeld-Laden', 'Settings and view culling', ['Zahnrad im Hauptmenü: Sprache, Auflösung, Texturen, Blick-Empfindlichkeit, Lautstärke, Leistungsanzeige.', 'Bäume, Büsche und Felsen sind in Kreissektoren geteilt: Gezeichnet wird nur, was gerade im Sichtfeld liegt – beim Blick durchs Zielfernrohr deutlich weniger.', 'Spind und Waffentisch: alle Gewehre, Tarnungen, Mündungen, Fadenkreuze, Anhänger und Ghillie-Farben sind wieder wählbar (seit 0.43.2).'], ['Gear icon in the main menu: language, resolution, textures, look sensitivity, volume, performance display.', 'Trees, bushes and rocks are split into sectors: only what is in view gets drawn – far less through the scope.', 'Locker and weapon table: all rifles, camos, muzzles, reticles, charms and ghillie colours are selectable again (since 0.43.2).']],
   ['0.43.3', 'Leistungsmessung', 'Performance test', ['Im Menü „Leistung: an“ schalten: Im Spiel steht dann links die Anzeige (Bilder je Sekunde, Zeit je Bild, Auflösung, Dreiecke).', '„Messung starten“ prüft 13 Sekunden lang vier Auflösungen und zeigt einen Text zum Kopieren.', 'Die automatische Auflösung zielt jetzt auf 60 Bilder je Sekunde.'], ['Switch “Perf: on” in the menu: in a match the display sits on the left (frames per second, frame time, resolution, triangles).', '“Run test” checks four resolutions for 13 seconds and shows a text to copy.', 'Automatic resolution now aims for 60 frames per second.']],
   ['0.43.2', 'Spind und Waffentisch repariert', 'Locker and weapon table fixed', ['Die Auswahl im Spind und am Waffentisch ist wieder da.', 'Figur und Waffe stehen in der freien Fläche neben oder über dem Menü, im Hoch- und Querformat.', 'Blick durchs Visier: nach oben und unten schauen geht jetzt.', 'Kleinere Kopier-Knöpfe in der Lobby.'], ['The selection in the locker and at the weapon table is back.', 'Figure and weapon sit in the free area beside or above the menu, portrait and landscape.', 'Looking through the scope: you can now look up and down.', 'Smaller copy buttons in the lobby.']],
   ['0.43.1', 'Lagekarte des Snipers', 'Sniper prep map', ['Überwachte Bereiche sind orange mit Augen-Muster, das Sperrgebiet rot mit Kreuzen und beschriftet wie die anderen.', 'Fehler behoben: Ein Tipp setzte ein Gebiet und nahm es gleich wieder weg.', 'In der Vorbereitung bleibt alles änderbar, bis die Zeit um ist: Gebiete, Minen, Melder, Scheinwerfer.', 'Lagekarte zoomen: zwei Finger, Mausrad oder + / −, mit dem Finger verschieben.'], ['Watched areas are orange with an eye pattern, the no-go area red with crosses and labelled like the others.', 'Fixed: one tap placed an area and removed it again.', 'During prep everything stays editable until time is up: areas, mines, sensors, spotlights.', 'Zoom the prep map: two fingers, wheel or + / −, drag to pan.']],
@@ -1074,6 +1093,7 @@ function neuZeig() { const de = sprache === 'de';
   $('neuBox').innerHTML = `<div class="karte"><h2>${W('WAS IST NEU', "WHAT'S NEW")}</h2><div class="liste">${NEUES.map(n => `<section><h3><b>V${n[0]}</b> ${esc(de ? n[1] : n[2])}</h3><ul>${(de ? n[3] : n[4]).map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`).join('')}</div><button id="neuZu" class="voll">${W('Schließen', 'Close')}</button></div>`;
   zeig($('neuBox'), true); speicher.set('st_neu', NEUES[0][0]); $('neuKn').classList.remove('frisch'); }
 $('neuKn').onclick = () => { ton.klick(); neuZeig(); };
+$('einstKn').onclick = () => { ton.an(); if (ton.laut) ton.laut(EINST.laut); ton.klick(); einstZeig(); };
 $('perfKn').onclick = () => { PERF.an = !PERF.an; speicher.set('st_perf', PERF.an ? '1' : '0'); texte(); ton.klick(); if (PERF.an) hinweisLobby(W('Leistungsanzeige an: Im Spiel links „Messung starten“ antippen.', 'Performance display on: in a match tap “Run test” on the left.')); };
 $('neuBox').addEventListener('click', e => { if (e.target === $('neuBox') || e.target.id === 'neuZu') { zeig($('neuBox'), false); ton.klick(); } });
 $('sprache').onclick = () => { sprache = sprache === 'de' ? 'en' : 'de'; speicher.set('st_sprache', sprache); texte(); };

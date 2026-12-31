@@ -360,6 +360,16 @@ ul.liste li{border-color:var(--linie)}
 #perf button{pointer-events:auto;margin-top:3px;font:700 10px ui-monospace,Menlo,monospace;padding:5px 8px;background:#14181b;color:#58d68d;border:1px solid #58d68d;clip-path:none;box-shadow:none;min-width:0;width:auto;letter-spacing:.03em}
 #perfBox{position:fixed;inset:0;z-index:60;background:rgba(4,6,7,.86);display:flex;align-items:center;justify-content:center;padding:14px}#perfBox[hidden]{display:none}#perfBox .karte{width:min(720px,100%);max-height:100%;overflow:auto}#perfBox h2{margin:0 0 8px;font-size:16px;letter-spacing:.14em}
 #perfBox pre{white-space:pre-wrap;word-break:break-word;font:500 11.5px ui-monospace,Menlo,Consolas,monospace;line-height:1.5;color:#dfe7ea;background:#07090a;border:1px solid #3a4349;padding:9px;margin:0;user-select:all;-webkit-user-select:all}#perfBox p{font-size:12px;color:var(--leise);margin:8px 0}
+#einstKn{zoom:var(--z,1);position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:5;padding:7px 11px;font-size:11.5px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
+#neuKn{top:calc(max(10px,env(safe-area-inset-top)) + 42px) !important}
+@media (orientation:landscape) and (max-height:620px){#einstKn{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}#neuKn{top:auto !important;bottom:max(8px,env(safe-area-inset-bottom));right:calc(max(10px,env(safe-area-inset-right)) + 150px) !important;left:auto !important}}
+#einstBox{position:fixed;inset:0;z-index:45;background:rgba(4,6,7,.84);display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}#einstBox[hidden]{display:none}
+#einstBox .karte{zoom:var(--z,1);width:min(560px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px}#einstBox h2{margin:0;font-size:17px;letter-spacing:.16em}
+#einstBox .ez{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-left:3px solid #56626a;padding:2px 0 2px 10px}#einstBox .ez>span{flex:1 1 150px;font:700 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#e6eef2}
+#einstBox .ez small{display:block;font-weight:500;letter-spacing:0;text-transform:none;color:var(--leise);font-size:10.5px;margin-top:2px}#einstBox .ez>div{display:flex;gap:5px;align-items:center;flex:1 1 230px;flex-wrap:wrap}
+#einstBox .ez button{flex:1 1 0;padding:8px 8px;font-size:12px;min-width:0;width:auto;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;letter-spacing:.04em;white-space:nowrap}#einstBox .ez button.an{background:#ffb300;color:#0b0d0e;border-color:#ffb300}
+#einstBox input[type=range]{flex:1;min-width:120px;accent-color:#ffb300}#einstBox .ez b{font:700 12px ui-monospace,Menlo,monospace;color:#ffb300;min-width:52px;text-align:right}
+@media (pointer:coarse) and (max-width:940px){#einstBox .karte{zoom:.9}}
 #lStartInfo.rot{color:#ff5a4d;font-weight:700;border-left:3px solid #e5372b;padding-left:9px}
 #lStart{font-size:20px;padding:16px 34px;min-width:min(320px,100%)}
 #lListe{max-height:46vh;overflow-y:auto}
@@ -556,8 +566,9 @@ ul.liste li{border-color:var(--linie)}
 <button id="scharf" class="zweit"></button>
 <button id="neuKn" class="zweit"></button>
 <button id="perfKn" class="zweit"></button>
+<button id="einstKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.43.3"></script>
+<script type="module" src="./spiel.js?v=0.44.0"></script>
 </body>
 </html>

@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.43.3';
-import { weissTextur } from './modelle.js?v=0.43.3';
+import { K, hoehe, rng } from './logik.js?v=0.44.0';
+import { weissTextur } from './modelle.js?v=0.44.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -101,6 +101,23 @@ async function dorfHaeuser(N, welt, mobil) {
   const streue = async (datei, zahl, gr0, gr1, norm) => { let t; try { t = await bauTeil(datei + (mobil ? '_g' : ''), mobil, norm); } catch (e) { return; } const orte = []; let v = 0; while (orte.length < zahl && v++ < zahl * 20) { const h = welt.haeuser[Math.floor(R() * welt.haeuser.length)], a = R() * 6.2832, d = 6 + R() * 16, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (Math.hypot(x, z) > 9 && frei(x, z)) orte.push([x, z]); }
     const m = new THREE.InstancedMesh(t.geo, t.mat, orte.length); orte.forEach(([x, z], i) => { const s = gr0 + R() * (gr1 - gr0); dummy.position.set(x, hoehe(x, z) - .05, z); dummy.rotation.set(0, R() * 6.28, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); };
   await Promise.all([streue('p_tot_1', mobil ? 8 : 18, .7, 1.1), streue('p_totholz_1', mobil ? 8 : 20, .5, .9), streue('p_stumpf_1', mobil ? 8 : 18, .5, .9), streue('p_felsb_1', mobil ? 6 : 14, .35, .8), streue('p_farn_1', mobil ? 60 : 260, .8, 1.4), streue('p_hoch_1', mobil ? 80 : 420, .8, 1.5), streue('p_wiese_1', mobil ? 60 : 300, .8, 1.4)]);
+}
+/* Sichtfeld: Große Instanz-Gruppen (Bäume, Büsche, Felsen) werden in Kreissektoren um den Turm geteilt. Jeder Sektor hat eine eigene Hüllkugel,
+   sodass nur gezeichnet wird, was die Kamera gerade sieht – durchs Zielfernrohr sind das zwei oder drei von zwölf Sektoren. */
+export function sektorTeilen(szene) {
+  const liste = []; szene.traverse(o => { if (o.isInstancedMesh && !o.userData.geteilt && o.count >= 8 && o.visible && o.geometry && !o.geometry.isInstancedBufferGeometry) liste.push(o); });
+  const m4 = new THREE.Matrix4(), f = new THREE.Color(); let teile = 0;
+  /* Zellen: Ringe um den Turm, außen mehr Sektoren als innen. Der Sniper sitzt in der Mitte – reine Tortenstücke würden alle bis zu ihm reichen und nie wegfallen. */
+  const GROB = [[70, 5], [1e9, 9]], FEIN = [[42, 5], [90, 9], [145, 13], [1e9, 16]];
+  for (const o of liste) { const g = o.geometry, tri = (g.index ? g.index.count : g.attributes.position.count) / 3; if (tri * o.count < 2500) continue; const mats = Array.isArray(o.material) ? o.material : [o.material]; if (mats.some(m => m && m.transparent && m.depthWrite === false)) continue;
+    const R = tri * o.count >= 24000 && o.count >= 40 ? FEIN : GROB, topf = new Map();
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); const e = m4.elements, r = Math.hypot(e[12], e[14]); let ri = 0; while (r > R[ri][0]) ri++; const ns = R[ri][1], k = ri * 100 + Math.min(ns - 1, Math.floor((Math.atan2(e[14], e[12]) + Math.PI) / (2 * Math.PI) * ns)); let l = topf.get(k); if (!l) topf.set(k, l = []); l.push(i); }
+    if (topf.size < 2) { o.userData.geteilt = true; continue; }
+    for (const idx of topf.values()) { const t = new THREE.InstancedMesh(g, o.material, idx.length); idx.forEach((i, n2) => { o.getMatrixAt(i, m4); t.setMatrixAt(n2, m4); if (o.instanceColor) { o.getColorAt(i, f); t.setColorAt(n2, f); } });
+      t.castShadow = o.castShadow; t.receiveShadow = o.receiveShadow; t.renderOrder = o.renderOrder; t.customDepthMaterial = o.customDepthMaterial; t.customDistanceMaterial = o.customDistanceMaterial; t.userData.geteilt = true; t.matrixAutoUpdate = false; t.instanceMatrix.needsUpdate = true;
+      t.computeBoundingSphere(); t.boundingSphere.radius += 3; t.frustumCulled = true; o.add(t); teile++; }
+    o.userData.geteilt = true; o.count = 0; o.layers.disableAll(); /* die Hülle selbst zeichnet nichts mehr, bleibt aber Schalter für Sichtbarkeit und Material */ }
+  return teile;
 }
 export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const winter = karte === 'winter', steppe = karte === 'steppe', ruinen = karte === 'ruinen';
@@ -223,6 +240,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
 
   G.renderer.belichtungBasis = winter ? 1.16 : 1.22; G.renderer.toneMappingExposure = G.renderer.belichtungBasis;
   if (winter) { N.sonne.color.setHex(0xfff0dc); G.setzeWetter.neu = true; G.setzeWetter('klar'); } // kaltes, weiches Winterlicht und Dunst von Anfang an
+  if (!/[?&]ganz=1/.test(location.search)) try { G._n.sektoren = sektorTeilen(G.szene); } catch (e) { console.warn('Sektoren nicht geteilt', e); }
   G.renderer.shadowMap.needsUpdate = true;
   return true;
 }

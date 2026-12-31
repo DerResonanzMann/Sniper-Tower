@@ -19,10 +19,11 @@ function sinus(t, dauer, f0, f1, vol, typ = 'sine') {
   o.connect(g).connect(aus); o.start(t); o.stop(t + dauer + .02);
 }
 export const ton = {
+  laut(v) { this._laut = Math.max(0, Math.min(1, +v || 0)); if (aus) aus.gain.value = this._laut; },
   an() {
     try {
       if (!ac) {
-        ac = new (window.AudioContext || window.webkitAudioContext)(); aus = ac.createGain(); aus.gain.value = .8; aus.connect(ac.destination);
+        ac = new (window.AudioContext || window.webkitAudioContext)(); aus = ac.createGain(); aus.gain.value = this._laut == null ? .8 : this._laut; aus.connect(ac.destination);
         const s = ac.createBufferSource(); s.buffer = rauschPuffer(4); s.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 480;
         windG = ac.createGain(); windG.gain.value = .012; const l = ac.createOscillator(); l.frequency.value = .11; const lg = ac.createGain(); lg.gain.value = .03; l.connect(lg).connect(windG.gain); l.start();
         s.connect(f).connect(windG).connect(aus); s.start();
