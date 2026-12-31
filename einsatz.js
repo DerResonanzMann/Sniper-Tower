@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.39.0';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.39.1';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -49,14 +49,18 @@ Object.assign(Partie.prototype, {
     for (const p of A) if (!(p.trFest && p.tr != null)) { let best = 2, luecke = -1e9; for (const t of [2, 0, 1]) { const l = soll[t] - ist[t]; if (l > luecke) { luecke = l; best = t; } } p.tr = best; ist[best]++; }
   },
   // Jeder Trupp startet gemeinsam an einem Punkt: der letzte Tipp eines Mitglieds gilt für alle
+  /* Aufklärung mit Grund: Der Betroffene erfährt, wodurch er sichtbar wurde und wie lange es anhält. */
+  opSieht(p, sek, g) { const neu = !(p.gesehen > 0); p.gesehen = Math.max(p.gesehen || 0, sek); if (neu || !(p.aufS > 0) || p.aufG !== g) { p.aufS = 1; p.aufG = g; this.sende(p.id, { t: 'opAuf', g, s: +p.gesehen.toFixed(1), neu: neu ? 1 : 0 }); } },
   opSpawn(p, x, z) {
     if (p.tr == null) return; const r = klemme(Math.hypot(x, z), K.GR[0] + 2, K.R - 3), a = Math.atan2(z, x);
-    this.op.sp[p.tr] = this.opAbstand(p.tr, r, a); this.opStellen(p.tr);
+    const pt = this.opAbstand(p.tr, r, a); if (Math.abs(wDiff(Math.atan2(pt.z, pt.x), a)) > .15) this.sende(p.id, { t: 'opSeite' }); this.op.sp[p.tr] = pt; this.opStellen(p.tr);
   },
-  // Trupps landen nie am selben Fleck: mindestens 0,5 rad (rund 40 m) Abstand zu den anderen Startpunkten
+  // Jeder Trupp kommt von einer anderen Seite: mindestens 1,5 rad (86 Grad) zwischen den Startpunkten
   opAbstand(t, r, a) {
-    const op = this.op, MIN = .5;
-    for (let n = 0; n < 8; n++) { let eng = null; for (let k = 0; k < 3; k++) { const q = op.sp[k]; if (k === t || !q) continue; const d = wDiff(a, Math.atan2(q.z, q.x)); if (Math.abs(d) < MIN && (!eng || Math.abs(d) < Math.abs(eng.d))) eng = { d, w: Math.atan2(q.z, q.x) }; } if (!eng) break; a = eng.w + (eng.d >= 0 ? 1 : -1) * (MIN + .04); }
+    const op = this.op, andere = [], sperr = op.sq != null && op.pk.includes('sperre') ? opQuadrant(op.sq) : null; for (let k = 0; k < 3; k++) { const q = op.sp[k]; if (k !== t && q) andere.push(Math.atan2(q.z, q.x)); }
+    for (const MIN of [1.5, 1.15, .85, .5]) { const frei = w => andere.every(o => Math.abs(wDiff(w, o)) >= MIN) && (sperr == null || Math.abs(wDiff(w, sperr)) > Math.PI / 4 + .2); let ok = frei(a);
+      if (!ok) for (let d = .05; d <= Math.PI; d += .05) { if (frei(a + d)) { a += d; ok = true; break; } if (frei(a - d)) { a -= d; ok = true; break; } }
+      if (ok) break; }
     return { x: r * Math.cos(a), z: r * Math.sin(a) };
   },
   opStellen(t) {
@@ -65,7 +69,7 @@ Object.assign(Partie.prototype, {
   },
   // Startpunkt für einen Trupp ohne Menschen (oder ohne Wahl): auf der Seite der Posten
   opBotStart(t) {
-    const op = this.op, q = op.po[Math.floor(this.Z() * op.po.length)], a = Math.atan2(q.z, q.x) + (this.Z() - .5) * (t === 0 ? .4 : 1.2), r = K.GR[0] + 3 + this.Z() * Math.max(1, K.R - K.GR[0] - 7);
+    const op = this.op, q = op.po[Math.floor(this.Z() * op.po.length)], a = Math.atan2(q.z, q.x) + [0, 2.094, -2.094][t] + (this.Z() - .5) * (t === 0 ? .4 : .7), r = K.GR[0] + 3 + this.Z() * Math.max(1, K.R - K.GR[0] - 7);
     op.sp[t] = this.opAbstand(t, r, a); this.opStellen(t);
   },
   // Jedes Mitglied eines Trupps hat an jeder Aufgabe seinen eigenen Anteil. Erst wenn alle Anteile fertig sind, ist die Aufgabe erledigt.
@@ -95,7 +99,8 @@ Object.assign(Partie.prototype, {
     if (op.sq != null) { const c = opQuadrant(op.sq); this.sek3 = c - Math.PI / 8; this.sek4 = c + Math.PI / 8; }
     const raus = o => { if (op.sq == null || !imQuadrant(o.x, o.z, op.sq)) return; const c = opQuadrant(op.sq), a = Math.atan2(o.z, o.x), r = Math.hypot(o.x, o.z), na = c + (wDiff(a, c) >= 0 ? 1 : -1) * (Math.PI / 4 + .22); o.x = r * Math.cos(na); o.z = r * Math.sin(na); };
     for (const q of op.po) raus(q);
-    for (const t of [0, 1, 2]) { if (!this.schleicher().some(p => p.tr === t)) continue; if (!op.sp[t]) this.opBotStart(t); raus(op.sp[t]); this.opStellen(t); }
+    for (const t of [0, 1, 2]) { if (!this.schleicher().some(p => p.tr === t)) continue; if (!op.sp[t]) this.opBotStart(t); }
+    for (let n = 0; n < 2; n++) for (const t of [0, 1, 2]) { const q = op.sp[t]; if (!q) continue; op.sp[t] = this.opAbstand(t, Math.hypot(q.x, q.z), Math.atan2(q.z, q.x)); this.opStellen(t); }
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
       raus(p); bewege(this.w, p, 0, 0, K.GR[0]);
@@ -144,7 +149,7 @@ Object.assign(Partie.prototype, {
     else { p.weg += weg; if (p.weg > .9) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 3, id: p.id }); } }
     if (this.spuren.length > 1800) this.spuren.splice(0, 300);
     // Wer im Blick des Snipers rennt, schnell kriecht oder durch ein überwachtes Gebiet zieht, wird markiert
-    if ((h === 2 || schnell || this.imGebiet(p.x, p.z)) && this.imBlick(p) && !this.opImRauch(p.x, p.z)) { if (!(p.gesehen > 0)) this.sende(p.id, { t: 'gesehen' }); p.gesehen = 4; }
+    if ((h === 2 || schnell || this.imGebiet(p.x, p.z)) && this.imBlick(p) && !this.opImRauch(p.x, p.z)) this.opSieht(p, 4, h === 2 ? 'steh' : schnell ? 'schnell' : 'gebiet');
   },
   opFeuer(pt, opfer, kopf) {
     const op = this.op; this.schuesse--;
@@ -214,10 +219,10 @@ Object.assign(Partie.prototype, {
   opTick(dt) {
     const op = this.op, A = this.schleicher(), innen = K.GR[K.GR.length - 1];
     this.t -= dt; op.t0 += dt;
-    for (const p of this.sp.values()) { if (p.gesehen > 0) p.gesehen -= dt; p.still = (p.still || 0) + dt; if (p.luft > 0) { p.luft -= dt; p.still = 0; } }
+    for (const p of this.sp.values()) { if (p.gesehen > 0) p.gesehen -= dt; if (p.aufS > 0) p.aufS -= dt; p.still = (p.still || 0) + dt; if (p.luft > 0) { p.luft -= dt; p.still = 0; } }
     if (op.zg > 0) op.zg -= dt;
     for (let i = op.ra.length - 1; i >= 0; i--) { op.ra[i].t -= dt; if (op.ra[i].t <= 0) op.ra.splice(i, 1); }
-    if (op.lz) { op.lz.t -= dt; for (const p of A) if (p.lebt && Math.hypot(p.x - op.lz.x, p.z - op.lz.z) < OP.LEUCHT_R) p.gesehen = Math.max(p.gesehen || 0, .6); if (op.lz.t <= 0) op.lz = null; }
+    if (op.lz) { op.lz.t -= dt; for (const p of A) if (p.lebt && Math.hypot(p.x - op.lz.x, p.z - op.lz.z) < OP.LEUCHT_R) this.opSieht(p, .6, 'leucht'); if (op.lz.t <= 0) op.lz = null; }
     const fit = p => p.lebt && !(p.wund > 0);
     for (const p of A) { p.arb = false; p.anteil = -1; }
     for (const k in op.hack) { if (op.hack[k] > 0) op.hack[k] -= dt; if (op.hackP[k] > 0) op.hackP[k] -= dt; }
@@ -257,7 +262,7 @@ Object.assign(Partie.prototype, {
     // Draht am Turm
     if (!op.dr.ok) { const sl = A.filter(p => fit(p) && this.opKann(p, 2) && Math.hypot(p.x, p.z) < OP.RW + 2.2 && Math.hypot(p.x, p.z) > OP.RW - .2 && p.still > .6), s = sl[0]; if (s) { for (const p of sl) p.arb = true; op.dr.f = Math.max(op.dr.f, this.opAnteil('dr', 2, sl, dt, OP.DRAHT_T * op.fz)); if (op.dr.f > .999) op.dr.f = 1; if (op.dr.f >= 1) { op.dr.ok = true; op.dr.w = Math.atan2(s.z, s.x); this.punkt(s, 10); this.sende(null, { t: 'opDraht', von: s.id }); } } }
     // Sperrgebiet: wer hineingerät, hat sechs Sekunden
-    if (op.sq != null) for (const p of A) { if (!p.lebt) continue; if (imQuadrant(p.x, p.z, op.sq) && Math.hypot(p.x, p.z) > OP.RW) { if (!(p.sperrT > 0)) this.sende(p.id, { t: 'opSperre' }); p.sperrT = (p.sperrT || 0) + dt; p.gesehen = Math.max(p.gesehen || 0, 1); if (p.sperrT > 6) { p.lebt = false; p.wund = 0; p.sperrT = 0; this.sende(null, { t: 'mineBumm', x: p.x, z: p.z, id: p.id }); } } else p.sperrT = 0; }
+    if (op.sq != null) for (const p of A) { if (!p.lebt) continue; if (imQuadrant(p.x, p.z, op.sq) && Math.hypot(p.x, p.z) > OP.RW) { if (!(p.sperrT > 0)) this.sende(p.id, { t: 'opSperre' }); p.sperrT = (p.sperrT || 0) + dt; this.opSieht(p, 1, 'sperre'); if (p.sperrT > 6) { p.lebt = false; p.wund = 0; p.sperrT = 0; this.sende(null, { t: 'mineBumm', x: p.x, z: p.z, id: p.id }); } } else p.sperrT = 0; }
     // Bewegungsmelder und Beobachter
     if (!op.st) for (let i = 0; i < op.me.length; i++) { const m = op.me[i]; m.t -= dt; if (m.t <= 0 && A.some(p => fit(p) && p.still < .3 && abstand(p, m) < OP.MELDER_R)) { m.t = 6; this.sende(this.sniper, { t: 'opMelder', i, x: m.x, z: m.z }); op.ping = { w: Math.atan2(m.z, m.x), d: Math.hypot(m.x, m.z), t: 6 }; } }
     if (op.pk.includes('beob')) { op.beobT -= dt; if (op.beobT <= 0) { op.beobT = 16 + this.Z() * 10; let best = null; for (const p of A) if (fit(p) && p.still < 3 && !this.opImRauch(p.x, p.z) && (!best || Math.hypot(p.x, p.z) < Math.hypot(best.x, best.z))) best = p; if (best) { const w = Math.atan2(best.z, best.x) + (this.Z() - .5) * .5; this.sende(this.sniper, { t: 'opBeob', w }); op.ping = { w, d: Math.hypot(best.x, best.z), t: 5 }; } } }

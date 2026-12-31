@@ -1,6 +1,6 @@
 // Sniper Tower – Modus „Operation", Teil 2: Unterstützung des Snipers (Mörser, Patrouillen, Helikopter), Pistole und Messer der Angreifer, Sturm auf den Turm
-import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.39.0';
-import { OP, imQuadrant } from './einsatz.js?v=0.39.0';
+import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.39.1';
+import { OP, imQuadrant } from './einsatz.js?v=0.39.1';
 
 export const OP2 = { MOERSER: 2, MOERSER_PAUSE: 40, STREUUNG: 13, PATROUILLEN: 2, SOLDATEN: 4, HELI_T: 90, HELI_R: 10, PISTOLE: 12, STURM_T: 10, LEICHE_R: 7 };
 const ab = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -100,7 +100,7 @@ Object.assign(Partie.prototype, {
     const he = op.he;
     if (he) { he.t -= dt; he.r += (he.rz - he.r) * Math.min(1, dt * .5); he.a += 11 / Math.max(20, he.r) * dt;
       const lx = Math.cos(he.a) * he.r, lz = Math.sin(he.a) * he.r;
-      if (!(op.hack.licht > 0 && Math.sin(op.t0 * 2.1) > -.3)) for (const p of A) { if (!p.lebt || Math.hypot(p.x - lx, p.z - lz) > OP2.HELI_R) continue; if (buschBei(this.w, p.x, p.z) && p.still > 1.5) continue; if (this.opImRauch(p.x, p.z)) continue; if (!(p.gesehen > 0)) this.sende(p.id, { t: 'opLicht' }); p.gesehen = Math.max(p.gesehen || 0, 3); }
+      if (!(op.hack.licht > 0 && Math.sin(op.t0 * 2.1) > -.3)) for (const p of A) { if (!p.lebt || Math.hypot(p.x - lx, p.z - lz) > OP2.HELI_R) continue; if (buschBei(this.w, p.x, p.z) && p.still > 1.5) continue; if (this.opImRauch(p.x, p.z)) continue; this.opSieht(p, 3, 'heli'); }
       if (he.t <= 0) { op.he = null; this.sende(null, { t: 'opHeliWeg' }); } }
     // Sturm auf den Turm: erst wenn alles steht, dann zehn Sekunden am Turmfuß (die Leiter hoch)
     if (this.opOffen()) {
@@ -123,7 +123,7 @@ Object.assign(Partie.prototype, {
         this.sende(null, { t: 'opAbgesessen', x: +pat.x.toFixed(1), z: +pat.z.toFixed(1) }); }
       else { pat.x += dx / d * v; pat.z += dz / d * v; pat.rot = Math.atan2(dx, dz); }
       // wer vor dem Fahrzeug liegt, wird gesehen
-      for (const p of A) if (fit(p) && ab(p, pat) < 7) { p.gesehen = Math.max(p.gesehen || 0, 3); }
+      for (const p of A) if (fit(p) && ab(p, pat) < 7) { this.opSieht(p, 3, 'fahrzeug'); }
       return;
     }
     pat.t += dt; if (pat.alarm > 0) pat.alarm -= dt;
@@ -139,9 +139,9 @@ Object.assign(Partie.prototype, {
         weit *= nacht * (alarm ? 1.5 : 1) * (s.halt && pat.sack ? 1.2 : 1);
         // nach hinten sehen sie schlechter: wer sich von hinten nähert, kommt näher heran
         const blick = Math.abs(wDiff(Math.atan2(p.x - s.x, p.z - s.z), s.rot)); if (blick > 1.7 && !alarm) weit *= .5;
-        if (d < weit) { s.ziel = p.id; zl = p; s.zt = 1 + this.Z() * .8; pat.alarm = Math.max(pat.alarm, 40); pat.ort = { x: p.x, z: p.z }; p.gesehen = Math.max(p.gesehen || 0, 6); op.kont.push({ x: p.x, z: p.z, t: 12 }); if (op.kont.length > 6) op.kont.shift(); this.sende(null, { t: 'opKontakt', x: +p.x.toFixed(1), z: +p.z.toFixed(1), id: p.id }); break; } }
+        if (d < weit) { s.ziel = p.id; zl = p; s.zt = 1 + this.Z() * .8; pat.alarm = Math.max(pat.alarm, 40); pat.ort = { x: p.x, z: p.z }; this.opSieht(p, 6, 'soldat'); op.kont.push({ x: p.x, z: p.z, t: 12 }); if (op.kont.length > 6) op.kont.shift(); this.sende(null, { t: 'opKontakt', x: +p.x.toFixed(1), z: +p.z.toFixed(1), id: p.id }); break; } }
       if (zl) { // stehen bleiben, zielen, schießen
-        s.rot = Math.atan2(zl.x - s.x, zl.z - s.z); zl.gesehen = Math.max(zl.gesehen || 0, 2); s.zt -= dt;
+        s.rot = Math.atan2(zl.x - s.x, zl.z - s.z); this.opSieht(zl, 2, 'soldat'); s.zt -= dt;
         if (s.zt <= 0) { s.zt = 1.3 + this.Z() * 1.2; s.fe = .15; const d = ab(zl, s), trifft = this.Z() < klemme(.36 - d / 80, .07, .32) * (zl.h === 0 ? .7 : 1); let e = 0; if (trifft) e = this.opTreffer(zl, false);
           this.sende(null, { t: 'opSoldatSchuss', x: +s.x.toFixed(1), z: +s.z.toFixed(1), tx: +zl.x.toFixed(1), tz: +zl.z.toFixed(1), treffer: e ? zl.id : null, wund: e === 1 ? 1 : 0 }); }
         continue; }
