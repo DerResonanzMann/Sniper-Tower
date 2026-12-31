@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.51.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.51.0';
-import { ton } from './ton.js?v=0.51.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.51.0';
-import { sauberOp2 } from './einsatz2.js?v=0.51.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.51.0';
-import { baueOpUI } from './opui.js?v=0.51.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.51.0';
-import { baueVerlauf } from './verlauf.js?v=0.51.0';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.51.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.51.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.51.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.51.1';
+import { ton } from './ton.js?v=0.51.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.51.1';
+import { sauberOp2 } from './einsatz2.js?v=0.51.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.51.1';
+import { baueOpUI } from './opui.js?v=0.51.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.51.1';
+import { baueVerlauf } from './verlauf.js?v=0.51.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.51.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.51.1';
 
-export const VERSION = '0.51.0';
+export const VERSION = '0.51.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -1104,6 +1104,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.51.1', 'Hellere Spuren', 'Lighter trails', ['Spuren in Gras, Schlamm und Schnee sind deutlich heller: platt gedrücktes Gras ist gelblich statt fast schwarz, die Bahn am Boden nur leicht erdig.'], ['Trails in grass, mud and snow are much lighter: flattened grass is yellowish instead of almost black, the track on the ground only slightly earthy.']],
   ['0.51.0', 'Handy: feste Auflösung, Bildtafeln in der Übersicht', 'Phone: fixed resolution, billboards in the overview', ['Am Handy wechselt die Auflösung nicht mehr; sie steht fest.', 'In der Übersicht werden Bäume und Sträucher am Handy als Bildtafeln gezeichnet – ein Bruchteil der Dreiecke bei gleichem Aussehen.', 'Am Boden: volle Modelle bis 36 m, dahinter zwei leichtere Stufen; Kleinkram bis 40 m, Sichtweite 105 m.', 'Von der Kulisse außerhalb des Spielfelds steht am Handy nur jeder zweite Baum.'], ['On phones the resolution no longer changes; it is fixed.', 'In the overview trees and shrubs are drawn as billboards on phones – a fraction of the triangles with the same look.', 'On the ground: full models up to 36 m, two lighter levels beyond; clutter up to 40 m, view distance 105 m.', 'Of the scenery outside the play area only every second tree is shown on phones.']],
   ['0.50.2', 'Handy: Auflösung und Übersicht nachgeschärft', 'Phone: resolution and overview refined', ['Die 30-Bilder-Erkennung verlangt jetzt gleichmäßige Bilder; eine überlastete Szene regelt wieder herunter.', 'In der Handy-Übersicht zeigen ferne Bäume nur noch Stamm und wenige große Blattflächen.'], ['The 30 fps detection now requires steady frames; an overloaded scene lowers the resolution again.', 'In the phone overview distant trees show only trunk and a few large leaf cards.']],
   ['0.50.1', 'Handy: leichtere Übersicht, Auflösung regelt richtig', 'Phone: lighter overview, resolution control fixed', ['Handy: In der Übersicht werden Graskacheln und Figurenmodelle weggelassen.', 'Die Automatik hielt eine langsame Szene für eine 30-Bilder-Grenze des Geräts und stellte auf volle Auflösung – behoben.', 'Die Leistungsmessung zeigt jetzt auch „4K" an.'], ['Phone: grass tiles and character models are skipped in the overview.', 'The automatic mode mistook a slow scene for a 30 fps device cap and switched to full resolution – fixed.', 'The performance report now shows "4K" too.']],
