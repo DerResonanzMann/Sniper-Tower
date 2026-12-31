@@ -40,6 +40,14 @@ The host can switch the lobby to **Operation**. It keeps the idea (one sniper in
 - **Sniper:** 6 rounds per attacker (20 to 100). Perks: no-go quarter, motion sensors, barbed wire, thermal, spotter, hardened gear. Three hits earn a flare, five a drone. A shot at the antenna knocks it out of alignment.
 - **Bots** play every role: they work through their squad's tasks, move when the sniper looks elsewhere, wait for smoke and help the wounded.
 
+- **Every member counts:** each squad member carries a part and has an own share of every task; squads parachute in together, at least 40 m apart.
+- **Sniper support:** a command map for mortar fire (3×, inaccurate), two patrol vehicles with four soldiers each and one helicopter with a searchlight. Patrols that find a body raise the alarm.
+- **Attackers' tools:** suppressed pistol and knife against patrols, two smoke grenades each, a jammer at the antenna (searchlights, radio, locating patrols) and a medic transport for a squad that is completely down.
+- **End:** the assault squad has to hold the ladder for 10 seconds to take out the sniper. Afterwards everyone watches the whole mission as a time lapse.
+- **Terrain:** every Operation match grows a different forest from a new seed.
+
+Keys in Operation (F1 opens the in-game guide): `F`/left click pistol, `C` knife, 
+
 Keys in Operation: `T` tablet, `Space` (hold) get up and run, `X` smoke, `H` send the bearing, `Q`/`E` turn the antenna when you are next to it; sniper: `V` thermal, `B` flare, `N` drone.
 
 ## Rules worth knowing

@@ -1,5 +1,6 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.37.2';
+import { OP } from './einsatz.js?v=0.38.0';
+import { OP2 } from './einsatz2.js?v=0.38.0';
 
 export function baueOpGrafik(c) {
   const { THREE, K, hoehe } = c;
@@ -25,7 +26,76 @@ export function baueOpGrafik(c) {
     else { g.add(stab(0, 0, -.6, 0, 0, .6, .012, METALL)); const gr = new THREE.Mesh(new THREE.BoxGeometry(.05, .05, .16), DUNKEL); gr.position.z = -.55; g.add(gr); for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(.12, .08), new THREE.MeshBasicMaterial({ color: 0xff3a22, side: THREE.DoubleSide })); f.position.set(.06, .03 + i * .01, .1 + i * .13); g.add(f); } }
     return g;
   }
-  function leeren() { if (grp && szene) { szene.remove(grp); grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } grp = null; teile = null; key = ''; }
+  // ---------------------------------------------------------------- Fahrzeuge, Soldaten, Helikopter
+  const kreuzTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fillStyle = '#d02a1c'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#fff'; x.fillRect(26, 12, 12, 40); x.fillRect(12, 26, 40, 12); return new THREE.CanvasTexture(cv); })();
+  function baueFahrzeug(sani) {
+    const g = new THREE.Group(), lack = mat(sani ? 0xd9d6c8 : 0x3f4a33), plane = mat(sani ? 0xcfcbbb : 0x55603f), reifen = mat(0x15171a);
+    const wanne = new THREE.Mesh(new THREE.BoxGeometry(1.9, .7, 4.2), lack); wanne.position.y = .95; const haube = new THREE.Mesh(new THREE.BoxGeometry(1.8, .45, 1.3), lack); haube.position.set(0, 1.35, 1.2); const kabine = new THREE.Mesh(new THREE.BoxGeometry(1.8, .85, 1.1), lack); kabine.position.set(0, 1.7, .05); const dach = new THREE.Mesh(new THREE.BoxGeometry(1.86, 1.0, 1.9), plane); dach.position.set(0, 1.78, -1.15);
+    const scheibe = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .5), new THREE.MeshBasicMaterial({ color: 0x1a2a33 })); scheibe.position.set(0, 1.78, .61); g.add(wanne, haube, kabine, dach, scheibe);
+    for (const [x, z] of [[-.98, 1.35], [.98, 1.35], [-.98, -1.3], [.98, -1.3]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.46, .46, .32, 12).rotateZ(Math.PI / 2), reifen); r.position.set(x, .46, z); g.add(r); }
+    for (const x of [-.6, .6]) { const l = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2c0 })); l.position.set(x, 1.2, 2.12); g.add(l); }
+    if (sani) for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.PlaneGeometry(.8, .8), new THREE.MeshBasicMaterial({ map: kreuzTex, transparent: true, side: THREE.DoubleSide })); k.position.set(s * .94, 1.8, -1.15); k.rotation.y = s * Math.PI / 2; g.add(k); }
+    return g;
+  }
+  const UNIFORM = mat(0x5b5f43), HAUT = mat(0xc49a78), HELM = mat(0x2f3a28);
+  function baueSoldat(sani) {
+    const g = new THREE.Group(), stoff = sani ? mat(0xd8d4c6) : UNIFORM, koerper = new THREE.Group();
+    const rumpf = new THREE.Mesh(new THREE.BoxGeometry(.46, .62, .26), stoff); rumpf.position.y = 1.2; const kopf = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), HAUT); kopf.position.y = 1.66; const helm = new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 6, 0, 6.3, 0, 1.7), HELM); helm.position.y = 1.69;
+    const beinL = new THREE.Mesh(new THREE.BoxGeometry(.18, .88, .2), stoff), beinR = beinL.clone(); beinL.geometry.translate(0, -.44, 0); beinL.position.set(-.12, .9, 0); beinR.position.set(.12, .9, 0);
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(.13, .6, .15), stoff), armR = armL.clone(); armL.geometry.translate(0, -.26, 0); armL.position.set(-.3, 1.48, 0); armR.position.set(.3, 1.48, 0); armL.rotation.x = armR.rotation.x = -1.1;
+    koerper.add(rumpf, kopf, helm, beinL, beinR, armL, armR);
+    if (!sani) { const gewehr = stab(.12, 1.22, .05, -.05, 1.3, .95, .028, DUNKEL); const blitz = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xffd070, blending: THREE.AdditiveBlending, depthWrite: false })); blitz.position.set(-.06, 1.32, 1.05); blitz.scale.setScalar(.7); blitz.visible = false; koerper.add(gewehr, blitz); g.userData.blitz = blitz; }
+    else { const tasche = new THREE.Mesh(new THREE.BoxGeometry(.3, .22, .14), mat(0xb8281c)); tasche.position.set(.28, 1.0, 0); koerper.add(tasche); }
+    g.add(koerper); g.userData.k = koerper; g.userData.beine = [beinL, beinR]; g.userData.ph = Math.random() * 6; return g;
+  }
+  function baueHeli() {
+    const g = new THREE.Group(), lack = mat(0x2b3328);
+    const rumpf = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), lack); rumpf.scale.set(1.2, 1.25, 2.6); const heck = stab(0, .35, -2.2, 0, .7, -6.2, .22, lack), flosse = new THREE.Mesh(new THREE.BoxGeometry(.1, 1.3, .8), lack); flosse.position.set(0, 1.2, -6.1);
+    const glas = new THREE.Mesh(new THREE.SphereGeometry(.85, 10, 8), new THREE.MeshBasicMaterial({ color: 0x14222b })); glas.scale.set(1.05, .9, 1.1); glas.position.set(0, .15, 1.7);
+    const rotor = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(11.5, .05, .32), DUNKEL); b.rotation.y = i * Math.PI / 2; rotor.add(b); } rotor.position.y = 1.55;
+    const hr = new THREE.Mesh(new THREE.BoxGeometry(.05, 1.9, .16), DUNKEL); hr.position.set(.2, .75, -6.15);
+    for (const x of [-1, 1]) g.add(stab(x, -1.5, -1.2, x, -1.5, 1.6, .06, DUNKEL), stab(x * .7, -.9, .8, x, -1.5, .8, .04, DUNKEL), stab(x * .7, -.9, -.6, x, -1.5, -.6, .04, DUNKEL));
+    g.add(rumpf, heck, flosse, glas, rotor, hr); g.userData.rotor = rotor; g.userData.hr = hr;
+    const licht = new THREE.SpotLight(0xfff3cc, 0, 120, .26, .5, .6), ziel = new THREE.Object3D(); licht.position.set(0, -1.2, 1.2); g.add(licht); g.userData.licht = licht; g.userData.ziel = ziel; licht.target = ziel;
+    const kegel = new THREE.Mesh(new THREE.ConeGeometry(OP2.HELI_R, 1, 20, 1, true).translate(0, -.5, 0), new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: .09, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); g.userData.kegel = kegel;
+    const fleck = new THREE.Mesh(new THREE.CircleGeometry(OP2.HELI_R, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: .2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); fleck.renderOrder = 4; g.userData.fleck = fleck;
+    return g;
+  }
+  const sack = (() => { const geo = new THREE.SphereGeometry(.3, 8, 6); geo.scale(1.15, .5, .7); return geo; })();
+  function baueSandsaecke() { const g = new THREE.Group(), m = mat(0x9b8a63); for (let lage = 0; lage < 3; lage++) for (let i = 0; i < 7 - lage; i++) { const a = (i - (6 - lage) / 2) * .19, s = new THREE.Mesh(sack, m); s.position.set(Math.sin(a) * 3.4, .16 + lage * .28, Math.cos(a) * 3.4 - 3.4 + 2.6); s.rotation.y = a + (lage % 2) * .08; g.add(s); } return g; }
+  const schirmGeo = new THREE.SphereGeometry(2.3, 14, 6, 0, 6.3, 0, 1.15);
+  function baueSchirm() { const g = new THREE.Group(), k = new THREE.Mesh(schirmGeo, new THREE.MeshLambertMaterial({ color: 0x4e5a3c, side: THREE.DoubleSide })); k.position.y = 4.4; g.add(k); for (let i = 0; i < 6; i++) { const a = i * 1.047; g.add(stab(Math.cos(a) * 2.05, 5.35, Math.sin(a) * 2.05, 0, 1.7, 0, .008, DUNKEL)); } return g; }
+  const liste2 = { fz: [], so: [], md: [], sa: [], kr: [], mk: [] }; let heli = null;
+  function tick2(Z, sn, dt, G) {
+    const op = Z.op, ein = (arr, n, bau) => { while (arr.length < n) { const o = bau(arr.length); szene.add(o); arr.push(o); } arr.forEach((o, i) => { o.visible = i < n; }); };
+    // Patrouillenfahrzeuge und Sandsäcke
+    const pa = op.pa || []; ein(liste2.fz, pa.length, () => baueFahrzeug(false)); ein(liste2.sa, pa.length, () => baueSandsaecke());
+    pa.forEach((q, i) => { const f = liste2.fz[i]; f.position.set(q[0], hoehe(q[0], q[1]), q[1]); f.rotation.y = q[2]; if (!q[3]) f.position.y += Math.abs(Math.sin(zeit * 13 + i)) * .05; const s = liste2.sa[i]; s.visible = !!q[5]; s.position.set(q[0], hoehe(q[0], q[1]), q[1]); s.rotation.y = Math.atan2(-q[0], -q[1]); });
+    // Sanitätsfahrzeuge
+    const md = op.md || []; ein(liste2.md, md.length, () => { const g2 = baueFahrzeug(true), a = baueSoldat(true), b = baueSoldat(true); a.position.set(1.8, 0, .6); b.position.set(-1.8, 0, -.4); a.visible = b.visible = false; g2.add(a, b); g2.userData.sani = [a, b]; return g2; });
+    md.forEach((q, i) => { const f = liste2.md[i]; f.position.set(q[0], hoehe(q[0], q[1]), q[1]); f.rotation.y = q[2]; for (const s of f.userData.sani) { s.visible = !!q[3]; s.userData.k.rotation.x = .5 + Math.sin(zeit * 5 + s.userData.ph) * .12; } });
+    // Soldaten
+    const so = op.so || []; ein(liste2.so, so.length, () => baueSoldat(false));
+    so.forEach((q, i) => { const f = liste2.so[i], ud = f.userData, vx = q[0] - (ud.x ?? q[0]), vz = q[1] - (ud.z ?? q[1]), geht = Math.hypot(vx, vz) > .01; ud.x = (ud.x ?? q[0]) + vx * Math.min(1, dt * 8); ud.z = (ud.z ?? q[1]) + vz * Math.min(1, dt * 8); if (Math.abs(vx) + Math.abs(vz) > 20) { ud.x = q[0]; ud.z = q[1]; }
+      f.position.set(ud.x, hoehe(ud.x, ud.z), ud.z); f.rotation.y = q[2]; ud.tot = (ud.tot || 0) + ((q[3] ? 0 : 1) - (ud.tot || 0)) * Math.min(1, dt * 5); ud.k.rotation.x = -ud.tot * 1.5; ud.k.position.y = ud.tot * .22; ud.k.position.z = -ud.tot * .9;
+      if (q[3] && geht) ud.ph += dt * 7; const s = q[3] && geht ? Math.sin(ud.ph) * .5 : 0; ud.beine[0].rotation.x = s; ud.beine[1].rotation.x = -s; if (ud.blitz) ud.blitz.visible = !!q[4] && !!q[3]; });
+    // Helikopter mit Suchscheinwerfer
+    if (op.he) { if (!heli) { heli = baueHeli(); szene.add(heli, heli.userData.ziel, heli.userData.kegel, heli.userData.fleck); }
+      const lx = op.he[0], lz = op.he[1], gy = hoehe(lx, lz), ud = heli.userData, hoch = 30, ax = ud.x ?? lx, az = ud.z ?? lz; ud.x = ax + (lx - ax) * Math.min(1, dt * 3); ud.z = az + (lz - az) * Math.min(1, dt * 3);
+      const an = !(op.hk[0] > 0 && Math.sin(zeit * 2.1) > -.3 && Math.sin(zeit * 31) > -.6);
+      heli.visible = true; heli.position.set(ud.x, gy + hoch + Math.sin(zeit * 1.3) * .6, ud.z); const w = Math.atan2(ud.x, ud.z) + Math.PI / 2; heli.rotation.set(.12, w, -.1); ud.rotor.rotation.y += dt * 38; ud.hr.rotation.x += dt * 50;
+      ud.ziel.position.set(ud.x, gy, ud.z); ud.licht.intensity = an ? 2600 : 0; ud.kegel.visible = ud.fleck.visible = an; ud.kegel.position.set(ud.x, gy + hoch - 1.2, ud.z); ud.kegel.scale.set(1, hoch - 1.2, 1); ud.fleck.position.set(ud.x, gy + .25, ud.z); }
+    else if (heli) { heli.visible = heli.userData.kegel.visible = heli.userData.fleck.visible = false; heli.userData.licht.intensity = 0; heli.userData.x = null; }
+    // Krater und Marken
+    for (let i = liste2.kr.length - 1; i >= 0; i--) { const k = liste2.kr[i]; k.t += dt; k.rauch.forEach((r, j) => { r.position.y += dt * (.5 + j * .12); r.material.opacity = Math.max(0, .5 - k.t / 14); r.scale.setScalar(2 + k.t * .35 + j * .4); }); if (k.t > 60) { szene.remove(k.g); liste2.kr.splice(i, 1); } }
+    for (let i = liste2.mk.length - 1; i >= 0; i--) { const k = liste2.mk[i]; k.t -= dt; k.g.visible = sn; k.g.children[0].material.opacity = .35 + .25 * Math.sin(zeit * 6); if (k.t <= 0) { szene.remove(k.g); liste2.mk.splice(i, 1); } }
+  }
+  function leeren2() { for (const k of ['fz', 'so', 'md', 'sa']) { for (const o of liste2[k]) o.parent && o.parent.remove(o); liste2[k].length = 0; } for (const k of [...liste2.kr, ...liste2.mk]) k.g.parent && k.g.parent.remove(k.g); liste2.kr.length = 0; liste2.mk.length = 0; if (heli) { for (const o of [heli, heli.userData.ziel, heli.userData.kegel, heli.userData.fleck]) o.parent && o.parent.remove(o); heli = null; } }
+  // Einschlagkrater: dunkler Fleck am Boden und eine Rauchsäule, die langsam verweht
+  function krater(x, z) { if (!szene) return; const g = new THREE.Group(), y = hoehe(x, z); g.position.set(x, y, z); const f = new THREE.Mesh(new THREE.CircleGeometry(2.6, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x14110d, transparent: true, opacity: .75, depthWrite: false })); f.position.y = .06; f.renderOrder = 2; g.add(f); const rauch = []; for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x4a4640, transparent: true, opacity: .5, depthWrite: false })); s.position.set((Math.random() - .5) * 1.5, .8 + i * .7, (Math.random() - .5) * 1.5); g.add(s); rauch.push(s); } szene.add(g); liste2.kr.push({ g, rauch, t: 0 }); if (liste2.kr.length > 12) { const a = liste2.kr.shift(); szene.remove(a.g); } }
+  // Marke im Gelände für den Sniper: leuchtende Säule mit Ring (Kontakt, Leichenfund)
+  function marke(x, z, farbe, dauer) { if (!szene) return; const g = new THREE.Group(), y = hoehe(x, z), col = new THREE.Color(farbe).getHex(); g.position.set(x, y, z); const s = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 26, 8, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide })); s.position.y = 13; const r = ring(3, col, .4); r.position.y = .3; r.material.depthTest = false; r.material.fog = false; g.add(s, r); szene.add(g); liste2.mk.push({ g, t: dauer }); }
+  function leeren() { leeren2(); if (grp && szene) { szene.remove(grp); grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } grp = null; teile = null; key = ''; }
   function baue(Z, sn) {
     const op = Z.op; grp = new THREE.Group(); szene.add(grp);
     teile = { po: [], rauch: new Map(), me: [], mk: [], mi: [] };
@@ -54,6 +124,11 @@ export function baueOpGrafik(c) {
     const platz = ring(3.2, 0xffb300), kiste = new THREE.Mesh(new THREE.BoxGeometry(.55, .3, .38), mat(0x3d4a34)); kiste.position.set(.9, .15, .2); platz.position.y = .06;
     an.add(mast, platz, kiste); an.visible = false; grp.add(an);
     teile.an = { g: an, mast, kopf, lampe, platz, aBeine, rohr, kiste };
+    // Gelände für den Einsatz: Panzerigel vor dem Draht, Abwurfkisten mit Fallschirmtuch an den Landeplätzen, Warnschilder am Sperrgebiet
+    { const rz = (n => { let a = (Z.sd || 7) * 9301 + n * 49297; return () => { a = (a * 9301 + 49297) % 233280; return a / 233280; }; })(3), rost = mat(0x4a3a2e);
+      for (let i = 0; i < 14; i++) { const a = rz() * 6.2832, r = OP.RW + 2.5 + rz() * 7, x = Math.cos(a) * r, z = Math.sin(a) * r, ig = new THREE.Group(); ig.position.set(x, hoehe(x, z) + .45, z); ig.rotation.set(rz() * 3, rz() * 3, rz() * 3); for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) ig.add(stab(-d[0] * .8, -d[1] * .8, -d[2] * .8, d[0] * .8, d[1] * .8, d[2] * .8, .05, rost)); grp.add(ig); }
+      (op.ts || []).forEach((q, t) => { if (!q) return; for (let i = 0; i < 2; i++) { const x = q[0] + (rz() - .5) * 9, z = q[1] + (rz() - .5) * 9, k = new THREE.Mesh(new THREE.BoxGeometry(.9, .6, .6), mat(0x4d5a3a)); k.position.set(x, hoehe(x, z) + .3, z); k.rotation.y = rz() * 3; const tuch = new THREE.Mesh(new THREE.CircleGeometry(1.6, 10).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x66704c, side: THREE.DoubleSide })); tuch.position.set(x + 1.2, hoehe(x + 1.2, z + .6) + .08, z + .6); tuch.scale.set(1, 1, .6); grp.add(k, tuch); } });
+      if (op.sq >= 0) { const c0 = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][op.sq]; for (const s of [-1, 1]) for (let r = 30; r < K.R - 4; r += 24) { const a = c0 + s * (Math.PI / 4 + .02), x = Math.cos(a) * r, z = Math.sin(a) * r, y = hoehe(x, z), sch = new THREE.Group(); sch.position.set(x, y, z); sch.rotation.y = -a; sch.add(stab(0, 0, 0, 0, 1.3, 0, .03, HOLZ)); const t = new THREE.Mesh(new THREE.PlaneGeometry(.6, .42), new THREE.MeshBasicMaterial({ color: 0xd9a21a, side: THREE.DoubleSide })); t.position.y = 1.15; const tot = new THREE.Mesh(new THREE.PlaneGeometry(.2, .2), new THREE.MeshBasicMaterial({ color: 0x14110d, side: THREE.DoubleSide })); tot.position.set(0, 1.15, .01); sch.add(t, tot); grp.add(sch); } } }
     // Leuchtkugel
     const licht = new THREE.PointLight(0xfff0c8, 0, 90, 1.2), kugel = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xfff2d0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); kugel.scale.setScalar(5); licht.visible = kugel.visible = false; grp.add(licht, kugel); teile.lz = { licht, kugel, y: 0 };
   }
@@ -64,10 +139,10 @@ export function baueOpGrafik(c) {
 
   function tick(Z, ichId, sn, dt, figuren) {
     const G = c.G(); zeit += dt;
-    if (G.szene !== szene) { grp = null; teile = null; szene = G.szene; key = ''; }
+    if (G.szene !== szene) { grp = null; teile = null; szene = G.szene; key = ''; liste2.fz.length = liste2.so.length = liste2.md.length = liste2.sa.length = liste2.kr.length = liste2.mk.length = 0; heli = null; }
     for (let i = pings.length - 1; i >= 0; i--) { const p = pings[i]; p.t += dt; p.m.scale.setScalar(1 + p.t * 5); p.m.material.opacity = Math.max(0, .9 - p.t / 2.2); if (p.t > 2.2) { p.m.parent && p.m.parent.remove(p.m); pings.splice(i, 1); } }
     if (!Z || !Z.mo || !Z.op || Z.phase === 'lobby' || Z.phase === 'ende') { if (grp) leeren(); if (figuren) for (const f of figuren.values()) { if (f.opPunkt) f.opPunkt.visible = false; if (f.opWund) f.opWund.visible = false; if (f.opTeil) f.opTeil.visible = false; } return; }
-    const op = Z.op, k = [Z.nr, sn, op.po.length, op.dr[1], op.dr[2], op.rs, K.R].join('|');
+    const op = Z.op, k = [Z.nr, sn, op.po.length, op.dr[1], op.dr[2], op.rs, K.R, op.sq, Z.phase === 'spawn' ? 0 : 1].join('|');
     if (k !== key || !grp) { leeren(); szene = G.szene; baue(Z, sn); key = k; }
     op.po.forEach((q, i) => { const t = teile.po[i]; if (!t) return; { const f = q[3] ? 1 : q[2]; t.beine.forEach((b, k) => { const a = Math.min(1, Math.max(0, f / .45 * 3 - k)); b.visible = a > 0; b.scale.setScalar(.2 + .8 * a); }); t.fern.visible = f > .5; t.netz.visible = f > .6; t.netz.scale.setScalar(Math.min(1, Math.max(.1, (f - .6) / .3))); t.pflock.visible = f < .15; } t.kreis.material.color.setHex(q[3] ? 0x58d68d : 0x6fc3ff); t.fort.visible = !q[3] && q[2] > 0; if (t.fort.visible) { t.fort.scale.setScalar(Math.max(.05, q[2])); t.fort.material.opacity = .5 + .3 * Math.sin(zeit * 6); } });
     // Antenne
@@ -87,6 +162,9 @@ export function baueOpGrafik(c) {
         for (const q of Z.mi || []) { const g = new THREE.Group(); g.position.set(q[0], hoehe(q[0], q[1]), q[1]); g.add(stab(0, 0, 0, 0, .7, 0, .012, METALL)); const f = new THREE.Mesh(new THREE.PlaneGeometry(.26, .18), new THREE.MeshBasicMaterial({ color: 0xff3a22, side: THREE.DoubleSide })); f.position.set(.13, .6, 0); const kr = ring(1.05, 0xff3a22, .1); kr.position.y = .05; g.add(f, kr); grp.add(g); teile.mi.push(g); } } }
     // Leuchtkugel sinkt langsam herab
     const lz = teile.lz; if (op.lz) { if (!lz.licht.visible) lz.y = 26; lz.y = Math.max(9, lz.y - dt * 1.6); lz.licht.visible = lz.kugel.visible = true; const y = hoehe(op.lz[0], op.lz[1]) + lz.y; lz.licht.position.set(op.lz[0], y, op.lz[1]); lz.kugel.position.copy(lz.licht.position); lz.licht.intensity = 260 * (.9 + .1 * Math.sin(zeit * 30)); } else lz.licht.visible = lz.kugel.visible = false;
+    tick2(Z, sn, dt, G);
+    // Fallschirm über jedem, der noch in der Luft ist
+    if (figuren) for (const f of figuren.values()) { const lu = f.luft > 0; if (lu && !f.opSchirm) { f.opSchirm = baueSchirm(); f.fig.grp.add(f.opSchirm); } if (f.opSchirm) { if (f.opSchirm.parent !== f.fig.grp) f.fig.grp.add(f.opSchirm); f.opSchirm.visible = lu; if (lu) f.opSchirm.rotation.z = Math.sin(zeit * 1.7 + f.x) * .08; } }
     // Jeder trägt sichtbar ein Teil für die Aufgabe seines Trupps auf dem Rücken
     if (figuren) { const zaehler = [0, 0, 0];
       for (const q of Z.sp) { const f = figuren.get(q.id); if (!f || !(q.tr >= 0) || q.id === Z.sniper) continue; const nr = zaehler[q.tr]++, art = q.tr + ':' + (q.tr === 1 ? nr % 3 : nr % 2);
@@ -96,9 +174,9 @@ export function baueOpGrafik(c) {
     // Mitglieder anderer Trupps: statt des Namens ein Punkt in Truppfarbe über dem Kopf
     if (figuren) for (const f of figuren.values()) { if (f.opFremd && !f.opPunkt) { f.opPunkt = new THREE.Sprite(new THREE.SpriteMaterial({ map: punktTex, transparent: true, depthTest: false, depthWrite: false, fog: false })); f.opPunkt.renderOrder = 8; G.szene.add(f.opPunkt); } if (f.opPunkt) { f.opPunkt.visible = !!f.opFremd; if (f.opFremd) { f.opPunkt.position.copy(f.tag.position); f.opPunkt.scale.setScalar(Math.max(.28, f.tag.scale.y * .55)); f.opPunkt.material.color.set(c.FARBE[f.opTr] || '#ffffff'); } } }
     // Verwundete Kameraden: rotes Zeichen über ihnen (nur für das eigene Team)
-    if (figuren) for (const q of Z.sp) { const f = figuren.get(q.id); if (!f) continue; const wund = !sn && q.wu > 0 && q.l && q.id !== ichId; if (wund && !f.opWund) { f.opWund = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xff3020, transparent: true, depthTest: false, depthWrite: false, fog: false })); f.opWund.renderOrder = 9; G.szene.add(f.opWund); } if (f.opWund) { f.opWund.visible = !!wund; if (wund) { f.opWund.position.set(f.x, hoehe(f.x, f.z) + 1.5 + Math.sin(zeit * 4) * .12, f.z); f.opWund.scale.setScalar(.9 + .2 * Math.sin(zeit * 6)); } } }
+    if (figuren) for (const q of Z.sp) { const f = figuren.get(q.id); if (!f) continue; const wund = !sn && q.wu > 0 && q.l && q.id !== ichId; if (wund && !f.opWund) { f.opWund = new THREE.Sprite(new THREE.SpriteMaterial({ map: kreuzTex, transparent: true, depthTest: false, depthWrite: false, fog: false })); f.opWund.renderOrder = 9; G.szene.add(f.opWund); } if (f.opWund) { f.opWund.visible = !!wund; if (wund) { f.opWund.position.set(f.x, hoehe(f.x, f.z) + 1.5 + Math.sin(zeit * 4) * .12, f.z); f.opWund.scale.setScalar(.9 + .2 * Math.sin(zeit * 6)); } } }
   }
   // Ausschlag eines Bewegungsmelders: wachsender Ring an der Stelle (für den Sniper)
   function ping(x, z, farbe = 0x40c8ff) { if (!szene) return; const m = ring(1.2, new THREE.Color(farbe).getHex(), .25); m.position.set(x, hoehe(x, z) + .3, z); m.material.depthTest = false; m.material.fog = false; szene.add(m); pings.push({ m, t: 0 }); }
-  return { tick, ping };
+  return { tick, ping, krater, marke };
 }

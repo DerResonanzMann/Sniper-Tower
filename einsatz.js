@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.37.2';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.38.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -32,11 +32,12 @@ Object.assign(Partie.prototype, {
   opStart() {
     const n = this.schleicher().length;
     const op = this.op = { an: null, grad: Math.floor(this.Z() * 360), gradBekannt: false, po: [], dr: { f: 0, ok: false, w: 0 }, ra: [], me: [], pk: [], sq: null, vo: Math.max(4, 2 * n), we: OP.WELLE, tr: 0, le: 0, dn: 0, wa: 0, zg: 0, lz: null, st: false, mk: [], rs: 0, t0: 0, beobT: 20, botT: 3, ziel: null, vorDa: false, antT: 30, antSchuss: 0, fz: n <= 1 ? .5 : n < 4 ? .7 : 1 }; // kleine Teams brauchen für jede Aufgabe weniger Zeit
-    const anz = n < 6 ? 2 : 3, a0 = this.Z() * 6.2832, innen = K.GR[K.GR.length - 1];
-    for (let i = 0; i < anz; i++) { const a = a0 + i * (n < 4 ? .8 : n < 6 ? 1.2 : 6.2832 / anz) + (this.Z() - .5) * .4, r = innen + 14 + this.Z() * Math.max(6, K.R - innen - 34); op.po.push({ x: r * Math.cos(a), z: r * Math.sin(a), f: 0, ok: false }); }
+    const anz = n < 9 ? 2 : 3, a0 = this.Z() * 6.2832, innen = K.GR[K.GR.length - 1];
+    for (let i = 0; i < anz; i++) { const a = a0 + i * (n < 4 ? .8 : 1.15) + (this.Z() - .5) * .4, r = innen + 14 + this.Z() * Math.max(6, K.R - innen - 34); op.po.push({ x: r * Math.cos(a), z: r * Math.sin(a), f: 0, ok: false }); }
     for (const p of this.schleicher()) { p.tr = null; p.trFest = false; p.wund = 0; p.hilfe = 0; p.rauch = 0; p.still = 0; p.ob = null; p.sperrT = 0; }
     this.opTrupps(); op.sp = [null, null, null];
     for (const t of [0, 1, 2]) if (!this.schleicher().some(p => p.tr === t && !p.bot)) this.opBotStart(t); else for (const p of this.schleicher()) if (p.tr === t) p.spawn = false;
+    op.ant = {}; op.hack = { licht: 0, funk: 0, ortung: 0 }; op.hackP = { licht: 0, funk: 0, ortung: 0 }; if (this.opStart2) this.opStart2();
     this.runde = 1; this.schuesse = klemme(6 * n, 20, 100); this.phase = 'spawn'; this.t = OP.T_VOR; this.plan = [];
   },
   // Trupps verteilen: Menschen behalten ihre Wahl, Bots füllen die Lücken
@@ -50,7 +51,13 @@ Object.assign(Partie.prototype, {
   // Jeder Trupp startet gemeinsam an einem Punkt: der letzte Tipp eines Mitglieds gilt für alle
   opSpawn(p, x, z) {
     if (p.tr == null) return; const r = klemme(Math.hypot(x, z), K.GR[0] + 2, K.R - 3), a = Math.atan2(z, x);
-    this.op.sp[p.tr] = { x: r * Math.cos(a), z: r * Math.sin(a) }; this.opStellen(p.tr);
+    this.op.sp[p.tr] = this.opAbstand(p.tr, r, a); this.opStellen(p.tr);
+  },
+  // Trupps landen nie am selben Fleck: mindestens 0,5 rad (rund 40 m) Abstand zu den anderen Startpunkten
+  opAbstand(t, r, a) {
+    const op = this.op, MIN = .5;
+    for (let n = 0; n < 8; n++) { let eng = null; for (let k = 0; k < 3; k++) { const q = op.sp[k]; if (k === t || !q) continue; const d = wDiff(a, Math.atan2(q.z, q.x)); if (Math.abs(d) < MIN && (!eng || Math.abs(d) < Math.abs(eng.d))) eng = { d, w: Math.atan2(q.z, q.x) }; } if (!eng) break; a = eng.w + (eng.d >= 0 ? 1 : -1) * (MIN + .04); }
+    return { x: r * Math.cos(a), z: r * Math.sin(a) };
   },
   opStellen(t) {
     const pt = this.op.sp[t]; if (!pt) return; let i = 0;
@@ -59,7 +66,19 @@ Object.assign(Partie.prototype, {
   // Startpunkt für einen Trupp ohne Menschen (oder ohne Wahl): auf der Seite der Posten
   opBotStart(t) {
     const op = this.op, q = op.po[Math.floor(this.Z() * op.po.length)], a = Math.atan2(q.z, q.x) + (this.Z() - .5) * (t === 0 ? .4 : 1.2), r = K.GR[0] + 3 + this.Z() * Math.max(1, K.R - K.GR[0] - 7);
-    op.sp[t] = { x: r * Math.cos(a), z: r * Math.sin(a) }; this.opStellen(t);
+    op.sp[t] = this.opAbstand(t, r, a); this.opStellen(t);
+  },
+  // Jedes Mitglied eines Trupps hat an jeder Aufgabe seinen eigenen Anteil. Erst wenn alle Anteile fertig sind, ist die Aufgabe erledigt.
+  // Wer seinen Teil geschafft hat, kann nur für ausgefallene Kameraden einspringen (halb so schnell). Gibt den Gesamtfortschritt zurück.
+  opAnteil(key, tr, da, dt, dauer) {
+    const op = this.op, A = this.schleicher(), map = op.ant[key] || (op.ant[key] = {}), fit = p => p.lebt && !(p.wund > 0);
+    let liste = A.filter(p => p.tr === tr); if (!liste.some(p => p.lebt)) liste = da.slice(); for (const p of da) if (!liste.includes(p)) liste.push(p);
+    const n = Math.max(1, liste.length), ziel = 1 / n, zeit = dauer * (n >= 2 ? .5 : 1);
+    for (const p of da) { const own = map[p.id] || 0;
+      if (own < ziel) map[p.id] = Math.min(ziel, own + ziel * dt / zeit);
+      else { const m = liste.find(q => !fit(q) && (map[q.id] || 0) < ziel); if (m) map[m.id] = Math.min(ziel, (map[m.id] || 0) + ziel * dt / zeit * .5); }
+      p.anteil = Math.min(1, (map[p.id] || 0) / ziel); }
+    let f = 0; for (const p of liste) f += Math.min(ziel, map[p.id] || 0); return Math.min(1, f + 1e-6);
   },
   opVor(dt) {
     const op = this.op, sn = this.sp.get(this.sniper), menschen = this.schleicher().filter(p => !p.bot);
@@ -80,7 +99,8 @@ Object.assign(Partie.prototype, {
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
       raus(p); bewege(this.w, p, 0, 0, K.GR[0]);
-      Object.assign(p, { sa: Math.atan2(p.z, p.x), wund: 0, hilfe: 0, rauch: 0, still: 0, h: 0, auf: false, ob: null, sperrT: 0, gesehen: 0, lauf: 0, weg: 0, fertig: false, rot: Math.atan2(-p.x, -p.z) });
+      p.luft = 6 + this.Z() * 2.5;
+      Object.assign(p, { sa: Math.atan2(p.z, p.x), wund: 0, hilfe: 0, rauch: 2, still: 0, h: 0, auf: false, ob: null, sperrT: 0, gesehen: 0, lauf: 0, weg: 0, fertig: false, rot: Math.atan2(-p.x, -p.z) });
     }
     op.rs = op.pk.includes('stachel') ? (innen + (K.GR[Math.max(0, K.GR.length - 2)])) / 2 : 0;
     op.wa = op.pk.includes('waerme') ? 2 : 0;
@@ -92,14 +112,14 @@ Object.assign(Partie.prototype, {
     if (op.sq != null) { const c = opQuadrant(op.sq); if (Math.abs(wDiff(a, c)) < Math.PI / 4 + .15) a = c + (wDiff(a, c) >= 0 ? 1 : -1) * (Math.PI / 4 + .25); }
     const r = K.R - 4; p.x = r * Math.cos(a); p.z = r * Math.sin(a); p.rot = Math.atan2(-p.x, -p.z);
     bewege(this.w, p, 0, 0, K.GR[0]);
-    Object.assign(p, { lebt: true, wund: 0, hilfe: 0, h: 0, still: 0, ob: null, sperrT: 0, gesehen: 0 });
+    Object.assign(p, { lebt: true, wund: 0, hilfe: 0, h: 0, still: 0, ob: null, sperrT: 0, gesehen: 0, luft: 6 + this.Z() * 2.5 });
     this.sende(p.id, { t: 'opNeu', x: p.x, z: p.z });
   },
 
   // ---------------------------------------------------------------- Bewegung und Schüsse
   opPos(p, x, z, rot, h, schnell) {
     const op = this.op;
-    if (p.wund > 0) return;
+    if (p.wund > 0 || p.luft > 0) return;
     const traegt = p.tr === 1 && !(op.an && op.an.bau >= 1);
     h = h === 2 && !traegt ? 2 : 0;
     let dx = x - p.x, dz = z - p.z; const d = Math.hypot(dx, dz), r0 = Math.hypot(p.x, p.z);
@@ -121,6 +141,7 @@ Object.assign(Partie.prototype, {
     if (h === 2) { p.weg += weg; if (p.weg > 1.5) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 2, id: p.id }); } p.lauf += weg; if (p.lauf > 5) { p.lauf = 0; this.laermEreignis(p, 1); } }
     else if (schnell) { p.weg += weg; if (p.weg > (weich ? .7 : 1.3)) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id: p.id }); } p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); } }
     else if (weich) { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id: p.id }); } }
+    else { p.weg += weg; if (p.weg > .9) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 3, id: p.id }); } }
     if (this.spuren.length > 1800) this.spuren.splice(0, 300);
     // Wer im Blick des Snipers rennt, schnell kriecht oder durch ein überwachtes Gebiet zieht, wird markiert
     if ((h === 2 || schnell || this.imGebiet(p.x, p.z)) && this.imBlick(p) && !this.opImRauch(p.x, p.z)) { if (!(p.gesehen > 0)) this.sende(p.id, { t: 'gesehen' }); p.gesehen = 4; }
@@ -130,7 +151,7 @@ Object.assign(Partie.prototype, {
     let wund = 0;
     if (opfer) {
       const q = this.sp.get(opfer);
-      if (kopf || q.wund > 0) { q.lebt = false; q.wund = 0; } else { q.wund = OP.WUND_T; q.h = 0; q.hilfe = 0; wund = 1; }
+      if (kopf || q.wund > 0) { q.lebt = false; q.wund = 0; } else { q.wund = OP.WUND_T; q.h = 0; q.hilfe = 0; wund = 1; this.opSag(q, 'wund', true); }
       this.punkt(this.sp.get(this.sniper), K.P_TREFFER + (kopf ? K.P_KOPF : 0));
       op.tr++; if (op.tr % 5 === 0) op.dn++; else if (op.tr % 3 === 0) op.le++;
     }
@@ -139,7 +160,7 @@ Object.assign(Partie.prototype, {
       for (const q of this.lebende()) {
         const d = Math.hypot(q.x - pt[0], q.z - pt[2]);
         if (d < 4.5 && !(q.wund > 0)) { this.punkt(q, K.P_KNAPP); this.sende(q.id, { t: 'knapp' }); }
-        if (q.bot && d < 4 && q.ob) { q.ob.frost = 2.5 + this.Z() * 3; if (this.Z() < .5 && !(q.wund > 0)) this.rolle(q.id, this.Z() < .5 ? -1 : 1); }
+        if (q.bot && d < 4 && q.ob) { this.opSag(q, 'beschuss'); q.ob.frost = 2.5 + this.Z() * 3; if (this.Z() < .5 && !(q.wund > 0)) this.rolle(q.id, this.Z() < .5 ? -1 : 1); }
       }
       const an = op.an;
       if (an && an.bau > 0) { const d = Math.hypot(an.x - pt[0], an.z - pt[2]);
@@ -155,7 +176,7 @@ Object.assign(Partie.prototype, {
     if (!p || (!vor && !lauf)) return;
     const innen = K.GR[K.GR.length - 1];
     switch (m.t) {
-      case 'trupp': { const n = m.n | 0; if (sn || !vor || n < 0 || n > 2 || p.zuschauer) return; const alt = p.tr, neu = this.schleicher().length < 4 && n === 1 ? 0 : n; if (alt === neu) { p.trFest = true; return; } const war = p.spawn ? { x: p.x, z: p.z } : null; p.tr = neu; p.trFest = true; if (!op.sp[neu]) { if (war) op.sp[neu] = war; else p.spawn = false; } if (alt != null && !this.schleicher().some(q => q.tr === alt && !q.bot) && !op.sp[alt]) this.opBotStart(alt); if (alt != null) this.opStellen(alt); this.opStellen(neu); break; }
+      case 'trupp': { const n = m.n | 0; if (sn || !vor || n < 0 || n > 2 || p.zuschauer) return; const alt = p.tr, neu = this.schleicher().length < 4 && n === 1 ? 0 : n; if (alt === neu) { p.trFest = true; return; } const war = p.spawn ? { x: p.x, z: p.z } : null; p.tr = neu; p.trFest = true; if (!op.sp[neu]) { if (war) op.sp[neu] = this.opAbstand(neu, Math.hypot(war.x, war.z), Math.atan2(war.z, war.x)); else p.spawn = false; } if (alt != null && !this.schleicher().some(q => q.tr === alt && !q.bot) && !op.sp[alt]) this.opBotStart(alt); if (alt != null) this.opStellen(alt); this.opStellen(neu); break; }
       case 'perk': { const k = String(m.k); if (!sn || !vor || !PERKS.includes(k)) return; const i = op.pk.indexOf(k); if (i >= 0) { op.pk.splice(i, 1); if (k === 'melder') op.me = []; if (k === 'sperre') op.sq = null; } else if (op.pk.length < 2) { op.pk.push(k); if (k === 'sperre' && op.sq == null) op.sq = Math.floor(this.Z() * 4); } break; }
       case 'sperre': if (sn && vor && op.pk.includes('sperre')) op.sq = (m.q | 0) & 3; break;
       case 'melder': { const x = +m.x, z = +m.z, r = Math.hypot(x, z); if (!sn || !vor || !op.pk.includes('melder') || !isFinite(r)) return; if (op.me.length >= 3) op.me.shift(); const rr = klemme(r, OP.RW + 6, K.R - 3), f = rr / (r || 1); op.me.push({ x: x * f, z: z * f, t: 0, auf: false }); this.sende(id, { t: 'opOk' }); break; }
@@ -177,6 +198,9 @@ Object.assign(Partie.prototype, {
       case 'grad': if (!sn && lauf && this.opKann(p, 0) && op.po.some(q => q.ok) && !op.gradBekannt) { op.gradBekannt = true; this.sende(null, { t: 'opGrad', g: op.grad, von: id }); } break;
       case 'rauch': { if (sn || !lauf || !p.lebt || p.wund > 0 || !(p.rauch > 0) || !isFinite(+m.r)) return; const weit = klemme(isFinite(+m.w) ? +m.w : 16, 6, 24); let x = p.x + Math.sin(+m.r) * weit, z = p.z + Math.cos(+m.r) * weit; const rr = Math.hypot(x, z); if (rr > K.R - 1) { x *= (K.R - 1) / rr; z *= (K.R - 1) / rr; } p.rauch--; op.ra.push({ x, z, t: OP.RAUCH_T }); this.sende(null, { t: 'opRauch', x, z, vx: p.x, vz: p.z, id }); break; }
       case 'waerme': if (sn && lauf && op.wa > 0) { if (op.st) { this.sende(id, { t: 'opGestoert' }); return; } op.wa--; op.zg = 8; this.sende(null, { t: 'opWaerme' }); } break;
+      case 'hack': { const k = String(m.k), an = op.an; if (sn || !lauf || !(k in op.hack) || !an || !an.ok || !p.lebt || p.wund > 0 || !this.opKann(p, 1) || abstand(p, an) > 7 || op.hackP[k] > 0) { this.sende(id, { t: 'opHackNein' }); return; }
+        op.hack[k] = k === 'licht' ? 40 : k === 'funk' ? 45 : 30; op.hackP[k] = 75; this.punkt(p, 5); this.sende(null, { t: 'opHack', k, von: id }); break; }
+      case 'moerser': case 'patrouille': case 'heli': case 'pistole': case 'messer': case 'medic': if (this.opNachricht2) this.opNachricht2(id, m, p); break;
       case 'serie': {
         if (!sn || !lauf) return;
         if (m.k === 'le' && op.le > 0) { op.le--; const n = Math.min(-.04, this.blickN), d = klemme((K.TURM + K.AUGE) / Math.tan(-n), 6, K.R); op.lz = { x: Math.cos(this.blickW) * d, z: Math.sin(this.blickW) * d, t: 9 }; this.sende(null, { t: 'opLeucht', x: op.lz.x, z: op.lz.z }); }
@@ -190,12 +214,13 @@ Object.assign(Partie.prototype, {
   opTick(dt) {
     const op = this.op, A = this.schleicher(), innen = K.GR[K.GR.length - 1];
     this.t -= dt; op.t0 += dt;
-    for (const p of this.sp.values()) { if (p.gesehen > 0) p.gesehen -= dt; p.still = (p.still || 0) + dt; }
+    for (const p of this.sp.values()) { if (p.gesehen > 0) p.gesehen -= dt; p.still = (p.still || 0) + dt; if (p.luft > 0) { p.luft -= dt; p.still = 0; } }
     if (op.zg > 0) op.zg -= dt;
     for (let i = op.ra.length - 1; i >= 0; i--) { op.ra[i].t -= dt; if (op.ra[i].t <= 0) op.ra.splice(i, 1); }
     if (op.lz) { op.lz.t -= dt; for (const p of A) if (p.lebt && Math.hypot(p.x - op.lz.x, p.z - op.lz.z) < OP.LEUCHT_R) p.gesehen = Math.max(p.gesehen || 0, .6); if (op.lz.t <= 0) op.lz = null; }
     const fit = p => p.lebt && !(p.wund > 0);
-    for (const p of A) p.arb = false;
+    for (const p of A) { p.arb = false; p.anteil = -1; }
+    for (const k in op.hack) { if (op.hack[k] > 0) op.hack[k] -= dt; if (op.hackP[k] > 0) op.hackP[k] -= dt; }
     // Verwundete: ein Kamerad daneben versorgt sie, sonst sind sie bis zur nächsten Welle raus
     for (const p of A) {
       if (!p.lebt || !(p.wund > 0)) continue;
@@ -214,7 +239,7 @@ Object.assign(Partie.prototype, {
       const da = A.filter(p => fit(p) && this.opKann(p, 0) && abstand(p, po) < 4 && p.still > 1), n = da.length;
       if (!n) return;
       if (po.f < .6) for (const p of da) p.arb = true; // erst das Dreibein aufstellen, dann liegend beobachten
-      po.f = Math.min(1, po.f + dt * Math.min(n, 2) / (OP.POST_T * op.fz));
+      po.f = Math.max(po.f, this.opAnteil('po' + i, 0, da, dt, OP.POST_T * op.fz));
       if (po.f >= 1) { po.ok = true; for (const m of this.minen) if (abstand(m, po) < 55) m.auf = true; for (const m of op.me) if (abstand(m, po) < 55) m.auf = true; for (const p of A) if (fit(p) && abstand(p, po) < 4) this.punkt(p, 10); this.sende(null, { t: 'opPosten', i, rest: op.po.filter(q => !q.ok).length }); }
     });
     // Pioniere spüren Minen in der Nähe auf und räumen sie
@@ -226,19 +251,18 @@ Object.assign(Partie.prototype, {
       if (an.pause > 0) an.pause -= dt;
       const bauer = A.filter(p => fit(p) && this.opKann(p, 1) && abstand(p, an) < 3.2 && p.still > .6);
       if (an.pause <= 0) for (const p of bauer) p.arb = true;
-      if (an.pause <= 0 && bauer.length && an.bau < 1) { an.bau = Math.min(1, an.bau + dt * Math.min(bauer.length, 2) / (OP.BAU_T * op.fz)); if (an.bau >= 1) { for (const p of bauer) this.punkt(p, 10); this.sende(null, { t: 'opGebaut' }); } }
-      if (an.bau >= 1) { const ab = Math.abs(((an.w - op.grad + 540) % 360) - 180); if (ab <= 3 && bauer.length) { an.halt += dt; if (an.halt >= 2) { an.ok = true; op.st = !op.pk.includes('hart'); for (const p of bauer) this.punkt(p, 10); for (const p of A) if (this.opKann(p, 2)) p.rauch = Math.max(p.rauch || 0, 2); this.sende(null, { t: 'opAntenneOk', st: op.st ? 1 : 0 }); } } else an.halt = 0; }
+      if (an.pause <= 0 && bauer.length && an.bau < 1) { an.bau = Math.max(an.bau, this.opAnteil('an', 1, bauer, dt, OP.BAU_T * op.fz)); if (an.bau > .999) an.bau = 1; if (an.bau >= 1) { for (const p of bauer) this.punkt(p, 10); this.sende(null, { t: 'opGebaut' }); } }
+      if (an.bau >= 1) { const ab = Math.abs(((an.w - op.grad + 540) % 360) - 180); if (ab <= 3 && bauer.length) { an.halt += dt; if (an.halt >= 2) { an.ok = true; op.st = !op.pk.includes('hart'); for (const p of bauer) this.punkt(p, 10); for (const p of A) if (this.opKann(p, 2)) p.rauch = Math.min(4, (p.rauch || 0) + 2); this.sende(null, { t: 'opAntenneOk', st: op.st ? 1 : 0 }); } } else an.halt = 0; }
     }
     // Draht am Turm
-    if (!op.dr.ok) { const s = A.find(p => fit(p) && this.opKann(p, 2) && Math.hypot(p.x, p.z) < OP.RW + 2.2 && Math.hypot(p.x, p.z) > OP.RW - .2 && p.still > .6); if (s) { s.arb = true; op.dr.f = Math.min(1, op.dr.f + dt / (OP.DRAHT_T * op.fz)); if (op.dr.f >= 1) { op.dr.ok = true; op.dr.w = Math.atan2(s.z, s.x); this.punkt(s, 10); this.sende(null, { t: 'opDraht', von: s.id }); } } }
+    if (!op.dr.ok) { const sl = A.filter(p => fit(p) && this.opKann(p, 2) && Math.hypot(p.x, p.z) < OP.RW + 2.2 && Math.hypot(p.x, p.z) > OP.RW - .2 && p.still > .6), s = sl[0]; if (s) { for (const p of sl) p.arb = true; op.dr.f = Math.max(op.dr.f, this.opAnteil('dr', 2, sl, dt, OP.DRAHT_T * op.fz)); if (op.dr.f > .999) op.dr.f = 1; if (op.dr.f >= 1) { op.dr.ok = true; op.dr.w = Math.atan2(s.z, s.x); this.punkt(s, 10); this.sende(null, { t: 'opDraht', von: s.id }); } } }
     // Sperrgebiet: wer hineingerät, hat sechs Sekunden
     if (op.sq != null) for (const p of A) { if (!p.lebt) continue; if (imQuadrant(p.x, p.z, op.sq) && Math.hypot(p.x, p.z) > OP.RW) { if (!(p.sperrT > 0)) this.sende(p.id, { t: 'opSperre' }); p.sperrT = (p.sperrT || 0) + dt; p.gesehen = Math.max(p.gesehen || 0, 1); if (p.sperrT > 6) { p.lebt = false; p.wund = 0; p.sperrT = 0; this.sende(null, { t: 'mineBumm', x: p.x, z: p.z, id: p.id }); } } else p.sperrT = 0; }
     // Bewegungsmelder und Beobachter
     if (!op.st) for (let i = 0; i < op.me.length; i++) { const m = op.me[i]; m.t -= dt; if (m.t <= 0 && A.some(p => fit(p) && p.still < .3 && abstand(p, m) < OP.MELDER_R)) { m.t = 6; this.sende(this.sniper, { t: 'opMelder', i, x: m.x, z: m.z }); op.ping = { w: Math.atan2(m.z, m.x), d: Math.hypot(m.x, m.z), t: 6 }; } }
     if (op.pk.includes('beob')) { op.beobT -= dt; if (op.beobT <= 0) { op.beobT = 16 + this.Z() * 10; let best = null; for (const p of A) if (fit(p) && p.still < 3 && !this.opImRauch(p.x, p.z) && (!best || Math.hypot(p.x, p.z) < Math.hypot(best.x, best.z))) best = p; if (best) { const w = Math.atan2(best.z, best.x) + (this.Z() - .5) * .5; this.sende(this.sniper, { t: 'opBeob', w }); op.ping = { w, d: Math.hypot(best.x, best.z), t: 5 }; } } }
     if (op.ping) { op.ping.t -= dt; if (op.ping.t <= 0) op.ping = null; }
-    // Flagge
-    if (this.opOffen()) { const f = A.find(p => fit(p) && this.opKann(p, 2) && Math.hypot(p.x, p.z) < K.INNEN + .7); if (f) { this.punkt(f, 30); this.erster = f.id; return this.schluss('schleicher', 'erreicht'); } }
+    if (this.opTick2 && this.opTick2(dt, A)) return;
     for (const p of A) { if (p.arb && fit(p)) p.h = 1; else if (p.h === 1) p.h = 0; } // wer etwas aufbaut, schneidet oder versorgt, kniet dabei und ist besser zu sehen
     this.opBots(dt);
     const sn = this.sp.get(this.sniper); if (sn && sn.bot) this.opSniperBot(dt);
@@ -250,13 +274,19 @@ Object.assign(Partie.prototype, {
   opBots(dt) {
     const A = this.schleicher();
     for (const p of A) {
-      if (!p.bot || !p.lebt || p.wund > 0) continue;
+      if (!p.bot || !p.lebt || p.wund > 0 || p.luft > 0) continue;
       const b = p.ob || (p.ob = { frost: 1 + this.Z() * 5, t: 0, modus: 'still', geh: 4 + this.Z() * 8, rauchT: 0, fest: 0, um: null, markT: 2 + this.Z() * 5, gradT: 3 + this.Z() * 5, halt: null });
       if (b.frost > 0) { b.frost -= dt; continue; }
       if (b.rauchT > 0) b.rauchT -= dt;
+      if (this.opBotSoldat && this.opBotSoldat(p, b, dt)) continue;
       const z = this.opBotWarten(p, this.opBotZiel(p, b, A), A);
-      if (z) this.opBotGeh(p, b, z, dt);
+      if (z) { if (z.sag) { const da = Math.hypot(z.x - p.x, z.z - p.z) < (z.nah || .6) + .5; this.opSag(p, z.sag + (da ? 'Da' : '')); } this.opBotGeh(p, b, z, dt); }
     }
+  },
+  // Bots melden per Funk, was sie tun (im eigenen Trupp erscheint das als Sprechblase)
+  opSag(p, k, wichtig) {
+    if (!p || !p.bot || !p.lebt) return; const t = this.op.t0; if (!wichtig && (t - (p.sagT || -99) < 14 || (p.sagK === k && t - (p.sagKT || -99) < 60) || t - (this.op.sagT || -99) < 4)) return;
+    p.sagT = t; p.sagK = k; p.sagKT = t; this.op.sagT = t; this.sende(null, { t: 'opSpruch', von: p.id, k, x: +p.x.toFixed(1), z: +p.z.toFixed(1) });
   },
   // Bots bleiben bei den Menschen ihres Trupps: Sie laufen nicht voraus, sondern warten oder schließen auf
   opBotWarten(p, z, A) {
@@ -264,17 +294,20 @@ Object.assign(Partie.prototype, {
     let L = null; for (const q of A) if (!q.bot && q.tr === p.tr && q.lebt && (!L || abstand(p, q) < abstand(p, L))) L = q;
     if (!L) return z;
     const d = abstand(p, L);
-    if (d > 13) return { x: L.x, z: L.z, nah: 5 };
+    if (d > 13) return { x: L.x, z: L.z, nah: 5, sag: 'folge' };
     if (!z || d <= 7) return z;
+    if (!(Math.hypot(z.x - L.x, z.z - L.z) < Math.hypot(p.x - L.x, p.z - L.z) + 1 || Math.hypot(z.x - p.x, z.z - p.z) < (z.nah || .6) + 3)) this.opSag(p, 'warte');
     return Math.hypot(z.x - L.x, z.z - L.z) < Math.hypot(p.x - L.x, p.z - L.z) + 1 || Math.hypot(z.x - p.x, z.z - p.z) < (z.nah || .6) + 3 ? z : null;
   },
   // Wohin will dieser Bot gerade? Gibt ein Ziel mit Ankunftsradius zurück.
   opBotZiel(p, b, A) {
     const op = this.op, r = Math.hypot(p.x, p.z), a = Math.atan2(p.z, p.x), fit = q => q.lebt && !(q.wund > 0);
-    if (imQuadrant(p.x, p.z, op.sq) && r > OP.RW) { const c = opQuadrant(op.sq), na = c + (wDiff(a, c) >= 0 ? 1 : -1) * (Math.PI / 4 + .3); return { x: r * Math.cos(na), z: r * Math.sin(na), nah: .5, flucht: true }; }
+    if (imQuadrant(p.x, p.z, op.sq) && r > OP.RW) { const c = opQuadrant(op.sq), na = c + (wDiff(a, c) >= 0 ? 1 : -1) * (Math.PI / 4 + .3); return { x: r * Math.cos(na), z: r * Math.sin(na), nah: .5, flucht: true, sag: 'sperre' }; }
     // Verwundeten Kameraden helfen, wenn keiner näher dran ist
     let v = null; for (const q of A) if (q.lebt && q.wund > 3 && q !== p && abstand(p, q) < 18 && !A.some(o => o !== p && o !== q && fit(o) && abstand(o, q) < abstand(p, q) - .5)) v = q;
-    if (v) return { x: v.x, z: v.z, nah: 1.5 };
+    if (v) { // erst Rauch zwischen Turm und Verwundeten, dann hin; nur einer wirft, wenn dort noch kein Rauch steht
+      if (p.rauch > 0 && abstand(p, v) < 22 && abstand(p, v) > 3 && !op.ra.some(q => abstand(q, v) < 9)) { const rv = Math.hypot(v.x, v.z) || 1, zx = v.x - v.x / rv * 3, zz = v.z - v.z / rv * 3; this.opNachricht(p.id, { t: 'rauch', r: Math.atan2(zx - p.x, zz - p.z), w: klemme(Math.hypot(zx - p.x, zz - p.z), 6, 24) }); this.opSag(p, 'rauch', true); b.frost = 1.2; return null; }
+      return { x: v.x, z: v.z, nah: 1.5, sag: 'hilfe' }; }
     const hatTr = t => A.some(q => q.tr === t && q.lebt);
     // Aufklärung
     if (p.tr === 0 || !hatTr(0)) {
@@ -282,31 +315,31 @@ Object.assign(Partie.prototype, {
         if (!op.an) { b.markT -= .1; if (b.markT <= 0) { let bx = p.x, bz = p.z, bw = -1; for (let i = 0; i < 14; i++) { const w = a + (this.Z() - .5) * .9, rr = klemme(r - 4 + (this.Z() - .5) * 26, OP.RW + 14, K.R - 10), x = rr * Math.cos(w), z = rr * Math.sin(w); if (imQuadrant(x, z, op.sq)) continue; const c = deckung(this.w, x, z, 0) + this.Z() * .1; if (c > bw) { bw = c; bx = x; bz = z; } } this.opNachricht(p.id, { t: 'marke', a: 'ant', x: bx, z: bz }); b.markT = 4; } }
         else if (!op.gradBekannt) { b.gradT -= .1; if (b.gradT <= 0) this.opNachricht(p.id, { t: 'grad' }); }
       }
-      let best = null; for (const po of op.po) if (!po.ok && (!best || abstand(p, po) < abstand(p, best))) best = po;
-      if (best) return { x: best.x, z: best.z, nah: 2.6 };
+      let best = null; { const G = A.filter(q => q.tr === p.tr && fit(q)), mx = G.reduce((a, q) => a + q.x, 0) / (G.length || 1), mz = G.reduce((a, q) => a + q.z, 0) / (G.length || 1); for (const po of op.po) if (!po.ok && (!best || Math.hypot(po.x - mx, po.z - mz) < Math.hypot(best.x - mx, best.z - mz) - 4 || (po.f > best.f + .05 && Math.hypot(po.x - mx, po.z - mz) < Math.hypot(best.x - mx, best.z - mz) + 12))) best = po; } // alle zum selben Posten: jeder muss dort seinen Anteil leisten
+      if (best) return { x: best.x, z: best.z, nah: 2.6, sag: 'posten' };
     }
     // Funk
     if (p.tr === 1 || !hatTr(1)) {
       const an = op.an;
       if (an && !an.ok) {
         if (abstand(p, an) < 2.4 && an.bau >= 1 && p.still > .6) { op.antT -= .1; if (op.gradBekannt || op.antT <= 0) { const d = ((op.grad - an.w + 540) % 360) - 180; if (Math.abs(d) > 1) an.w = ((an.w + Math.sign(d) * Math.min(Math.abs(d), 2.5)) % 360 + 360) % 360; } }
-        return { x: an.x, z: an.z, nah: 2 };
+        return { x: an.x, z: an.z, nah: 2, sag: an.bau >= 1 ? 'richte' : 'antenne' };
       }
       if (p.tr === 1) { if (an && an.ok) return { x: an.x, z: an.z, nah: 4 }; return this.opBotHalt(p, b, K.GR[0] - 6); }
     }
     // Sturm
     if (p.tr === 2 || !hatTr(2)) {
       let m = null; for (const q of this.minen) if (q.auf && abstand(p, q) < 14 && (!m || abstand(p, q) < abstand(p, m))) m = q;
-      if (m) { const d = abstand(p, m) || 1; return { x: m.x + (p.x - m.x) / d * 1.9, z: m.z + (p.z - m.z) / d * 1.9, nah: .5 }; }
+      if (m) { const d = abstand(p, m) || 1; return { x: m.x + (p.x - m.x) / d * 1.9, z: m.z + (p.z - m.z) / d * 1.9, nah: .5, sag: 'mine' }; }
       const offen = this.opOffen(), spaet = this.t < 150;
       if (!offen && !(op.an && op.an.ok) && !spaet) return this.opBotHalt(p, b, OP.RW + 16 + (1 - p.mut) * 14);
       if (!op.dr.ok) {
-        if (p.rauch > 0 && b.rauchT <= 0 && r < OP.RW + 20 && r > OP.RW + 5) { this.opNachricht(p.id, { t: 'rauch', r: Math.atan2(-p.x, -p.z), w: klemme(r - OP.RW - 3, 6, 14) }); b.rauchT = 25; b.frost = 2.5; return null; }
-        return { x: (OP.RW + 1.1) * Math.cos(a), z: (OP.RW + 1.1) * Math.sin(a), nah: .5 };
+        if (p.rauch > 0 && b.rauchT <= 0 && r < OP.RW + 20 && r > OP.RW + 5) { this.opNachricht(p.id, { t: 'rauch', r: Math.atan2(-p.x, -p.z), w: klemme(r - OP.RW - 3, 6, 14) }); this.opSag(p, 'rauch', true); b.rauchT = 25; b.frost = 2.5; return null; }
+        return { x: (OP.RW + 1.1) * Math.cos(a), z: (OP.RW + 1.1) * Math.sin(a), nah: .5, sag: 'draht' };
       }
       if (!offen) return this.opBotHalt(p, b, OP.RW + 10);
       if (r > OP.RW - .4 && Math.abs(wDiff(a, op.dr.w)) > .16) return { x: (OP.RW + 2) * Math.cos(op.dr.w), z: (OP.RW + 2) * Math.sin(op.dr.w), nah: .7 };
-      return { x: (K.INNEN - .5) * Math.cos(op.dr.w), z: (K.INNEN - .5) * Math.sin(op.dr.w), nah: .1 };
+      return { x: (K.INNEN + .4) * Math.cos(op.dr.w), z: (K.INNEN + .4) * Math.sin(op.dr.w), nah: .6, sag: 'turm' };
     }
     return this.opBotHalt(p, b, K.GR[0] - 6);
   },
@@ -315,7 +348,7 @@ Object.assign(Partie.prototype, {
     if (b.halt && Math.abs(b.halt.r - radius) < 3) return b.halt;
     const a = Math.atan2(p.z, p.x); let bx = radius * Math.cos(a), bz = radius * Math.sin(a), bw = -1;
     for (let i = 0; i < 12; i++) { const w = a + (this.Z() - .5) * .7, rr = radius + (this.Z() - .5) * 8, x = rr * Math.cos(w), z = rr * Math.sin(w); if (imQuadrant(x, z, this.op.sq) || this.imGebiet(x, z, .05)) continue; const c = deckung(this.w, x, z, 0) + this.Z() * .1; if (c > bw) { bw = c; bx = x; bz = z; } }
-    return b.halt = { x: bx, z: bz, nah: 1, r: radius };
+    return b.halt = { x: bx, z: bz, nah: 1, r: radius, sag: 'halte' };
   },
   // Bewegen wie ein vorsichtiger Mensch: nur wenn der Sniper wegschaut, mit Pausen und gelegentlichen Fehlern
   opBotGeh(p, b, z, dt) {
@@ -328,14 +361,16 @@ Object.assign(Partie.prototype, {
       const gefahr = !rauch && ab < this.blickF + .2 + (1 - p.mut) * .15 && (this.blickF < .2 || r < K.R * .55); // weit draußen im breiten Suchblick fällt langsames Kriechen kaum auf
       b.geh -= b.t;
       if (z.flucht) b.modus = 'sprint';
-      else if (gefahr) b.modus = this.Z() < .07 ? 'langsam' : 'still';
+      else if (gefahr) { b.modus = this.Z() < .07 ? 'langsam' : 'still'; if (this.blickF < .2) this.opSag(p, 'blick'); }
       else if (b.geh <= 0) { b.geh = 5 + this.Z() * 10; b.frost = .8 + this.Z() * 3; b.modus = 'still'; }
       else if (rauch) b.modus = 'schnell';
+      else if (ab > 1.4 && r > K.R * .5 && d > 15 && this.Z() < .45 + p.mut * .35) b.modus = 'sprint';
       else if (ab > 2.1 && r > OP.RW + 22 && d > 12 && this.Z() < .25 + p.mut * .4) b.modus = 'sprint';
+      else if (r > K.R * .55 && d > 10) b.modus = 'schnell';
       else if (ab > 1.1) b.modus = this.Z() < .25 + p.mut * .6 ? 'schnell' : 'langsam';
       else b.modus = 'langsam';
     }
-    if (b.modus === 'still') return;
+    if (b.modus === 'still') { b.hT = 0; b.hx = null; return; }
     const v = (b.modus === 'sprint' ? K.V_SPRINT * .8 : b.modus === 'schnell' ? K.V_SCHNELL : K.V_LANGSAM) * dt;
     // Umweg, wenn der Bot festhängt
     if (b.um) { b.um.t -= dt; const ux = b.um.x - p.x, uz = b.um.z - p.z, ud = Math.hypot(ux, uz); if (b.um.t <= 0 || ud < .4) b.um = null; else { dx = ux; dz = uz; } }
@@ -347,6 +382,12 @@ Object.assign(Partie.prototype, {
       if (durch || imQuadrant(p.x + dx * 3, p.z + dz * 3, op.sq)) { const c = opQuadrant(op.sq), s = imQuadrant(z.x, z.z, op.sq) ? (wDiff(a, c) >= 0 ? 1 : -1) : (wDiff(a, c) >= 0 ? 1 : -1), zr = Math.hypot(z.x, z.z), rad = Math.sign(zr - r) * .3; dx = -Math.sin(a) * s + Math.cos(a) * rad; dz = Math.cos(a) * s + Math.sin(a) * rad; l = Math.hypot(dx, dz); dx /= l; dz /= l; } }
     // bekannten Minen ausweichen
     for (const m of this.minen) if (m.auf) { const mx = m.x - p.x, mz = m.z - p.z, md = Math.hypot(mx, mz); if (md < 3 && md > .01 && (mx * dx + mz * dz) / md > .3 && !(Math.hypot(z.x - m.x, z.z - m.z) < 2.6)) { const s = (mx * dz - mz * dx) >= 0 ? 1 : -1; const qx = -dz * s, qz = dx * s; dx = dx * .3 + qx; dz = dz * .3 + qz; l = Math.hypot(dx, dz); dx /= l; dz /= l; } }
+    // Hängt der Bot trotz Bewegungsabsicht fest (kaum Strecke in 5 s), weicht er erst weit aus und wird notfalls ein Stück weitergesetzt
+    b.hT = (b.hT || 0) + dt; if (b.hx == null) { b.hx = p.x; b.hz = p.z; }
+    if (b.hT > 5) { const weg = Math.hypot(p.x - b.hx, p.z - b.hz); b.hT = 0; b.hx = p.x; b.hz = p.z;
+      if (weg < 1.1 && d > 2) { b.hN = (b.hN || 0) + 1; const w0 = Math.atan2(z.z - p.z, z.x - p.x) + (this.Z() < .5 ? 1 : -1) * (1.3 + this.Z() * 1.2); b.um = { x: p.x + Math.cos(w0) * 6, z: p.z + Math.sin(w0) * 6, t: 3.2 };
+        if (b.hN >= 3) { b.hN = 0; const l2 = Math.hypot(z.x - p.x, z.z - p.z) || 1; p.x += (z.x - p.x) / l2 * 1.6; p.z += (z.z - p.z) / l2 * 1.6; bewege(this.w, p, 0, 0, opMinR(op.dr.ok, op.dr.w, p.x, p.z)); b.um = null; } }
+      else b.hN = 0; }
     const s = Math.min(v, d), vx = p.x, vz = p.z;
     this.pos(p.id, p.x + dx * s, p.z + dz * s, Math.atan2(dx, dz), b.modus === 'sprint' ? 2 : 0, b.modus === 'schnell');
     if (Math.hypot(p.x - vx, p.z - vz) < s * .3 && d > .6) { b.fest += dt; if (b.fest > .6) { b.fest = 0; b.seite = -(b.seite || 1); const w0 = Math.atan2(dz, dx) + b.seite * (1.2 + this.Z() * .8); b.um = { x: p.x + Math.cos(w0) * 3, z: p.z + Math.sin(w0) * 3, t: 1.6 }; } } else b.fest = Math.max(0, b.fest - dt * .5);
@@ -390,13 +431,14 @@ Object.assign(Partie.prototype, {
         const a = Math.atan2(p.z, p.x), rr = Math.hypot(p.x, p.z), kegel = Math.abs(wDiff(a, this.blickW)) < this.blickF + .1, bew = p.still < 1.2, mark = p.gesehen > 0 || op.zg > 0;
         let s = .002 + (1 - c) * .014 + (bew ? (p.h === 2 ? .4 : .05) : 0) + (mark ? .45 : 0);
         if (p.wund > 0) s *= .25;
-        s *= (kegel || mark ? 1 : .03) * klemme(1.3 - rr / K.R, .25, 1) * (op.t0 < 25 ? 0 : 1);
+        s *= (kegel || mark ? 1 : .03) * klemme(1.3 - rr / K.R, .25, 1) * (op.t0 < 25 ? 0 : 1) * (A.length > 5 ? .7 : 1);
         if (this.Z() < s) { op.ziel = { id: p.id, t: 1.6 + this.Z() * 2.6, trifft: this.Z() < (p.h === 2 ? .7 : mark ? .6 : .48) * (c > .8 ? .6 : 1) * klemme(1.15 - rr / K.R * .5, .5, 1) }; break; }
       }
       // Serien und Perks einsetzen
       if (op.wa > 0 && !op.st && op.t0 > 60 && this.Z() < .012) this.opNachricht(this.sniper, { t: 'waerme' });
       if (op.dn > 0 && !op.st && this.Z() < .1) this.opNachricht(this.sniper, { t: 'serie', k: 'dn' });
       if (op.le > 0 && this.Z() < .08) this.opNachricht(this.sniper, { t: 'serie', k: 'le' });
+      if (this.opSniperBot2) this.opSniperBot2();
       // die Antenne stört: ein Schuss wirft sie aus der Richtung
       const an = op.an; if (an && an.ok && op.st && !op.ziel && this.schuesse > 10 && (op.antSchuss || 0) < 2 && this.Z() < .012 && !this.opImRauch(an.x, an.z) && ++op.antSchuss) this.feuer([an.x + (this.Z() - .5) * 1.6, hoehe(an.x, an.z) + 1.4, an.z + (this.Z() - .5) * 1.6], null);
     }
@@ -418,15 +460,17 @@ Object.assign(Partie.prototype, {
       vo: op.vo, we: Math.max(0, Math.ceil(op.we)), tr: op.tr, le: op.le, dn: op.dn, wa: op.wa, zg: +Math.max(0, op.zg).toFixed(1), st: op.st ? 1 : 0,
       mk: sn ? [] : op.mk.map(m => [m.a, r1(m.x), r1(m.z)]), rs: sn || auf ? r1(op.rs) : 0, lz: op.lz ? [r1(op.lz.x), r1(op.lz.z)] : null, of: this.opOffen() ? 1 : 0, ts: sn ? [] : (op.sp || []).map(q => q ? [r1(q.x), r1(q.z)] : null), gb: op.gradBekannt ? 1 : 0,
     };
-    for (const o of b.sp) { const q = this.sp.get(o.id); if (!q) continue; o.tr = q.tr == null ? -1 : q.tr; o.wu = q.wund > 0 ? Math.ceil(q.wund) : 0; o.ra = q.rauch | 0; o.hi = q.hilfe > 0 ? +(q.hilfe / OP.HILFE_T).toFixed(2) : 0; if (this.phase === 'sniper') { o.a = q.lebt && (q.gesehen > 0 || op.zg > 0) ? 1 : 0; o.ge = o.a; } }
+    b.op.hk = [op.hack.licht, op.hack.funk, op.hack.ortung, op.hackP.licht, op.hackP.funk, op.hackP.ortung].map(v => Math.max(0, Math.ceil(v)));
+    if (this.opBild2) this.opBild2(b, fuer);
+    for (const o of b.sp) { const q = this.sp.get(o.id); if (!q) continue; o.at = q.anteil >= 0 ? +q.anteil.toFixed(2) : -1; o.lu = q.luft > 0 ? +q.luft.toFixed(1) : 0; o.tr = q.tr == null ? -1 : q.tr; o.wu = q.wund > 0 ? Math.ceil(q.wund) : 0; o.ra = q.rauch | 0; o.hi = q.hilfe > 0 ? +(q.hilfe / OP.HILFE_T).toFixed(2) : 0; if (this.phase === 'sniper') { o.a = q.lebt && (q.gesehen > 0 || op.zg > 0) ? 1 : 0; o.ge = o.a; } }
   },
 });
 
 // Bild vom Host prüfen (auf fremden Rechnern): nur Zahlen in festen Grenzen
-export function sauberOp(o) {
+export function sauberOp(o, mehr) {
   if (!o || typeof o !== 'object') return null;
   const z = (v, a = 0, lo = -1e4, hi = 1e4) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : a; }, liste = (l, n, f) => Array.isArray(l) ? l.slice(0, n).filter(Array.isArray).map(f) : [];
-  return {
+  const n = {
     po: liste(o.po, 4, q => [z(q[0]), z(q[1]), z(q[2], 0, 0, 1), q[3] ? 1 : 0]),
     an: Array.isArray(o.an) ? [z(o.an[0]), z(o.an[1]), z(o.an[2], 0, 0, 1), Math.round(z(o.an[3], 0, 0, 360)), o.an[4] ? 1 : 0] : null,
     gr: Math.round(z(o.gr, -1, -1, 360)), dr: Array.isArray(o.dr) ? [z(o.dr[0], 0, 0, 1), o.dr[1] ? 1 : 0, z(o.dr[2], 0, -7, 7)] : [0, 0, 0],
@@ -434,5 +478,7 @@ export function sauberOp(o) {
     pk: Array.isArray(o.pk) ? o.pk.filter(k => PERKS.includes(k)).slice(0, 2) : [], sq: Math.round(z(o.sq, -1, -1, 3)),
     vo: Math.round(z(o.vo, 0, 0, 99)), we: Math.round(z(o.we, 0, 0, 99)), tr: Math.round(z(o.tr, 0, 0, 999)), le: Math.round(z(o.le, 0, 0, 99)), dn: Math.round(z(o.dn, 0, 0, 99)), wa: Math.round(z(o.wa, 0, 0, 9)), zg: z(o.zg, 0, 0, 30), st: o.st ? 1 : 0,
     mk: liste(o.mk, 14, q => [['mine', 'blick', 'weg', 'sammel'].includes(q[0]) ? q[0] : 'weg', z(q[1]), z(q[2])]), rs: z(o.rs, 0, 0, 999), lz: Array.isArray(o.lz) ? [z(o.lz[0]), z(o.lz[1])] : null, of: o.of ? 1 : 0, ts: Array.isArray(o.ts) ? o.ts.slice(0, 3).map(q => Array.isArray(q) ? [z(q[0]), z(q[1])] : null) : [], gb: o.gb ? 1 : 0,
+    hk: Array.isArray(o.hk) ? [0, 1, 2, 3, 4, 5].map(i => Math.round(z(o.hk[i], 0, 0, 999))) : [0, 0, 0, 0, 0, 0],
   };
+  return mehr ? mehr(o, n) : n;
 }

@@ -345,6 +345,18 @@ ul.liste li{border-color:var(--linie)}
 /* größere Lagekarte */
 #karte{width:clamp(150px,17vw,236px) !important;height:clamp(150px,17vw,236px) !important}
 @media (max-width:900px){#karte{width:118px !important;height:118px !important}}
+/* Lobby in Abschnitten */
+.lAbs{margin:14px 0 6px;padding:0 0 4px;border-bottom:1px solid var(--linie);font:700 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--gruen)}
+.lAbs[hidden]{display:none}
+#lModus{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+#lModus button{padding:9px 8px;text-align:left;line-height:1.25;font-size:14px;white-space:normal;min-width:0;width:auto}
+#lModus button span{display:block;font:500 11px system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--leise);margin-top:2px}
+#lModus button.an{border-color:var(--gruen);color:var(--gruen);box-shadow:inset 0 -3px 0 var(--gruen)}
+#lModus button:disabled{opacity:1;cursor:default}
+#lobby .karte button.zweit{font-size:13px;padding:9px 8px}
+#lobby #lText{margin:0 0 4px;font-size:12px}
+#eVerlaufCv{display:block;width:min(52vh,100%);height:auto;margin:0 auto;border-radius:50%}
+@media (min-width:1000px){#ende .karte{max-width:1040px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;align-items:start}#ende .karte>*{grid-column:2}#ende .karte>h2,#ende .karte>#eText{grid-column:1/-1}#ende #eVerlauf{grid-column:1;grid-row:3/span 5}}
 </style>
 </head>
 <body>
@@ -394,20 +406,25 @@ ul.liste li{border-color:var(--linie)}
     <p id="lText"></p>
     <div class="link" id="lLink"></div>
     <div class="reihe"><button id="lKopie" class="zweit voll"></button><button id="lOeff" class="zweit voll"></button></div>
-    <p id="lKartenText" style="margin:8px 0 4px"></p>
-    <div class="reihe" id="lKarten" style="margin-bottom:8px"></div>
+    <h4 class="lAbs" data-de="1 · Karte, Wetter, Uhrzeit" data-en="1 · Map, weather, time"></h4>
+    <p id="lKartenText" style="margin:2px 0 4px"></p>
+    <div class="reihe" id="lKarten" style="margin-bottom:6px"></div>
+    <div class="reihe" id="lHost2"><button id="lWetter" class="zweit voll"></button><button id="lZeit" class="zweit voll"></button></div>
     <button id="lRaus" class="zweit"></button>
+    <h4 class="lAbs" data-de="2 · Spielmodus und Regeln" data-en="2 · Game mode and rules"></h4>
+    <div id="lModus"></div>
+    <div id="lOpt"></div>
+    <h4 class="lAbs" id="lBotsTitel" data-de="3 · Bots" data-en="3 · Bots"></h4>
     <div class="reihe" id="lHost">
       <button id="lBotMinus" class="zweit">− Bot</button>
       <button id="lBotPlus" class="zweit">+ Bot</button>
       <button id="lHalb" class="zweit voll"></button>
       <button id="lVoll" class="zweit voll"></button>
     </div>
-    <div id="lOpt"></div>
-    <div class="reihe" style="margin-top:8px"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
-    <div class="reihe" id="lHost2" style="margin-top:8px"><button id="lWetter" class="zweit voll"></button><button id="lZeit" class="zweit voll"></button></div>
+    <h4 class="lAbs" data-de="4 · Deine Rolle und Ausrüstung" data-en="4 · Your role and gear"></h4>
+    <div class="reihe"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
+    <div class="reihe" style="margin-top:6px"><button id="lSpind" class="zweit voll"></button><button id="lWaffe" class="zweit voll"></button></div>
     <p id="lWarte"></p>
-    <div class="reihe" style="margin-top:8px"><button id="lSpind" class="zweit voll"></button><button id="lWaffe" class="zweit voll"></button></div>
     <ul class="liste" id="lListe" style="margin-top:10px"></ul>
     <div id="lStartReihe"><span id="lStartInfo"></span><button id="lStart"></button></div>
   </div>
@@ -417,6 +434,7 @@ ul.liste li{border-color:var(--linie)}
   <div class="karte">
     <h2 id="eTitel"></h2>
     <p id="eText"></p>
+    <div id="eVerlauf" hidden><h4 class="lAbs" id="eVerlaufTitel"></h4><canvas id="eVerlaufCv" width="720" height="720"></canvas><div class="reihe" style="align-items:center;gap:10px;margin-top:6px"><button id="eVerlaufKnopf" class="zweit" style="width:56px;min-width:56px">▶</button><input id="eVerlaufRegler" type="range" min="0" max="10" value="0" style="flex:1"></div></div>
     <table id="eTab"></table>
     <div class="reihe" id="eHost">
       <button id="eLobby" class="zweit">Lobby</button>
@@ -448,6 +466,6 @@ ul.liste li{border-color:var(--linie)}
 
 <button id="sprache" class="zweit">EN</button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.37.2"></script>
+<script type="module" src="./spiel.js?v=0.38.0"></script>
 </body>
 </html>

@@ -1,14 +1,16 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.37.2';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.37.2';
-import { ton } from './ton.js?v=0.37.2';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.37.2';
-import { baueOpUI } from './opui.js?v=0.37.2';
-import { baueOpGrafik } from './opgrafik.js?v=0.37.2';
-import { veredle } from './natur.js?v=0.37.2';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.37.2';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.38.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.38.0';
+import { ton } from './ton.js?v=0.38.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.38.0';
+import { sauberOp2 } from './einsatz2.js?v=0.38.0';
+import { baueOpUI } from './opui.js?v=0.38.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.38.0';
+import { baueVerlauf } from './verlauf.js?v=0.38.0';
+import { veredle } from './natur.js?v=0.38.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.38.0';
 
-export const VERSION = '0.37.2';
+export const VERSION = '0.38.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -26,7 +28,7 @@ function LADEN_TARN() { return ['schwarz', 'oliv', 'wald', 'sand', 'gold', 'gesc
 const saubereWaffe = k => k && typeof k === 'object' ? { w: hat(WAFFEN, k.w) ? k.w : 'l118a1', m: k.m === 'daempfer' ? 'daempfer' : 'std', t: TARN_OK.has(k.t) ? k.t : 'schwarz' } : null;
 const TOUCH = matchMedia('(pointer:coarse)').matches;
 
-let welt = baueWelt(7), aktKarte = 'wald', aktRinge = 3;
+let welt = baueWelt(7), aktKarte = 'wald', aktRinge = 3, aktSeed = 7;
 let G;
 try { G = baueSzene($('c'), welt); } catch (e) {
   document.body.insertAdjacentHTML('beforeend', '<div class="schicht" style="z-index:9;background:#12160d"><div class="karte"><h2>Sniper Tower</h2><p>' + W('Dieser Browser kann die 3D-Grafik nicht starten (WebGL fehlt oder ist abgeschaltet). Probier einen aktuellen Browser wie Chrome, Edge, Firefox oder Safari.', 'This browser cannot start the 3D graphics (WebGL is missing or switched off). Try a current browser such as Chrome, Edge, Firefox or Safari.') + '</p></div></div>');
@@ -63,7 +65,7 @@ const figuren = new Map();
 const neueFigur = (seed, look) => { if (aktKarte === 'winter') look = Object.assign({}, look || { d: [] }, { f: 'schnee' }); else if (aktKarte === 'steppe' && (!look || !look.f || look.f === 'wald')) look = Object.assign({}, look || { d: [] }, { f: 'trocken' }); return M.bereit ? baueSkinFigur(seed, look) : baueFigur(seed, look); };
 const istSniper = () => !!Z && Z.sniper === ich;
 const meinSp = () => Z ? Z.sp.find(p => p.id === ich) : null;
-const optJetzt = () => (Z && Z.opt || { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 12 }), opLauf = () => !!(Z && Z.mo && Z.op), gebieteMax = () => opLauf() ? Math.min(2, optJetzt().ge) : optJetzt().ge, gebieteJetzt = () => Z ? [Z.sek, Z.sek2, Z.sek3, Z.sek4].filter(v => v != null) : [];
+const optJetzt = () => (Z && Z.opt || { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, mo: 0, to: 15 }), opLauf = () => !!(Z && Z.mo && Z.op), gebieteMax = () => opLauf() ? Math.min(2, optJetzt().ge) : optJetzt().ge, gebieteJetzt = () => Z ? [Z.sek, Z.sek2, Z.sek3, Z.sek4].filter(v => v != null) : [];
 const zNr = z => K.GR.length + 2 - z; // angezeigte Zonennummer: 1 = ganz außen, wo die Schleicher starten
 const nameVon = id => { const p = Z && Z.sp.find(q => q.id === id); return p ? p.n : '?'; };
 
@@ -71,7 +73,7 @@ const nameVon = id => { const p = Z && Z.sp.find(q => q.id === id); return p ? p
 function neuerCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 const sicher = (c, m) => { try { c.send(m); } catch (e) { } };
 function vomHost(id, m) {
-  if (id == null) { empfang(m); for (const c of netz.conns.values()) sicher(c, m); }
+  if (id == null) { verlauf.ereignis(m); empfang(m); for (const c of netz.conns.values()) sicher(c, m); }
   else if (id === 'h') empfang(m);
   else { const c = netz.conns.get(id); if (c) sicher(c, m); }
 }
@@ -102,7 +104,7 @@ function hostEmpfang(id, m) {
     case 'blick': partie.setzeBlick(id, +m.w, +m.f, +m.ox, +m.oz, +m.n); break;
     case 'fertig': partie.setzeFertig(id); break;
     case 'schuss': if (Array.isArray(m.d) && m.d.length === 3 && m.d.every(v => typeof v === 'number' && isFinite(v))) partie.schuss(id, m.d); break;
-    case 'trupp': case 'perk': case 'sperre': case 'melder': case 'bereit': case 'marke': case 'dreh': case 'grad': case 'rauch': case 'waerme': case 'serie': partie.opNachricht(id, m); break; // Modus Operation
+    case 'trupp': case 'perk': case 'sperre': case 'melder': case 'bereit': case 'marke': case 'dreh': case 'grad': case 'rauch': case 'waerme': case 'serie': case 'hack': case 'moerser': case 'patrouille': case 'heli': case 'pistole': case 'messer': partie.opNachricht(id, m); break; // Modus Operation
   }
 }
 const BOTNAMEN = ['Fuchs', 'Dachs', 'Eule', 'Marder', 'Luchs', 'Otter', 'Wiesel', 'Iltis', 'Habicht', 'Biber', 'Uhu'];
@@ -118,8 +120,8 @@ let hostZeit = 0, hostPhase = '', hostZaehler = 0;
 function hostTick() {
   if (!partie) return;
   const jetzt = performance.now(); let rest = Math.min(2, (jetzt - hostZeit) / 1000); hostZeit = jetzt;
-  while (rest > 1e-4 && partie.phase !== 'lobby' && partie.phase !== 'ende') { const dt = Math.min(.1, rest); partie.tick(dt); rest -= dt; }
-  if (partie.phase !== hostPhase) { hostPhase = partie.phase; hostZaehler = 1; }
+  while (rest > 1e-4 && partie.phase !== 'lobby' && partie.phase !== 'ende') { const dt = Math.min(.1, rest); partie.tick(dt); verlauf.probe(partie, dt); rest -= dt; }
+  if (partie.phase !== hostPhase) { hostPhase = partie.phase; hostZaehler = 1; if (hostPhase === 'ende') { const d = verlauf.daten(partie); if (d) vomHost(null, { t: 'verlauf', d }); } }
   if (hostZaehler++ % 2 === 1) {
     empfang(partie.bild('h')); for (const [id, c] of netz.conns) sicher(c, partie.bild(id));
     if ((partie.phase === 'sniper' || partie.phase === 'bewegen') && partie.spuren.length !== hostSpuren) { hostSpuren = partie.spuren.length; vomHost(null, { t: 'spuren', l: partie.spuren.map(s => [+s.x.toFixed(2), +s.z.toFixed(2), s.s, s.id]) }); }
@@ -211,6 +213,7 @@ function empfang(m) {
   if (typeof m.t === 'string' && m.t.startsWith('op')) { opui.nachricht(m); return; }
   switch (m.t) {
     case 'bild': neuesBild(m); break;
+    case 'verlauf': S.verlauf = istHost ? m.d : verlauf.sauber(m.d); if (S.schirm === 'ende') endeNeu(); break;
     case 'spuren': G.setzeSpuren(Array.isArray(m.l) ? m.l.slice(-1500).filter(s => Array.isArray(s) && isFinite(s[0]) && isFinite(s[1])) : []); break;
     case 'mineOk': if (!opLauf()) { profil.minen = Math.max(0, (profil.minen || 0) - 1); sichere(); } ton.klick(); break;
     case 'mineNein': ton.piep(240, .12); break;
@@ -249,24 +252,24 @@ function empfang(m) {
 const PHASEN = ['lobby', 'spawn', 'bewegen', 'sniper', 'ende'], WETTER_OK = ['klar', 'nebel', 'regen', 'gewitter', 'schneefall', 'schneesturm', 'sturm'];
 function pruefeBild(b) { // der Host ist ein fremder Rechner: nichts aus seinem Bild landet ungeprüft in der Seite
   if (!b || typeof b !== 'object' || !Array.isArray(b.sp) || b.sp.length > 26 || !PHASEN.includes(b.phase)) return false;
-  b.ka = KARTEN.includes(b.ka) ? b.ka : 'wald'; b.ri = Math.round(zahl(b.ri, 3, 3, 6)); b.we = WETTER_OK.includes(b.we) ? b.we : 'klar'; b.tz = ['tag', 'daemmerung', 'nacht'].includes(b.tz) ? b.tz : 'tag';
-  b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 100); b.mo = b.mo ? 1 : 0; b.op = b.mo ? sauberOp(b.op) : null; if (!b.op) b.mo = 0; b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
+  b.sd = Math.round(zahl(b.sd, 7, 1, 99999)); b.ka = KARTEN.includes(b.ka) ? b.ka : 'wald'; b.ri = Math.round(zahl(b.ri, 3, 3, 6)); b.we = WETTER_OK.includes(b.we) ? b.we : 'klar'; b.tz = ['tag', 'daemmerung', 'nacht'].includes(b.tz) ? b.tz : 'tag';
+  b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 100); b.mo = b.mo ? 1 : 0; b.op = b.mo ? sauberOp(b.op, sauberOp2) : null; if (!b.op) b.mo = 0; b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
   b.ende = b.ende && typeof b.ende === 'object' ? { sieger: b.ende.sieger === 'sniper' ? 'sniper' : 'schleicher', grund: String(b.ende.grund || '').slice(0, 12) } : null;
-  { const o = b.opt && typeof b.opt === 'object' ? b.opt : {}; b.opt = { ts: zahl(o.ts, 20, 10, 60), tm: zahl(o.tm, 20, 12, 60), tn: zahl(o.tn, 45, 20, 120), li: zahl(o.li, 2, 0, 5), ge: zahl(o.ge, 2, 0, 4), mi: zahl(o.mi, 6, 0, 12), pl: zahl(o.pl, 12, 2, 24), mo: o.mo ? 1 : 0, to: zahl(o.to, 12, 4, 30) }; }
+  { const o = b.opt && typeof b.opt === 'object' ? b.opt : {}; b.opt = { ts: zahl(o.ts, 20, 10, 60), tm: zahl(o.tm, 20, 12, 60), tn: zahl(o.tn, 45, 20, 120), li: zahl(o.li, 2, 0, 5), ge: zahl(o.ge, 2, 0, 4), mi: zahl(o.mi, 6, 0, 12), pl: zahl(o.pl, 12, 2, 24), mo: o.mo ? 1 : 0, to: zahl(o.to, 15, 4, 30) }; }
   for (const k of ['sek', 'sek2', 'sek3', 'sek4']) b[k] = b[k] == null ? null : zahl(b[k], 0, -7, 7); for (const k of ['sr', 'st', 'sz', 'sn2']) b[k] = zahl(b[k], 0, 0, 999);
   b.to = Array.isArray(b.to) ? [zahl(b.to[0], 0, -1, 1), zahl(b.to[1], 0, -1, 1)] : [0, 0]; b.rh = Array.isArray(b.rh) ? [zahl(b.rh[0]), zahl(b.rh[1]), zahl(b.rh[2]), zahl(b.rh[3], 0, 0, 2)] : null;
   b.na = zahl(b.na, 0, 0, 1);
   b.li = Array.isArray(b.li) ? b.li.slice(0, 5).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1]), m[2] ? 1 : 0]) : []; b.lf = b.lf ? 1 : 0;
   b.mi = Array.isArray(b.mi) ? b.mi.slice(0, 12).filter(Array.isArray).map(m => [zahl(m[0]), zahl(m[1])]) : [];
   for (const p of b.sp) { if (!p || typeof p !== 'object') return false; p.id = String(p.id).slice(0, 64); p.n = sauberName(p.n);
-    for (const k of ['p', 'pr', 'lo', 'zs', 'st']) p[k] = Math.round(zahl(p[k], 0, 0, 99999)); p.tr = Math.round(zahl(p.tr, -1, -1, 2)); p.wu = Math.round(zahl(p.wu, 0, 0, 99)); p.ra = Math.round(zahl(p.ra, 0, 0, 9)); p.hi = zahl(p.hi, 0, 0, 1); for (const k of ['x', 'z', 'r']) if (p[k] != null) p[k] = zahl(p[k]); p.h = p.h === 2 ? 2 : p.h === 1 ? 1 : 0;
+    for (const k of ['p', 'pr', 'lo', 'zs', 'st']) p[k] = Math.round(zahl(p[k], 0, 0, 99999)); p.tr = Math.round(zahl(p.tr, -1, -1, 2)); p.wu = Math.round(zahl(p.wu, 0, 0, 99)); p.ra = Math.round(zahl(p.ra, 0, 0, 9)); p.hi = zahl(p.hi, 0, 0, 1); p.pi = Math.round(zahl(p.pi, 0, 0, 99)); p.at = zahl(p.at, -1, -1, 1); for (const k of ['x', 'z', 'r']) if (p[k] != null) p[k] = zahl(p[k]); p.h = p.h === 2 ? 2 : p.h === 1 ? 1 : 0;
     p.k = p.k ? saubererLook(p.k) : null; p.wk = saubereWaffe(p.wk); p.vk = KARTEN.includes(p.vk) ? p.vk : ''; }
   return true;
 }
 function neuesBild(b) {
   if (!istHost && !pruefeBild(b)) return;
   if (b.opt) { K.T_SPAWN = b.opt.ts; K.T_MOVE = b.opt.tm; K.T_SNIPE = b.opt.tn; }
-  if (b.ka && (b.ka !== aktKarte || (b.ri || 3) !== aktRinge)) baueNeu(b.ka, b.ri || 3);
+  if (b.ka && (b.ka !== aktKarte || (b.ri || 3) !== aktRinge || (b.sd || 7) !== aktSeed)) baueNeu(b.ka, b.ri || 3, b.sd || 7);
   { const tz = b.phase === 'lobby' ? (['tag', 'daemmerung', 'nacht'].includes(b.wz) ? b.wz : 'tag') : b.tz || 'tag'; if (tz !== S.tagZeit) { S.tagZeit = tz; G.setzeTageszeit(tz); if (tz !== 'tag') hinweis(tz === 'nacht' ? W('Nachteinsatz', 'Night mission') : W('Dämmerung', 'Dusk'), 3); } }
   { const lw = { nebel: 'nebel', niederschlag: b.ka === 'winter' ? 'schneefall' : 'regen', unwetter: b.ka === 'winter' ? 'schneesturm' : b.ka === 'steppe' ? 'sturm' : 'gewitter' }[b.ww] || 'klar', w = b.phase === 'lobby' ? lw : b.we || 'klar'; if (w !== S.wetter) { S.regenV = { regen: .1, gewitter: .16 }[w] || 0; ton.regen(S.regenV); S.wetter = w; G.setzeWetter(w, () => ton.donner(1)); S.windV = { klar: .05, nebel: .03, regen: .12, gewitter: .2, schneefall: .07, schneesturm: .26, sturm: .28 }[w] || .05; ton.wind(S.windV); if (w !== 'klar' && b.phase !== 'lobby') hinweis(W('Wetter: ', 'Weather: ') + ({ nebel: W('dichter Nebel', 'thick fog'), regen: W('Regen', 'rain'), gewitter: W('Gewitter', 'thunderstorm'), schneefall: W('Schneefall', 'snowfall'), schneesturm: W('Schneesturm', 'blizzard'), sturm: W('Sandsturm', 'dust storm') }[w] || w), 4); } }
   const alt = Z; Z = b;
@@ -286,7 +289,7 @@ function neuesBild(b) {
     if (f.da) { f.tx = p.x; f.tz = p.z; f.trot = p.r; f.h = p.h; f.th = p.h; if (f.neu || b.phase === 'spawn') { f.x = p.x; f.z = p.z; f.rot = p.r; f.neu = false; } }
     if (!p.l && f.totT == null) f.totT = -99;
     if (p.l) { f.totT = null; if (b.mo && f.marker) f.marker = null; }
-    f.fig.setzeTot(!p.l); f.fig.umrandung((!!p.a && !!p.l && (sn || p.id === ich)) || (!p.l && S.zeit - f.totT < 2.6));
+    f.fig.setzeTot(!p.l || p.wu > 0); f.luft = p.lu || 0; f.fig.umrandung((!!p.a && !!p.l && (sn || p.id === ich)) || (!p.l && S.zeit - f.totT < 2.6));
   });
   for (const [id, f] of figuren) if (!da.has(id)) { if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); G.szene.remove(f.fig.grp, f.tag, f.saeule); f.fig.weg(); figuren.delete(id); }
   const me = meinSp();
@@ -299,9 +302,9 @@ function phaseWechsel(alt) {
   knopfKey = '';
   if (p === 'lobby') { if (S.schirm !== 'laden') schirm('lobby'); else S.zurueck = 'lobby'; G.setzeSektor(null); G.setzeSpuren([]); return; }
   schuetzeAngleichen();
-  if (p === 'ende') { const e = Z.ende || {}; if (alt && alt !== 'lobby' && (e.grund === 'erreicht' || e.grund === 'alle') && schuetzenModell) { filmStart(e.grund === 'erreicht' ? 'schleicher' : 'sniper'); setTimeout(() => { if (Z && Z.phase === 'ende') { schirm('ende'); endeNeu(); } }, 6900); } else { schirm('ende'); endeNeu(); } return; }
+  if (p === 'ende') { const e = Z.ende || {}; if (alt && alt !== 'lobby' && (e.grund === 'erreicht' || e.grund === 'alle') && schuetzenModell) { let ok = true; try { filmStart(e.grund === 'erreicht' ? 'schleicher' : 'sniper'); } catch (err) { ok = false; console.warn('Film', err); try { filmEnde(); } catch (e2) { } film = null; } setTimeout(() => { if (Z && Z.phase === 'ende') { schirm('ende'); endeNeu(); } }, ok ? 6900 : 50); } else { schirm('ende'); endeNeu(); } return; }
   schirm('spiel');
-  if (p === 'spawn') { if (document.pointerLockElement) document.exitPointerLock(); S.fInit = false; G.raeumeMarker(); for (const f of figuren.values()) { f.marker = null; f.totT = null; } G.setzeSektor(null); G.setzeSpuren([]); S.laerm = []; S.warn = false; S.schnell = false; ton.start(); }
+  if (p === 'spawn') { S.verlauf = null; S.verlaufDa = null; verlauf.stopp(); if (document.pointerLockElement) document.exitPointerLock(); S.fInit = false; G.raeumeMarker(); for (const f of figuren.values()) { f.marker = null; f.totT = null; } G.setzeSektor(null); G.setzeSpuren([]); S.laerm = []; S.warn = false; S.schnell = false; ton.start(); }
   if (p === 'bewegen') {
     G.setzeSektor(null); G.setzeSpuren([]); S.fertig = false; S.laerm = []; S.h = 0; ton.start(); if (!istSniper()) fangeMaus();
     if (me && me.x != null) { S.x = me.x; S.z = me.z; S.rot = me.r; if (Z.runde === 1) { S.yaw = Math.atan2(-S.x, -S.z); S.pitch = -.45; } }
@@ -362,7 +365,9 @@ function lobbyNeu() {
   $('lSniper').title = W('Jedes Los erhöht deine Chance, als Sniper ausgelost zu werden. Du hast ', 'Each ticket raises your chance to be drawn as sniper. You have ') + profil.punkte + W(' Punkte.', ' points.');
   { const extra = Math.max(0, Math.min(3, Z.sp.length - 4)); if (extra) txt($('lKartenText'), W('Karte wählen (Gleichstand: Zufall). ', 'Vote for a map (tie: random). ') + Z.sp.length + W(' Spieler: ', ' players: ') + (3 + extra) + W(' Ringe, die Schleicher starten weiter draußen.', ' rings, sneakers start further out.')); }
   $('lStart').disabled = Z.sp.length < 2; txt($('lStartInfo'), Z.sp.length < 2 ? W('Mindestens 2 Spieler: fülle mit Bots auf oder lade jemanden ein.', 'At least 2 players: fill up with bots or invite someone.') : Z.sp.length + ' / ' + optJetzt().pl + W(' Plätze besetzt', ' slots taken'));
-  { const o = optJetzt(), zl = [['mo', W('Modus', 'Mode'), 1, ''], ['pl', W('Plätze', 'Slots'), 1, ''], ...(o.mo ? [['to', W('Einsatzdauer', 'Mission time'), 1, ' min']] : []), ['ts', W('Startwahl', 'Start pick'), 5, ' s'], ['tm', W('Kriechen', 'Crawl'), 5, ' s'], ['tn', W('Suchen', 'Search'), 5, ' s'], ['li', W('Scheinwerfer', 'Spotlights'), 1, ''], ['ge', W('Rote Zonen', 'Red zones'), 1, ''], ['mi', W('Minen', 'Mines'), 1, '']];
+  { const o = optJetzt(), zl0 = [['pl', W('Plätze', 'Slots'), 1, ''], ['to', W('Einsatzdauer', 'Mission time'), 1, ' min'], ['ts', W('Startwahl', 'Start pick'), 5, ' s'], ['tm', W('Kriechen', 'Crawl'), 5, ' s'], ['tn', W('Suchen', 'Search'), 5, ' s'], ['li', W('Scheinwerfer', 'Spotlights'), 1, ''], ['ge', W('Rote Zonen', 'Red zones'), 1, ''], ['mi', W('Minen', 'Mines'), 1, '']], zl = zl0.filter(x => o.mo ? !['ts', 'tm', 'tn'].includes(x[0]) : x[0] !== 'to');
+    { const hm = `<button data-m="0" class="${o.mo ? '' : 'an'}" ${istHost ? '' : 'disabled'}>${W('Klassisch', 'Classic')}<span>${W('Runden: kriechen, dann sucht der Sniper', 'Rounds: crawl, then the sniper searches')}</span></button><button data-m="1" class="${o.mo ? 'an' : ''}" ${istHost ? '' : 'disabled'}>Operation<span>${W('Echtzeit: drei Trupps mit Aufgaben', 'Real time: three squads with tasks')}</span></button>`; if ($('lModus')._h !== hm) { $('lModus')._h = hm; $('lModus').innerHTML = hm; } }
+    for (const e of document.querySelectorAll('.lAbs')) txt(e, W(e.dataset.de, e.dataset.en)); zeig($('lBotsTitel'), istHost); zeig($('lMine'), !o.mo);
     const h2 = zl.map(([k, n, st, e]) => `<div class="opt"><span>${n}</span>${istHost ? `<button data-o="${k}" data-d="${-st}">−</button>` : ''}<b>${k === 'mo' ? (o.mo ? 'Operation' : W('Klassisch', 'Classic')) : o[k] + e}</b>${istHost ? `<button data-o="${k}" data-d="${st}">+</button>` : ''}</div>`).join(''); if ($('lOpt')._h !== h2) { $('lOpt')._h = h2; $('lOpt').innerHTML = h2; } }
   txt($('lHalb'), W('Halb füllen', 'Fill half')); txt($('lVoll'), W('Voll füllen', 'Fill all')); $('lHalb').title = W('Füllt die Lobby bis zur Hälfte der Plätze mit Bots', 'Fills the lobby with bots up to half the slots'); $('lVoll').title = W('Füllt alle freien Plätze mit Bots', 'Fills every free slot with bots'); txt($('lRaus'), W('Lobby verlassen', 'Leave lobby')); zeig($('lStartReihe'), istHost);
 }
@@ -374,6 +379,7 @@ function endeNeu() {
   $('eTab').innerHTML = `<tr><th>${W('Name', 'Name')}</th><th>${W('Rolle', 'Role')}</th><th class="z">${W('Partie', 'Match')}</th><th class="z">${W('Gesamt', 'Total')}</th></tr>` +
     [...Z.sp].sort((a, b) => b.p - a.p).map(p => `<tr class="${p.id === ich ? 'ich' : ''}"><td>${esc(p.n)}</td><td>${rolle(p)}</td><td class="z">+${p.pr}</td><td class="z">${p.p}</td></tr>`).join('');
   zeig($('eHost'), istHost); zeig($('eWarte'), !istHost);
+  { const d = S.verlauf; zeig($('eVerlauf'), !!d); if (d && S.verlaufDa !== d) { S.verlaufDa = d; txt($('eVerlaufTitel'), W('Einsatzverlauf im Zeitraffer', 'Mission replay, time lapse')); verlauf.spiele($('eVerlaufCv'), d, $('eVerlaufRegler'), $('eVerlaufKnopf')); } }
   // Punkte gutschreiben (einmal pro Partie)
   const marke = netz.code + ':' + Z.nr;
   if (me && profil.gut !== marke) { profil.gut = marke; profil.punkte += me.pr; sichere(); }
@@ -515,8 +521,8 @@ function filmTick(dt) {
   if (!f.test && (t > 7 || !Z || Z.phase !== 'ende')) filmEnde();
 }
 // Andere Karte: Welt und Szene neu aufbauen (Wald, Steppe, Winterwald)
-function baueNeu(k, ringe = 3) {
-  aktKarte = k; aktRinge = ringe; if (K.GR.length !== ringe) setzeRinge(ringe); welt = baueWelt(7, k); const alt = G;
+function baueNeu(k, ringe = 3, seed = 7) {
+  aktKarte = k; aktRinge = ringe; aktSeed = seed; if (K.GR.length !== ringe) setzeRinge(ringe); welt = baueWelt(seed, k); const alt = G;
   G = baueSzene($('c'), welt, k, alt.renderer);
   alt.szene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.dispose(); });
   figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = ''; steine.length = 0; wurfHilfe = null; S.wetter = null; S.tagZeit = null;
@@ -612,8 +618,9 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { E.tasten.delete(e.code); if (e.code === 'KeyG' && S.zielStein) { S.zielStein = false; wurf(true); } });
 addEventListener('blur', () => E.tasten.clear());
+const verlauf = baueVerlauf({ K, W, TRUPP_FARBE, SPIELERFARBEN });
 const opG = baueOpGrafik({ THREE, K, hoehe, G: () => G, FARBE: TRUPP_FARBE });
-const opui = baueOpUI({ S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, Z: () => Z, ich: () => ich, istSniper, meinSp, nameVon, zeichneKarte, opG: () => opG, THREE, G: () => G, figuren });
+const opui = baueOpUI({ S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, Z: () => Z, ich: () => ich, istSniper, meinSp, nameVon, zeichneKarte, opG: () => opG, THREE, G: () => G, figuren, fx });
 const cv = $('c');
 cv.addEventListener('contextmenu', e => e.preventDefault());
 // Maus einfangen: automatisch beim Phasenwechsel, sonst mit dem ersten Klick (der dann NICHT schießt)
@@ -625,7 +632,7 @@ cv.addEventListener('mousedown', e => {
   const gefangen = document.pointerLockElement === cv, zielt = istSniper() && Z.phase === 'sniper';
   if (Z.phase === 'spawn') return; // bei der Startwahl bleibt der Mauszeiger frei: so lässt sich der Platz beliebig oft neu setzen
   if (e.button === 2) { if (zielt && S.ladeT == null) S.zoom = zielZoom; if (!gefangen) fangeMaus(true); return; }
-  if (e.button === 0) { if (!gefangen && !keinLock && cv.requestPointerLock) { fangeMaus(true); return; } feuer(); }
+  if (e.button === 0) { if (!gefangen && !keinLock && cv.requestPointerLock) { fangeMaus(true); return; } feuer(); if (opLauf()) opui.pistole(); }
 });
 addEventListener('mouseup', e => { if (e.button === 2 && Z && istSniper() && Z.phase === 'sniper') S.zoom = 0; });
 function blick(dx, dy, touch) {
@@ -754,7 +761,7 @@ function kamera(dt, modus) {
     if (S.zoom === 0) { gewehr.visible = true; if (gewehr.userData.modell) gewehr.position.set(.21, -.235 + S.kick * .02, -.3 + S.kick * .09); else gewehr.position.set(.17, -.19 + S.kick * .02, -.5 + S.kick * .09); gewehr.rotation.set(.02 + S.kick * .09, .06, 0); gewehr.scale.setScalar(1); }
     if (S.ladeT != null) { const lt = (S.zeit - S.ladeT) / (LADEZEIT[profil.waffe.w] || 1.1); if (lt >= 1) { S.ladeT = null; S.geladen = true; knopfKey = ''; } else { const a = Math.sin(lt * Math.PI), ruck = Math.sin(Math.min(1, lt * 2) * Math.PI); gewehr.rotation.z = -a * .55; gewehr.rotation.x += a * .16; gewehr.position.z += ruck * .07; gewehr.position.y -= a * .03; } }
   } else {
-    const steht = S.h === 2, ty = hoehe(S.x, S.z) + (steht ? 1.6 : .55), dist = (steht ? 5.4 : 3.8) * S.kDist, cp = Math.cos(S.pitch);
+    const eigF = figuren.get(ich), luftY = opLauf() && eigF && eigF.luft > 0 ? eigF.luft * 6.5 : 0, steht = S.h === 2, ty = hoehe(S.x, S.z) + luftY + (steht ? 1.6 : .55), dist = (steht ? 5.4 : 3.8) * S.kDist, cp = Math.cos(S.pitch);
     const cx = S.x - Math.sin(S.yaw) * cp * dist, cz = S.z - Math.cos(S.yaw) * cp * dist, cy = Math.max(ty - Math.sin(S.pitch) * dist, hoehe(cx, cz) + 1.25);
     k.position.set(cx, cy, cz); k.lookAt(S.x, ty, S.z);
   }
@@ -932,7 +939,7 @@ function bild(jetzt) {
     const y = hoehe(f.x, f.z), sichtbar = !!f.da && modus !== 'laden', leiche = !f.lebt && S.zeit - (f.totT ?? -99) > 2.6;
     if (leiche && !f.marker && f.da) f.marker = G.setzeMarker(f.x, f.z);
     f.fig.grp.visible = sichtbar && !leiche;
-    if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y, f.z); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.h);
+    if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y + (f.luft > 0 ? f.luft * 6.5 : 0), f.z); if (f.luft > 0) f.luft = Math.max(0, f.luft - dt); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.luft > 0 ? 2 : f.h);
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; schmutzTick(f, Math.min(vv, 8) * dt); if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich);
@@ -946,7 +953,7 @@ function bild(jetzt) {
     if ((frei || ueber) && darfSehen && f.lebt) { if (S.zeit - (f.lageT || 0) > .5) { f.lageT = S.zeit; const r = Math.hypot(f.x, f.z), peil = (Math.round((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360)) % 360; f.tag.userData.zeile(String(peil).padStart(3, '0') + '° ' + String(Math.round(r)).padStart(3, '0') + ' M Z' + zNr(zone(r))); } } else f.tag.userData.zeile('');
     f.saeule.scale.set(frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1, 1, frei ? .4 * Math.max(.6, (S.fZoom || 70) / 70) : 1);
   }
-  G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt); G.setzeNass(Z && Z.phase !== 'lobby' ? Z.na || 0 : 0); G.setzeLichter(Z && S.schirm === 'spiel' && Z.phase !== 'lobby' && Z.tz === 'nacht' ? Z.li || [] : []);
+  G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt); G.setzeNass(Z && Z.phase !== 'lobby' ? Z.na || 0 : 0); G.setzeLichter(Z && S.schirm === 'spiel' && Z.phase !== 'lobby' && Z.tz === 'nacht' && !(opLauf() && Z.op.hk[0] > 0 && (Math.sin(S.zeit * 2.1) > -.3 && Math.sin(S.zeit * 29) > -.5)) ? Z.li || [] : []);
   { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && !opLauf() && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
   G.turmSichtbar(true);
   G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
@@ -979,6 +986,7 @@ $('sZurueck').onclick = () => { ton.klick(); S.visierProbe = false; smKey = ''; 
 $('sAnsicht').onclick = () => { S.liegend = !S.liegend; ladenNeu(); ton.klick(); };
 $('lBotPlus').onclick = () => { botPlus(); ton.klick(); }; $('lBotMinus').onclick = () => { botMinus(); ton.klick(); };
 $('lStart').onclick = () => { ton.an(); partie.start(); };
+$('lModus').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); o.mo = +b.dataset.m; anHost({ t: 'opt', o }); ton.klick(); });
 $('lOpt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); if (b.dataset.o === 'mo') o.mo = o.mo ? 0 : 1; else o[b.dataset.o] += +b.dataset.d; anHost({ t: 'opt', o }); ton.klick(); });
 const botsBis = n => { if (!istHost) return; let s = 0; while (partie.sp.size < Math.min(n, partie.opt.pl) && s++ < 30) botPlus(); ton.klick(); };
 $('lHalb').onclick = () => botsBis(Math.ceil(partie.opt.pl / 2)); $('lVoll').onclick = () => botsBis(partie.opt.pl);

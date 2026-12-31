@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.37.2';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.38.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -317,7 +317,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     spurWarte = liste.slice(0, n); if (KT !== 'wald') { spuren.count = 0; return; } // die Spurkarte wird gebündelt höchstens zweimal je Sekunde neu gemalt (spurMalen)
 
     for (let i = 0; i < n; i++) {
-      const [x, z, s] = liste[i], stark = s === 2;
+      const [x, z, s0] = liste[i], s = s0 === 3 ? 0 : s0, stark = s === 2;
       dummy.position.set(x, hoehe(x, z), z); dummy.rotation.set(0, i * 1.7, 0); dummy.scale.set(stark ? 2.3 : 1.7, stark ? .42 : .3, stark ? 2.3 : 1.7); if (s === 0) dummy.scale.setScalar(0); dummy.updateMatrix();
       spuren.setMatrixAt(i, dummy.matrix); spuren.setColorAt(i, farbe.setHex(stark ? 0x3a3a22 : 0x4c4c2c));
     }
@@ -490,7 +490,7 @@ void main(){ float tt = uZeit * 2.6 + aS * 9.0, zy = floor(tt), lb = fract(tt); 
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float se = 1.4 / ' + SPG + '.0; float sgx = texture2D(uSpur, suv + vec2(se, 0.0)).r - texture2D(uSpur, suv - vec2(se, 0.0)).r; float sgz = texture2D(uSpur, suv + vec2(0.0, se)).r - texture2D(uSpur, suv - vec2(0.0, se)).r; vec2 gk = vec2(sgx, sgz) * uSpurM.z;' + (alsDecke ? '\n float wa = vSpurXZ.x * 0.9 + sin(vSpurXZ.y * 0.6) * 1.7, wb = vSpurXZ.y * 1.1 + 2.0, wc = cos(vSpurXZ.x * 3.1 + vSpurXZ.y * 2.3) * 0.01; gk -= uDecke.x * 3.4 * (1.0 - smoothstep(0.45, 0.9, sd)) * vec2(cos(wa) * 0.9 * sin(wb) * 0.035 + wc * 3.1, (cos(wa) * cos(vSpurXZ.y * 0.6) * 1.02 * sin(wb) + sin(wa) * cos(wb) * 1.1) * 0.035 + wc * 2.3);' : '') + '\n normal = normalize(normal + (viewMatrix * vec4(gk.x, 0.0, gk.y, 0.0)).xyz); }'); }; mat.needsUpdate = true; return mat; }
   spurShader(boden.material);
   let spurWarte = null, spurZeit = 0;
-  function spurMalen() { if (!spurWarte || performance.now() - spurZeit < 450) return; const liste = spurWarte, n = liste.length; spurWarte = null; spurZeit = performance.now();
+  function spurMalen() { if (!spurWarte || performance.now() - spurZeit < 450) return; const grasWeg = spurWarte.filter(e => e[2] === 3), liste = spurWarte.filter(e => e[2] !== 3), n = liste.length; spurWarte = null; spurZeit = performance.now();
     const f = SPG / (2 * SPR), je = new Map(); spurX.filter = 'none'; spurX.globalCompositeOperation = 'source-over'; spurX.fillStyle = '#000'; spurX.fillRect(0, 0, SPG, SPG); spurX.lineCap = spurX.lineJoin = 'round';
       for (let i = 0; i < n; i++) { const e = liste[i], k = e[3] == null ? 'x' : e[3]; if (!je.has(k)) je.set(k, []); je.get(k).push(e); }
       // Schleifspur des Körpers: weicher Wulst außen, scharfe tiefe Furche innen, dazu versetzte Abdrücke von Ellbogen und Knien
@@ -500,6 +500,8 @@ void main(){ float tt = uZeit * 2.6 + aS * 9.0, zy = floor(tt), lb = fract(tt); 
       spurX.filter = 'none'; spurX.fillStyle = 'rgba(255,255,255,.95)';
       for (const pfad of je.values()) for (let i = 1; i < pfad.length; i++) { const dx = pfad[i][0] - pfad[i - 1][0], dz = pfad[i][1] - pfad[i - 1][1], l = Math.hypot(dx, dz); if (l > 3.2 || l < .05) continue; const nx = -dz / l, nz = dx / l, schritte = Math.max(1, Math.round(l / .45));
         for (let k = 0; k < schritte; k++) { const u = (k + .5) / schritte, seite = ((i * 3 + k) & 1) ? 1 : -1, cx = pfad[i - 1][0] + dx * u + nx * seite * .36, cz = pfad[i - 1][1] + dz * u + nz * seite * .36; spurX.beginPath(); spurX.ellipse((cx + SPR) * f, (cz + SPR) * f, .16 * f, .1 * f, Math.atan2(dz, dx), 0, 7); spurX.fill(); } }
+      // plattgedrücktes Gras, wo jemand langsam gekrochen ist: nur im grünen Kanal, der Boden bleibt unberührt
+      if (grasWeg.length) { const jg = new Map(); for (const e of grasWeg) { const k = e[3] == null ? 'x' : e[3]; if (!jg.has(k)) jg.set(k, []); jg.get(k).push(e); } spurX.globalCompositeOperation = 'lighter'; spurX.strokeStyle = 'rgb(0,255,0)'; spurX.lineWidth = Math.max(2, 1.0 * f); for (const pfad of jg.values()) { spurX.beginPath(); for (let i = 0; i < pfad.length; i++) { const px = (pfad[i][0] + SPR) * f, pz = (pfad[i][1] + SPR) * f; if (i === 0 || Math.hypot(pfad[i][0] - pfad[i - 1][0], pfad[i][1] - pfad[i - 1][1]) > 3.2) spurX.moveTo(px, pz); else spurX.lineTo(px, pz); } spurX.stroke(); } spurX.globalCompositeOperation = 'source-over'; }
       spurX.filter = 'none'; spurTex.needsUpdate = true; }
   const deckeV = new THREE.Vector3(); let deckeX = 1e9, deckeZ = 1e9, deckeT = 0;
   function deckeNeu() { if (!DH) return; if (!decke) { const g = new THREE.PlaneGeometry(DR * 2, DR * 2, DN, DN); g.rotateX(-Math.PI / 2); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)); decke = new THREE.Mesh(g, boden.material); decke.receiveShadow = true; decke.frustumCulled = false; decke.renderOrder = -1; szene.add(decke); }
@@ -533,14 +535,15 @@ void main(){ float tt = uZeit * 2.6 + aS * 9.0, zy = floor(tt), lb = fract(tt); 
 float hH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float hN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hH(i),hH(i+vec2(1,0)),f.x),mix(hH(i+vec2(0,1)),hH(i+vec2(1,1)),f.x),f.y);}
 float hBoden(vec2 p){float n=1.1*sin(p.x*.045+1.3)*cos(p.y*.038-.4)+.5*sin(p.x*.1+p.y*.085)+.2*sin(p.x*.21-p.y*.17+2.)+.16*sin(p.x*.52+.7)*sin(p.y*.47+2.1)+.09*sin(p.x*.31-p.y*.74+1.);return n*smoothstep(5.,26.,length(p));}
-float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p.y*.19+sin(p.x*.09)*2.);float ba=r<${K.GR[n3 - 1].toFixed(1)}?.7:r<${K.GR[n3 - 2].toFixed(1)}?.6:.52;float fl=sin(p.x*.071+1.7)*sin(p.y*.063-.9)+.5*sin(p.x*.031+p.y*.027);return ba*(.6+.7*n)*${kf.toFixed(2)}*(1.+.85*smoothstep(.55,1.,fl));}
+float kahlF(vec2 p){float ka=.5+.5*sin(p.x*.047+2.3+1.7*sin(p.y*.031))*cos(p.y*.053-1.1+1.3*sin(p.x*.027));ka=ka*.75+.25*(.5+.5*sin(p.x*.13+p.y*.11+.6));return smoothstep(.26,.4,ka)*mix(.6,1.,smoothstep(.4,.62,ka));}
+float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p.y*.19+sin(p.x*.09)*2.);float ba=r<${K.GR[n3 - 1].toFixed(1)}?.7:r<${K.GR[n3 - 2].toFixed(1)}?.6:.52;float fl=sin(p.x*.071+1.7)*sin(p.y*.063-.9)+.5*sin(p.x*.031+p.y*.027);return ba*(.6+.7*n)*${kf.toFixed(2)}*(1.+.85*smoothstep(.55,1.,fl))*kahlF(p);}
 ` + sh.vertexShader.replace('#include <begin_vertex>', `vec2 zelle = aZelle + uHalm.xy; float h1 = hH(zelle), h2 = hH(zelle + 17.3), h3 = hH(zelle + 41.7); vec2 wp = (zelle + vec2(h1, h2)) * ${hz.toFixed(3)};
  float rr = length(wp), gh = hGras(wp) * 1.65 * (.5 + .95 * h3) * (.75 + .5 * hN(wp * .35)); gh *= smoothstep(3.0, 5.0, rr) * (1.0 - smoothstep(${(K.R + 4).toFixed(1)}, ${(K.R + 12).toFixed(1)}, rr)) * step(h2, ${dichte.toFixed(2)} + .5 * hN(wp * .12 + 7.0) * ${(dichte < 1 ? 1 : 0).toFixed(1)});
  ${fest ? `{ float dm = distance(wp, uLoch.xy); gh *= mix(1.0, smoothstep(${(innen * .8).toFixed(1)}, ${(innen * 1.02 + .01).toFixed(1)}, dm), uLoch.z); }` : `{ float dm = distance(zelle, uHalm.xy) * ${hz.toFixed(3)}; gh *= 1.0 - smoothstep(uHalm.z * .74, uHalm.z * .97, dm); }`}
  float kd = distance(vec3(wp.x, 0.0, wp.y), cameraPosition);
- float sd = texture2D(uSpur, wp * uSpurM.x + .5).r, platt = smoothstep(.3, .8, sd); vec2 weg = vec2(0.0);
- if (kd < 60.0) for (int i = 0; i < 16; i++) { vec2 dd = wp - uDruck[i].xy; float dl = length(dd), f = uDruck[i].z * (1.0 - smoothstep(.35, 1.3, dl)); platt = max(platt, f * .85); weg += f * dd / max(dl, .05); }
- float wa = h1 * 6.283, co = cos(wa), si = sin(wa); vec3 q = position; q.xz = vec2(q.x * co - q.z * si, q.x * si + q.z * co) * (.7 + gh * .8)${fest ? ' * mix(.42, 1.0, smoothstep(10.0, 42.0, kd)) * mix(1.0, 1.9, smoothstep(55.0, 150.0, kd))' : ''}; q.y *= gh * mix(1.0, .16, platt);
+ vec4 sp4 = texture2D(uSpur, wp * uSpurM.x + .5); float sd = max(sp4.r, sp4.g), platt = smoothstep(.25, .7, sd); vec2 weg = vec2(0.0);
+ if (kd < 60.0) for (int i = 0; i < 16; i++) { vec2 dd = wp - uDruck[i].xy; float dl = length(dd), f = uDruck[i].z * (1.0 - smoothstep(.5, 1.7, dl)); platt = max(platt, f); weg += f * dd / max(dl, .05); }
+ float wa = h1 * 6.283, co = cos(wa), si = sin(wa); vec3 q = position; q.xz = vec2(q.x * co - q.z * si, q.x * si + q.z * co) * (.7 + gh * .8)${fest ? ' * mix(.42, 1.0, smoothstep(10.0, 42.0, kd)) * mix(1.0, 1.9, smoothstep(55.0, 150.0, kd))' : ''}; q.y *= gh * mix(1.0, .07, platt);
  float bw = aT * aT * gh; q.x += (sin(uZeit * 1.6 + wp.x * .6 + wp.y * .4) * .11 + sin(uZeit * 4.3 + h1 * 30.) * .03) * uWind * bw + weg.x * aT * .22 + platt * (h1 - .5) * aT * .5; q.z += (cos(uZeit * 1.3 + wp.y * .5 + wp.x * .2) * .08 + cos(uZeit * 3.7 + h2 * 30.) * .03) * uWind * bw + weg.y * aT * .22 + platt * (h2 - .5) * aT * .5;
  float gy = hBoden(wp);
  if (uHalmD.z > 0.0) { vec2 dl2 = abs(wp - uHalmD.xy); float kh = 1.0 - smoothstep(uHalmD.w * 0.72, uHalmD.w * 0.9, max(dl2.x, dl2.y)), tief = smoothstep(0.45, 0.9, sd); float wehe = sin(wp.x * 0.9 + sin(wp.y * 0.6) * 1.7) * sin(wp.y * 1.1 + 2.0) * 0.035 + sin(wp.x * 3.1 + wp.y * 2.3) * 0.01; gy += 0.02 + kh * (uHalmD.z * (1.0 - tief * 0.95) + wehe * uHalmD.z * 3.4 * (1.0 - tief)) - .04; }
@@ -561,7 +564,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
   const halmV = new THREE.Vector3();
   function halmTick() { kamera.getWorldDirection(halmV); let x = kamera.position.x, z = kamera.position.z; const hk = kamera.position.y - hoehe(x, z), f = halmSchichten[0];
     // Die feinen Halme gibt es nur dicht um einen Spieler am Boden. Vom Turm und aus der Übersicht zeigt allein die feste Grasdecke das Gras, damit beim Umsehen nichts auftaucht oder verschwindet
-    if (hk > 6) { f.hu.value.set(1e5, 1e5, 1); halmLoch.value.z = 0; }
+    if (hk > 8.9) { f.hu.value.set(1e5, 1e5, 1); halmLoch.value.z = 0; }
     else { x += halmV.x * HR * .3; z += halmV.z * HR * .3; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
     { const fw = szene.fog.far, kx = kamera.position.x, kz = kamera.position.z; for (const [n, tx, tz, tr] of halmListe) n.visible = Math.hypot(tx - kx, tz - kz) - tr < fw; } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
     if (decke) { halmDecke.value.x = decke.position.x; halmDecke.value.y = decke.position.z; }
