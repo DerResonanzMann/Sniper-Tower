@@ -1,6 +1,6 @@
 // Sniper Tower – Oberfläche für den Modus „Operation": Aufgaben, Truppwahl, Tablet, Perks des Snipers
-import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.48.0';
-import { OP2, heliRinge } from './einsatz2.js?v=0.48.0';
+import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.49.0';
+import { OP2, heliRinge } from './einsatz2.js?v=0.49.0';
 
 export function baueOpUI(c) {
   const { S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, THREE } = c;
@@ -136,7 +136,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
   const richtung = w => { const g = (Math.atan2(Math.cos(w), -Math.sin(w)) * 180 / Math.PI + 360) % 360; return [W('Norden', 'north'), W('Nordosten', 'north-east'), W('Osten', 'east'), W('Südosten', 'south-east'), W('Süden', 'south'), W('Südwesten', 'south-west'), W('Westen', 'west'), W('Nordwesten', 'north-west')][Math.round(g / 45) % 8]; };
   const an = () => { const Z = c.Z(); return !!(Z && Z.mo && Z.op); };
   const angreifer = () => c.Z().sp.filter(q => !q.zu && q.id !== c.Z().sniper);
-  const kann = tr => { const me = c.meinSp(); return !!me && (me.tr === tr || !angreifer().some(q => q.tr === tr && q.l)); };
+  const kann = tr => { const me = c.meinSp(); if (!me) return false; if (me.tr === tr) return true; /* schwacher Trupp (weniger als zwei Einsatzfähige): die anderen dürfen seine Aufgabe übernehmen – wie auf dem Host (opStark) */ const L = angreifer().filter(q => q.tr === tr); let n = 0; for (const q of L) if (q.l && !(q.wu > 0)) n++; return !(L.length > 0 && n >= Math.min(2, L.length)); };
   const fit = () => { const me = c.meinSp(); return !!me && me.l && !me.zu && !(me.wu > 0); };
   const dist = (x, z) => Math.hypot(S.x - x, S.z - z);
 

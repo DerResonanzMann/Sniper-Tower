@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.48.0';
-import { rng } from './logik.js?v=0.48.0';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.49.0';
+import { rng } from './logik.js?v=0.49.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -306,6 +306,17 @@ export function baueSkinFigur(seed, look) {
 
 // Der Schütze im Turm: Soldat in Zielhaltung mit seinem Gewehr
 const NEIG = ['x', -1]; // Oberkörper neigt sich mit dem Blick nach oben oder unten
+/* Soldat der Verstärkung und Sanitäter: dieselbe Figur wie der Schütze im Turm, in Zielhaltung; beim Gehen schwingen die Beine. Gibt null zurück, solange das Modell noch lädt. */
+export function baueSoldatModell(sani) {
+  if (!M.figur || !M.clips || !M.clips.ziel) return null;
+  const g = new THREE.Group(), k = new THREE.Group(), fig = klone(M.figur); fig.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; if (sani) { o.material = o.material.clone(); o.material.color.multiplyScalar(1.5).lerp(new THREE.Color(0xe6e2d4), .55); } } }); k.add(fig); g.add(k);
+  const mixer = new THREE.AnimationMixer(fig); mixer.clipAction(M.clips.ziel).play(); mixer.setTime(Math.random() * 3);
+  const kn = n => fig.getObjectByName('mixamorig' + n), bl = kn('LeftUpLeg'), br = kn('RightUpLeg'), kl = kn('LeftLeg'), kr = kn('RightLeg'), al = kn('LeftArm'), ar = kn('RightArm');
+  const beine = [{ rotation: { x: 0 } }, { rotation: { x: 0 } }];
+  g.userData.k = k; g.userData.beine = beine; g.userData.ph = Math.random() * 6; g.userData.modell = true;
+  g.userData.tick = dt => { mixer.update(dt); const s = beine[0].rotation.x * 1.5; if (bl && br) { bl.rotation.x += -s; br.rotation.x += s; } if (kl && kr) { kl.rotation.x += Math.max(0, -s) * 1.1; kr.rotation.x += Math.max(0, s) * 1.1; } if (sani && al && ar) { al.rotation.x += .9 + s * .5; ar.rotation.x += .9 - s * .5; } };
+  return g;
+}
 export function baueSchuetzenModell(waffenCfg) {
   const grp = new THREE.Group(), fig = klone(M.figur); fig.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } }); grp.add(fig);
   const mixer = new THREE.AnimationMixer(fig); mixer.clipAction(M.clips.ziel).play();

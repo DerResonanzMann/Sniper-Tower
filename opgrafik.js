@@ -1,7 +1,8 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.48.0';
-import { OP2 } from './einsatz2.js?v=0.48.0';
+import { OP } from './einsatz.js?v=0.49.0';
+import { OP2 } from './einsatz2.js?v=0.49.0';
 import { GLTFLoader } from './lib/GLTFLoader.js';
+import { baueSoldatModell } from './modelle.js?v=0.49.0';
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
 let heliVorlage = null; try { new GLTFLoader().load(new URL('./modelle/heli/heli.gltf', import.meta.url).href, g => { heliVorlage = g; }, undefined, () => { }); } catch (e) { }
 
@@ -34,17 +35,29 @@ export function baueOpGrafik(c) {
   }
   // ---------------------------------------------------------------- Fahrzeuge, Soldaten, Helikopter
   const kreuzTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fillStyle = '#d02a1c'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#fff'; x.fillRect(26, 12, 12, 40); x.fillRect(12, 26, 40, 12); return new THREE.CanvasTexture(cv); })();
+  /* Geländewagen der Verstärkung / Sanitätswagen: Rahmen, Kotflügel, Fahrerhaus mit Scheiben, Pritsche mit Plane über Spriegeln, Stoßstange, Reserverad, Profilreifen mit Felgen */
   function baueFahrzeug(sani) {
-    const g = new THREE.Group(), lack = mat(sani ? 0xd9d6c8 : 0x3f4a33), plane = mat(sani ? 0xcfcbbb : 0x55603f), reifen = mat(0x15171a);
-    const wanne = new THREE.Mesh(new THREE.BoxGeometry(1.9, .7, 4.2), lack); wanne.position.y = .95; const haube = new THREE.Mesh(new THREE.BoxGeometry(1.8, .45, 1.3), lack); haube.position.set(0, 1.35, 1.2); const kabine = new THREE.Mesh(new THREE.BoxGeometry(1.8, .85, 1.1), lack); kabine.position.set(0, 1.7, .05); const dach = new THREE.Mesh(new THREE.BoxGeometry(1.86, 1.0, 1.9), plane); dach.position.set(0, 1.78, -1.15);
-    const scheibe = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .5), new THREE.MeshBasicMaterial({ color: 0x1a2a33 })); scheibe.position.set(0, 1.78, .61); g.add(wanne, haube, kabine, dach, scheibe);
-    for (const [x, z] of [[-.98, 1.35], [.98, 1.35], [-.98, -1.3], [.98, -1.3]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.46, .46, .32, 12).rotateZ(Math.PI / 2), reifen); r.position.set(x, .46, z); g.add(r); }
-    for (const x of [-.6, .6]) { const l = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff2c0 })); l.position.set(x, 1.2, 2.12); g.add(l); }
-    if (sani) for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.PlaneGeometry(.8, .8), new THREE.MeshBasicMaterial({ map: kreuzTex, transparent: true, side: THREE.DoubleSide })); k.position.set(s * .94, 1.8, -1.15); k.rotation.y = s * Math.PI / 2; g.add(k); }
+    const g = new THREE.Group(), lack = mat(sani ? 0xdcd9cc : 0x39432c), lack2 = mat(sani ? 0xc9c5b6 : 0x2e3724), plane = mat(sani ? 0xd2cebf : 0x4a5437), dunkel = mat(0x16181a), felge = mat(0x3a3f36), glas = new THREE.MeshLambertMaterial({ color: 0x23323a, emissive: 0x0b1418 });
+    const teil = (b, h, t, m, x, y, z, rx = 0, rz = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), m); q.position.set(x, y, z); q.rotation.set(rx, 0, rz); g.add(q); return q; };
+    teil(1.7, .18, 4.5, dunkel, 0, .62, 0); /* Rahmen */
+    teil(1.9, .5, 1.5, lack, 0, 1.02, 1.5); teil(1.86, .12, 1.45, lack2, 0, 1.31, 1.5, -.05); /* Motorhaube */
+    teil(1.7, .34, .1, dunkel, 0, 1.0, 2.27); for (let i = -3; i <= 3; i++) teil(.05, .3, .04, felge, i * .2, 1.0, 2.33); /* Kühlergrill */
+    teil(2.0, .16, .16, dunkel, 0, .72, 2.38); teil(2.0, .14, .14, dunkel, 0, .72, -2.3); /* Stoßstangen */
+    teil(1.9, .62, 1.3, lack, 0, 1.08, .1); teil(1.9, .08, 1.36, lack2, 0, 2.02, .08); /* Fahrerhaus unten, Dach */
+    for (const x of [-.92, .92]) { teil(.08, .62, .08, lack, x, 1.7, .72); teil(.08, .62, .08, lack, x, 1.7, -.52); const sf = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .52), glas); sf.position.set(x * 1.01, 1.7, .1); sf.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(sf); }
+    { const ws = new THREE.Mesh(new THREE.PlaneGeometry(1.72, .6), glas); ws.position.set(0, 1.7, .77); ws.rotation.x = -.16; g.add(ws); const hs = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .4), glas); hs.position.set(0, 1.72, -.56); hs.rotation.y = Math.PI; g.add(hs); }
+    teil(1.9, .5, 1.75, lack, 0, 1.02, -1.42); /* Pritsche */
+    { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.97, .97, 1.72, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), plane); pl.scale.set(1, .78, 1); pl.position.set(0, 1.28, -1.42); g.add(pl); teil(1.88, .76, .04, plane, 0, 1.62, -.56); for (const z of [-.75, -1.42, -2.1]) { const sp = new THREE.Mesh(new THREE.TorusGeometry(.98, .025, 4, 10, Math.PI), dunkel); sp.scale.set(1, .78, 1); sp.position.set(0, 1.28, z); g.add(sp); } }
+    for (const [x, z] of [[-1, 1.5], [1, 1.5], [-1, -1.45], [1, -1.45]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .34, 14).rotateZ(Math.PI / 2), dunkel); r.position.set(x, .5, z); const f = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .36, 8).rotateZ(Math.PI / 2), felge); f.position.copy(r.position); g.add(r, f); teil(.42, .08, 1.25, lack2, x * .98, 1.06, z); }
+    { const res = new THREE.Mesh(new THREE.CylinderGeometry(.46, .46, .28, 12).rotateX(Math.PI / 2), dunkel); res.position.set(0, 1.25, -2.42); g.add(res); }
+    for (const x of [-.68, .68]) { const l = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2c0 })); l.scale.z = .5; l.position.set(x, 1.05, 2.28); g.add(l); const rl = new THREE.Mesh(new THREE.BoxGeometry(.16, .1, .04), new THREE.MeshBasicMaterial({ color: 0x8a1410 })); rl.position.set(x, .95, -2.31); g.add(rl); }
+    if (sani) { for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.PlaneGeometry(.8, .8), new THREE.MeshBasicMaterial({ map: kreuzTex, transparent: true, side: THREE.DoubleSide })); k.position.set(s * .975, 1.5, -1.42); k.rotation.y = s * Math.PI / 2; g.add(k); } const bl = new THREE.Mesh(new THREE.BoxGeometry(.5, .12, .16), new THREE.MeshBasicMaterial({ color: 0x2f6bff })); bl.position.set(0, 2.12, .1); g.add(bl); }
+    else { teil(.5, .3, .32, lack2, -.6, 1.42, -2.0); teil(.5, .3, .32, lack2, .55, 1.42, -1.1); } /* Kisten auf der Pritsche */
     return g;
   }
   const UNIFORM = mat(0x5b5f43), HAUT = mat(0xc49a78), HELM = mat(0x2f3a28);
   function baueSoldat(sani) {
+    { const m = baueSoldatModell(sani); if (m) { const koerper = m.userData.k; if (!sani) { const gewehr = stab(.1, 1.36, .12, -.02, 1.42, .98, .028, DUNKEL); const blitz = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xffd070, blending: THREE.AdditiveBlending, depthWrite: false })); blitz.position.set(-.03, 1.44, 1.08); blitz.scale.setScalar(.7); blitz.visible = false; koerper.add(gewehr, blitz); m.userData.blitz = blitz; const pk = new THREE.Sprite(new THREE.SpriteMaterial({ map: punktTex, color: 0x58d68d, transparent: true, depthTest: false, depthWrite: false, fog: false })); pk.position.y = 2.25; pk.renderOrder = 8; pk.visible = false; m.add(pk); m.userData.punkt = pk; } else { const tasche = new THREE.Mesh(new THREE.BoxGeometry(.3, .22, .14), mat(0xb8281c)); tasche.position.set(.28, 1.0, 0); koerper.add(tasche); } return m; } }
     const g = new THREE.Group(), stoff = sani ? mat(0xd8d4c6) : UNIFORM, koerper = new THREE.Group();
     const rumpf = new THREE.Mesh(new THREE.BoxGeometry(.46, .62, .26), stoff); rumpf.position.y = 1.2; const kopf = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), HAUT); kopf.position.y = 1.66; const helm = new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 6, 0, 6.3, 0, 1.7), HELM); helm.position.y = 1.69;
     const beinL = new THREE.Mesh(new THREE.BoxGeometry(.18, .88, .2), stoff), beinR = beinL.clone(); beinL.geometry.translate(0, -.44, 0); beinL.position.set(-.12, .9, 0); beinR.position.set(.12, .9, 0);
@@ -124,7 +137,7 @@ export function baueOpGrafik(c) {
     const so = op.so || []; ein(liste2.so, so.length, () => baueSoldat(false));
     so.forEach((q, i) => { const f = liste2.so[i], ud = f.userData; if (ud.punkt) { ud.punkt.visible = !!sn; if (sn) ud.punkt.scale.setScalar(Math.max(.34, G.kamera.position.distanceTo(f.position) * (G.kamera.fov || 50) / 50 * .016)); } const vx = q[0] - (ud.x ?? q[0]), vz = q[1] - (ud.z ?? q[1]), geht = Math.hypot(vx, vz) > .01; ud.x = (ud.x ?? q[0]) + vx * Math.min(1, dt * 8); ud.z = (ud.z ?? q[1]) + vz * Math.min(1, dt * 8); if (Math.abs(vx) + Math.abs(vz) > 20) { ud.x = q[0]; ud.z = q[1]; }
       f.position.set(ud.x, hoehe(ud.x, ud.z), ud.z); { let dw = q[2] - (ud.w ?? q[2]); dw = Math.atan2(Math.sin(dw), Math.cos(dw)); ud.w = (ud.w ?? q[2]) + dw * Math.min(1, dt * 7); f.rotation.y = ud.w; } ud.tot = (ud.tot || 0) + ((q[3] ? 0 : 1) - (ud.tot || 0)) * Math.min(1, dt * 5); ud.k.rotation.x = -ud.tot * 1.5; ud.k.position.y = ud.tot * .22; ud.k.position.z = -ud.tot * .9;
-      if (q[3] && geht) ud.ph += dt * 7; const s = q[3] && geht ? Math.sin(ud.ph) * .5 : 0; ud.beine[0].rotation.x = s; ud.beine[1].rotation.x = -s; if (q[3]) { const leb = 1 - ud.tot; ud.k.position.y += (geht ? Math.abs(Math.sin(ud.ph)) * .05 : Math.sin(zeit * 1.6 + ud.ph) * .008) * leb; ud.k.rotation.z = (geht ? Math.sin(ud.ph) * .05 : 0) * leb; ud.k.rotation.y = geht ? 0 : Math.sin(zeit * .45 + ud.ph * 3) * .45 * leb; ud.k.rotation.x += (q[4] ? .1 : geht ? .06 : 0) * leb; } if (ud.blitz) ud.blitz.visible = !!q[4] && !!q[3]; });
+      if (q[3] && geht) ud.ph += dt * 7; const s = q[3] && geht ? Math.sin(ud.ph) * .5 : 0; ud.beine[0].rotation.x = s; ud.beine[1].rotation.x = -s; if (q[3]) { const leb = 1 - ud.tot; ud.k.position.y += (geht ? Math.abs(Math.sin(ud.ph)) * .05 : Math.sin(zeit * 1.6 + ud.ph) * .008) * leb; ud.k.rotation.z = (geht ? Math.sin(ud.ph) * .05 : 0) * leb; ud.k.rotation.y = geht ? 0 : Math.sin(zeit * .45 + ud.ph * 3) * .45 * leb; ud.k.rotation.x += (q[4] ? .1 : geht ? .06 : 0) * leb; } if (ud.blitz) ud.blitz.visible = !!q[4] && !!q[3]; if (ud.tick) { /* weit entfernte Soldaten nicht animieren */ const nah = Math.hypot(ud.x - G.kamera.position.x, ud.z - G.kamera.position.z) < 160 || sn; if (nah) ud.tick(q[3] ? dt : 0); } });
     anflugTick(Z, sn, dt);
     // Helikopter mit Suchscheinwerfer
     if (op.he) { if (!heli) { heli = baueHeli(); szene.add(heli, heli.userData.ziel, heli.userData.kegel, heli.userData.fleck); }

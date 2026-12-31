@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.48.0';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.49.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -25,7 +25,9 @@ function streckeAbstand(px, pz, x, z) {
 Object.assign(Partie.prototype, {
   opAn() { return !!(this.opt && this.opt.mo && this.op); },
   // Jeder Trupp hat seine Aufgaben; fällt ein Trupp ganz aus, dürfen die anderen einspringen
-  opKann(p, tr) { return !!p && (p.tr === tr || !this.schleicher().some(q => q.tr === tr && q.lebt)); },
+  /* Ein Trupp ist „stark", solange mindestens zwei seiner Leute (bei Ein-Mann-Trupps: einer) einsatzfähig sind. Ist er es nicht, dürfen die anderen Trupps seine Aufgabe übernehmen – sonst hängt der ganze Einsatz an einem Trupp, der immer wieder am Boden liegt. */
+  opStark(tr) { const L = this.schleicher().filter(q => q.tr === tr); let n = 0; for (const q of L) if (q.lebt && !(q.wund > 0)) n++; return L.length > 0 && n >= Math.min(2, L.length); },
+  opKann(p, tr) { return !!p && (p.tr === tr || !this.opStark(tr)); },
   opOffen() { const op = this.op; return op.po.every(q => q.ok) && !!op.an && op.an.ok; },
   opImRauch(x, z) { for (const r of this.op.ra) if (r.t < OP.RAUCH_T - 2.5 && streckeAbstand(r.x, r.z, x, z) < OP.RAUCH_R * .8) return true; return false; },
 
@@ -321,7 +323,7 @@ Object.assign(Partie.prototype, {
     if (v) { // erst Rauch zwischen Turm und Verwundeten, dann hin; nur einer wirft, wenn dort noch kein Rauch steht
       if (p.rauch > 0 && abstand(p, v) < 22 && abstand(p, v) > 3 && !op.ra.some(q => abstand(q, v) < 9)) { const rv = Math.hypot(v.x, v.z) || 1, zx = v.x - v.x / rv * 3, zz = v.z - v.z / rv * 3; this.opNachricht(p.id, { t: 'rauch', r: Math.atan2(zx - p.x, zz - p.z), w: klemme(Math.hypot(zx - p.x, zz - p.z), 6, 24) }); this.opSag(p, 'rauch', true); b.frost = 1.2; return null; }
       return { x: v.x, z: v.z, nah: 1.5, sag: 'hilfe' }; }
-    const hatTr = t => A.some(q => q.tr === t && q.lebt);
+    const hatTr = t => this.opStark(t);
     // Aufklärung
     if (p.tr === 0 || !hatTr(0)) {
       if (op.po.some(q => q.ok)) {

@@ -1,7 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.48.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.49.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -48,7 +48,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const KT = karte, renderer = rendererAlt || new THREE.WebGLRenderer({ canvas, antialias: !(typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches), powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   const szene = new THREE.Scene(); szene.background = new THREE.Color(HIMMEL); szene.fog = new THREE.Fog(HIMMEL, 60, 330);
   const kamera = new THREE.PerspectiveCamera(55, 1, .1, 1400); szene.add(kamera);
   /* Licht wie in der Bauapp: warme Sonne, Himmelslicht mit hellem, warmem Boden-Rückschein, weiche Schatten und (am PC) ein Umgebungslicht für alle gebackenen Stoffe */
@@ -57,6 +57,10 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const sonne = new THREE.DirectionalLight(0xffe0b4, 3.5); sonne.position.set(95, 120, 60); szene.add(sonne, sonne.target);
   sonne.castShadow = true; sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.intensity = .82; sonne.shadow.bias = -.0006; sonne.shadow.normalBias = .35;
   { const c = sonne.shadow.camera, w = K.R + 12; c.left = -w; c.right = w; c.top = w; c.bottom = -w; c.near = 20; c.far = 340; c.updateProjectionMatrix(); }
+  /* Schatten am Boden (PC): statt die ganze Karte in eine Schattenkarte zu quetschen, folgt ein 4096er-Ausschnitt von 110 m der Figur – scharfe Baumschatten und Lichtflecken. Neu gerechnet wird nur, wenn man sich aus dem Raster bewegt. */
+  let schattenEng = null; const schattenGross = !grobL && renderer.capabilities.maxTextureSize >= 4096;
+  function schattenFokus(x, z, eng) { if (!schattenGross) return; const R = 6, key = eng ? Math.round(x / R) + ',' + Math.round(z / R) : 'ganz'; if (key === schattenEng) return; schattenEng = key; const c = sonne.shadow.camera, w = eng ? 55 : K.R + 12, mx = eng ? Math.round(x / R) * R : 0, mz = eng ? Math.round(z / R) * R : 0;
+    sonne.target.position.set(mx, eng ? hoehe(mx, mz) : 0, mz); sonne.position.set(mx + 95, sonne.target.position.y + 120, mz + 60); sonne.target.updateMatrixWorld(); c.left = -w; c.right = w; c.top = w; c.bottom = -w; c.updateProjectionMatrix(); if (sonne.shadow.mapSize.x !== 4096) { sonne.shadow.mapSize.set(4096, 4096); if (sonne.shadow.map) { sonne.shadow.map.dispose(); sonne.shadow.map = null; } } sonne.shadow.normalBias = eng ? .08 : .35; sonne.shadow.bias = eng ? -.0003 : -.0006; renderer.shadowMap.needsUpdate = true; }
   let himmel;
   { // Himmel mit Verlauf
     const hg = new THREE.SphereGeometry(850, 24, 12), hp = hg.attributes.position, hc = new Float32Array(hp.count * 3), oben = new THREE.Color(0x4f8ccc), unten = new THREE.Color(HIMMEL), f2 = new THREE.Color();
@@ -590,7 +594,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     if (halmFx != null && hk < 40) { x = halmFx + halmV.x * HR * .12; z = halmFz + halmV.z * HR * .12; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
     else if (hk > 8.9) { f.hu.value.set(1e5, 1e5, 1); halmLoch.value.z = 0; }
     else { x += halmV.x * HR * .3; z += halmV.z * HR * .3; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
-    { const fw = Math.min(szene.fog.far, 420), kx = kamera.position.x, kz = kamera.position.z; const duenn = grob && hk > 30 ? .4 : 1; for (const [n, tx, tz, tr] of halmListe) { n.visible = Math.hypot(tx - kx, tz - kz) - tr < fw; if (n.visible) { const g = n.geometry, n0 = g.userData.n0 || (g.userData.n0 = g.instanceCount), ziel = Math.max(1, Math.round(n0 * duenn)); if (g.instanceCount !== ziel) g.instanceCount = ziel; } } } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
+    { const fw = Math.min(szene.fog.far, 420), kx = kamera.position.x, kz = kamera.position.z; const duenn = grob && hk > 30 ? .4 : 1, e1 = grob ? 45 : 70, e2 = grob ? 100 : 150; /* ferne Kacheln zeigen weniger Büschel: dort sieht man die einzelnen ohnehin nicht, sie kosten aber Millionen Dreiecke */ for (const [n, tx, tz, tr] of halmListe) { const hd = Math.hypot(tx - kx, tz - kz) - tr; n.visible = hd < fw; if (n.visible) { const g = n.geometry, n0 = g.userData.n0 || (g.userData.n0 = g.instanceCount), ziel = Math.max(1, Math.round(n0 * duenn * (hd < e1 ? 1 : hd < e2 ? .4 : .15))); if (g.instanceCount !== ziel) g.instanceCount = ziel; } } } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
     if (decke) { halmDecke.value.x = decke.position.x; halmDecke.value.y = decke.position.z; }
   }
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden
@@ -640,7 +644,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     akt.geometry.attributes.position.needsUpdate = true;
   }
   const vW = new THREE.Vector3();
-  return { halmFokus, geschoss, aufloesung, setzeLaser, schuetzenAuge, vogelSchreck, setzeEigenlicht, glimm, setzeNass, setzeLichter, setzeMauer, setzeWetter, setzeTageszeit, _n: { spurShader, deckeNeu, deckeTick, halmTick, wolkeU, turmHolz: [holz, holz2], sackM: sackStoff, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { schattenFokus, halmFokus, geschoss, aufloesung, setzeLaser, schuetzenAuge, vogelSchreck, setzeEigenlicht, glimm, setzeNass, setzeLichter, setzeMauer, setzeWetter, setzeTageszeit, _n: { spurShader, deckeNeu, deckeTick, halmTick, wolkeU, turmHolz: [holz, holz2], sackM: sackStoff, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur
