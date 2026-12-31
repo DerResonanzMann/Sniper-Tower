@@ -1,6 +1,6 @@
 // Sniper Tower – Oberfläche für den Modus „Operation": Aufgaben, Truppwahl, Tablet, Perks des Snipers
-import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.43.0';
-import { OP2, heliRinge } from './einsatz2.js?v=0.43.0';
+import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.43.1';
+import { OP2, heliRinge } from './einsatz2.js?v=0.43.1';
 
 export function baueOpUI(c) {
   const { S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, THREE } = c;
@@ -113,7 +113,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     schnell: [W('Du bist schnell gekrochen, während der Sniper hinsah.', 'You crawled fast while the sniper was looking.'), W('Still liegen oder langsam kriechen.', 'Hold still or crawl slowly.')],
     gebiet: [W('Du bist im überwachten Bereich (rot) und der Sniper schaut hin.', 'You are in the watched area (red) and the sniper is looking.'), W('Raus aus dem roten Bereich oder Rauch legen.', 'Leave the red area or use smoke.')],
     leucht: [W('Leuchtkugel über dir.', 'Flare above you.'), W('Weg aus dem Lichtkreis.', 'Get out of the light.')],
-    sperre: [W('Du bist im Sperrgebiet (violett).', 'You are in the no-go area (violet).'), W('Sofort raus!', 'Get out now!')],
+    sperre: [W('Du bist im Sperrgebiet (rot, mit Kreuzen).', 'You are in the no-go area (red, crosses).'), W('Sofort raus!', 'Get out now!')],
     heli: [W('Der Suchscheinwerfer des Helikopters hat dich erfasst.', 'The helicopter searchlight caught you.'), W('Unter einen Busch und still liegen.', 'Get under a bush and hold still.')],
     fahrzeug: [W('Ein Fahrzeug des Suchtrupps steht direkt bei dir.', 'A patrol vehicle is right next to you.'), W('Abstand halten.', 'Keep your distance.')],
     soldat: [W('Ein Soldat des Suchtrupps hat dich gesehen.', 'A patrol soldier has seen you.'), W('Deckung, Rauch oder ausschalten.', 'Cover, smoke or take him out.')],
@@ -375,7 +375,9 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
   // Vorschau auf dem Radar des Snipers: Sperrgebiet und Bewegungsmelder
   function kompass(g, m) {
     if (!an()) return; const op = c.Z().op, s = (m - 8) / K.R;
-    if (op.sq >= 0 && op.pk.includes('sperre')) { const w0 = opQuadrant(op.sq); g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, w0 - Math.PI / 4, w0 + Math.PI / 4); g.closePath(); g.fillStyle = 'rgba(226,69,47,.42)'; g.fill(); g.strokeStyle = '#ff6a50'; g.lineWidth = 2; g.stroke(); g.font = `700 ${Math.round(m / 22)}px ui-monospace,Menlo,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd0c6'; g.fillText(W('SPERRGEBIET', 'NO-GO AREA'), m + Math.cos(w0) * K.R * s * .6, m + Math.sin(w0) * K.R * s * .6); }
+    if (op.sq >= 0 && op.pk.includes('sperre')) { const w0 = opQuadrant(op.sq), W2 = m * 2; g.save(); g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, w0 - Math.PI / 4, w0 + Math.PI / 4); g.closePath(); g.fillStyle = 'rgba(226,69,47,.42)'; g.fill(); g.strokeStyle = '#ff6a50'; g.lineWidth = 2; g.stroke(); g.clip();
+      { const q = W2 / 22, k = q * .22; g.strokeStyle = '#ff8d78cc'; g.lineWidth = 2; for (let x = (m % q) - q; x < W2 + q; x += q) for (let y = (m % q) - q; y < W2 + q; y += q) { g.beginPath(); g.moveTo(x - k, y - k); g.lineTo(x + k, y + k); g.moveTo(x + k, y - k); g.lineTo(x - k, y + k); g.stroke(); } } g.restore();
+      g.save(); g.translate(m + Math.cos(w0) * K.R * s * .6, m + Math.sin(w0) * K.R * s * .6); let wi = w0; if (Math.cos(wi) < -.001) wi += Math.PI; g.rotate(wi); g.font = `700 ${Math.round(W2 / 58)}px ui-monospace,Menlo,Consolas,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; const tx = W('SPERRGEBIET', 'NO-GO AREA'), tw = g.measureText(tx).width + 10; g.fillStyle = 'rgba(40,8,6,.85)'; g.fillRect(-tw / 2, -W2 / 80, tw, W2 / 40); g.fillStyle = '#ffb3a4'; g.fillText(tx, 0, 1); g.restore(); }
     op.me.forEach((q, i) => { const px = m + q[0] * s, pz = m + q[1] * s; g.beginPath(); g.arc(px, pz, OP.MELDER_R * s, 0, 7); g.fillStyle = 'rgba(64,200,255,.18)'; g.fill(); g.strokeStyle = '#40c8ff'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#40c8ff'; g.fillRect(px - 4, pz - 4, 8, 8); g.font = `700 ${Math.round(m / 30)}px ui-monospace,Menlo,monospace`; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(W('MELDER ', 'SENSOR ') + (i + 1), px, pz + 8); });
     g.textBaseline = 'alphabetic';
   }

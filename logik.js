@@ -283,7 +283,7 @@ export class Partie {
     const r = Math.hypot(x, z) || 1, rr = klemme(r, K.GR[K.GR.length - 1] - 8, K.R - 3); l.x = x * rr / r; l.z = z * rr / r; l.g = !opV; /* in der Vorbereitung der Operation beliebig oft */ this.sende(id, { t: 'lichtOk' }); }
   mine(id, x, z) {
     if (id !== this.sniper || !(this.phase === 'spawn' || (this.phase === 'bewegen' && this.runde === 1)) || ![x, z].every(isFinite)) return;
-    if (this.opAn && this.opAn() && this.phase === 'spawn') { let i = -1, d = 8; this.minen.forEach((m, j) => { const e = Math.hypot(m.x - x, m.z - z); if (e < d) { d = e; i = j; } }); // Operation: Tipp auf eine liegende Mine nimmt sie wieder auf
+    if (this.opAn && this.opAn() && this.phase === 'spawn') { let i = -1, d = 11; this.minen.forEach((m, j) => { const e = Math.hypot(m.x - x, m.z - z); if (e < d) { d = e; i = j; } }); // Operation: Tipp auf eine liegende Mine nimmt sie wieder auf
       if (i >= 0) { this.minen.splice(i, 1); this.minenGelegt = Math.max(0, this.minenGelegt - 1); this.sende(id, { t: 'mineWeg' }); return; } if (this.minenGelegt >= (this.opt || this.optStd()).mi) { this.sende(id, { t: 'vollNein', k: 'mine' }); return; } }
     if (this.minenGelegt >= (this.opt || this.optStd()).mi) return;
     const r = Math.hypot(x, z); if (r < K.GR[K.GR.length - 1] + 1 || r > K.R - 1) { this.sende(id, { t: 'mineNein' }); return; }

@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.43.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.43.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -288,7 +288,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     if (!nurVorschau) { faerbeBoden(sek, sek2); sektU.value.set(sek == null ? -99 : sek, sek2 == null ? -99 : sek2, K.SEK / 2); sektU2.value.set(sek3 == null ? -99 : sek3, sek4 == null ? -99 : sek4); }
     const alle = [sek, sek2, sek3, sek4].filter(x => x != null); if (!alle.length) return;
     const v = [], idx = [], n = 16, fb = [], sperrSet = setzeSektor.sperr ? [sek3, sek4].filter(x => x != null) : [];
-    for (const se of alle) { const o = v.length / 3, f = sperrSet.includes(se) && se !== sek && se !== sek2 ? [.49, .3, 1] : [.886, .27, .184]; for (let i = 0; i <= n + 1; i++) fb.push(f[0], f[1], f[2]); v.push(0, 2.5, 0); for (let i = 0; i <= n; i++) { const a = se - K.SEK / 2 + K.SEK * i / n; v.push(K.R * Math.cos(a), 2.5, K.R * Math.sin(a)); if (i) idx.push(o, o + i, o + i + 1); } }
+    for (const se of alle) { const o = v.length / 3, f = sperrSet.includes(se) && se !== sek && se !== sek2 ? [.886, .2, .16] : [1, .58, .14]; for (let i = 0; i <= n + 1; i++) fb.push(f[0], f[1], f[2]); v.push(0, 2.5, 0); for (let i = 0; i <= n; i++) { const a = se - K.SEK / 2 + K.SEK * i / n; v.push(K.R * Math.cos(a), 2.5, K.R * Math.sin(a)); if (i) idx.push(o, o + i, o + i + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fb, 3)); g.setIndex(idx);
     keil = new THREE.Mesh(g, keilMat); keil.renderOrder = 4; keil.visible = keilAn; ueber.add(keil);
     if (nurVorschau) return;

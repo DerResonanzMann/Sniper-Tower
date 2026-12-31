@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.43.0';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.43.1';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -193,7 +193,7 @@ Object.assign(Partie.prototype, {
       case 'truppAlt': { const n = m.n | 0; if (sn || !vor || n < 0 || n > 2 || p.zuschauer) return; const alt = p.tr, neu = this.schleicher().length < 4 && n === 1 ? 0 : n; if (alt === neu) { p.trFest = true; return; } const war = p.spawn ? { x: p.x, z: p.z } : null; p.tr = neu; p.trFest = true; if (!op.sp[neu]) { if (war) op.sp[neu] = this.opAbstand(neu, Math.hypot(war.x, war.z), Math.atan2(war.z, war.x)); else p.spawn = false; } if (alt != null && !this.schleicher().some(q => q.tr === alt && !q.bot) && !op.sp[alt]) this.opBotStart(alt); if (alt != null) this.opStellen(alt); this.opStellen(neu); break; }
       case 'perk': { const k = String(m.k); if (!sn || !vor || !PERKS.includes(k)) return; const i = op.pk.indexOf(k); if (i >= 0) { op.pk.splice(i, 1); if (k === 'melder') op.me = []; if (k === 'sperre') op.sq = null; } else if (op.pk.length < 2) { op.pk.push(k); if (k === 'sperre' && op.sq == null) op.sq = Math.floor(this.Z() * 4); } this.opLande(); break; }
       case 'sperre': if (sn && vor && op.pk.includes('sperre')) { op.sq = (m.q | 0) & 3; this.opLande(); } break;
-      case 'melder': { const x = +m.x, z = +m.z, r = Math.hypot(x, z); if (!sn || !vor || !op.pk.includes('melder') || !isFinite(r)) return; { const i = op.me.findIndex(q => Math.hypot(q.x - x, q.z - z) < 8); if (i >= 0) { op.me.splice(i, 1); this.sende(id, { t: 'mineWeg' }); break; } } if (op.me.length >= 3) op.me.shift(); const rr = klemme(r, OP.RW + 6, K.R - 3), f = rr / (r || 1); op.me.push({ x: x * f, z: z * f, t: 0, auf: false }); this.sende(id, { t: 'opOk' }); break; }
+      case 'melder': { const x = +m.x, z = +m.z, r = Math.hypot(x, z); if (!sn || !vor || !op.pk.includes('melder') || !isFinite(r)) return; { const i = op.me.findIndex(q => Math.hypot(q.x - x, q.z - z) < 11); if (i >= 0) { op.me.splice(i, 1); this.sende(id, { t: 'mineWeg' }); break; } } if (op.me.length >= 3) op.me.shift(); const rr = klemme(r, OP.RW + 6, K.R - 3), f = rr / (r || 1); op.me.push({ x: x * f, z: z * f, t: 0, auf: false }); this.sende(id, { t: 'opOk' }); break; }
       case 'bereit': if (!vor) break; if (sn) { op.snBereit = true; if (!this.schleicher().some(q => !q.bot) && this.t > 8) this.t = 8; } else if (!p.zuschauer) p.bereit = !p.bereit; break;
       case 'marke': {
         const a = String(m.a), x = +m.x, z = +m.z, r = Math.hypot(x, z); if (sn || p.zuschauer || !isFinite(r) || r > K.R) return;
