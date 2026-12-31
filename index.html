@@ -264,6 +264,7 @@ body.film #hud>*:not(#banner):not(#blitz){display:none!important}
 #blind{gap:6px;justify-content:center}#blind #kompass,#blind.wahl #kompass{width:min(68vh,94vw);height:min(68vh,94vw);box-shadow:0 0 0 2px #7d8a52,0 0 34px #0008}
 #blind.wahl #kompass{box-shadow:0 0 0 4px var(--gruen);animation:puls 1s ease-in-out infinite}
 #blindWerkzeug{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+
 #blindWerkzeug button{padding:8px 12px;font-size:13px;background:#0c110a;color:var(--text);border:1px solid var(--rand);clip-path:none;border-radius:0}
 #blindWerkzeug button.an{background:var(--gruen);color:#12180c;border-color:var(--gruen)}
 #blind .zeit{font-size:26px;line-height:1}#blind p{font-size:12px;margin:0}#blind h2,#blind.wahl h2{font-size:clamp(13px,2vw,18px);margin:0}#blindWahl{font-size:13px;padding:3px 10px}
@@ -458,6 +459,19 @@ ul.liste li{border-color:var(--linie)}
 #lobby #lText{margin:0 0 4px;font-size:12px}
 #eVerlaufCv{display:block;width:min(52vh,100%);height:auto;margin:0 auto;border-radius:50%}
 @media (min-width:1000px){#ende .karte{max-width:1040px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;align-items:start}#ende .karte>*{grid-column:2}#ende .karte>h2,#ende .karte>#eText{grid-column:1/-1}#ende #eVerlauf{grid-column:1;grid-row:3/span 5}}
+/* Großer Bildschirm: Karte groß links, Titel, Zeit, Werkzeuge, Erklärung und Perks als Spalte rechts – statt alles klein in der Mitte */
+@media (min-width:1100px) and (min-height:640px){
+#blind{display:grid;grid-template-columns:auto minmax(400px,600px);grid-auto-rows:min-content;column-gap:56px;row-gap:14px;align-content:center;justify-content:center;align-items:start;justify-items:start;text-align:left;padding:28px 48px}
+#blind[hidden]{display:none}
+#blind>*{grid-column:2}
+body #blind.op{justify-content:center;overflow-y:auto}
+body #blind #kompass,body #blind.wahl #kompass,body #blind.op #kompass{grid-column:1;grid-row:1/span 12;align-self:center;width:min(88vh,56vw) !important;height:min(88vh,56vw) !important}
+#blind #kzKn{grid-column:1;grid-row:13;justify-self:center}
+#blind h2{font-size:30px !important;text-align:left;padding:0;max-width:none}#blind .zeit{font-size:76px !important;line-height:1}#blind p{font-size:16px !important;line-height:1.55;max-width:none;margin:0}
+#blindWahl{font-size:18px}#blindWerkzeug{justify-content:flex-start;gap:8px}#blindWerkzeug button{padding:12px 18px;font-size:16px}
+body #blind #opPerks{margin:6px 0 0;max-width:none;width:100%;grid-template-columns:1fr 1fr;gap:8px}body #blind #opPerks button{font-size:15px;padding:14px 16px}body #blind #opPerks button span{font-size:13.5px;margin-top:5px}body #blind #opPerks .reihe{justify-content:flex-start;font-size:15px;gap:12px;margin-top:6px}body #blind #opPerks .reihe button{padding:12px 26px;font-size:15px}
+#kzKn button{padding:8px 16px;font-size:15px}
+}
 </style>
 </head>
 <body>
@@ -577,6 +591,6 @@ ul.liste li{border-color:var(--linie)}
 <button id="einstKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.47.1"></script>
+<script type="module" src="./spiel.js?v=0.47.2"></script>
 </body>
 </html>
