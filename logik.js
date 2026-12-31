@@ -212,6 +212,7 @@ export class Partie {
   setzeSpawn(id, x, z) {
     const p = this.sp.get(id);
     if (this.phase !== 'spawn' || !p || id === this.sniper || p.zuschauer || !isFinite(x) || !isFinite(z)) return;
+    if (this.opAn && this.opAn()) return this.opSpawn(p, x, z);
     const r = klemme(Math.hypot(x, z), K.GR[0] + 1, K.R - 1.5), a = Math.atan2(z, x);
     p.x = r * Math.cos(a); p.z = r * Math.sin(a); p.rot = Math.atan2(-p.x, -p.z); p.spawn = true;
     bewege(this.w, p, 0, 0, K.GR[0]);
@@ -382,6 +383,7 @@ export class Partie {
           this.blickW += wDiff(bb.w, this.blickW) * Math.min(1, dt * 2.4) + Math.sin(this.t * 3.1) * dt * .04; this.blickF += (bb.f - this.blickF) * Math.min(1, dt * 2.2); } }
         while (this.plan.length && this.schuesse > 0 && dauer - this.t >= this.plan[0].nach) {
           const s = this.plan.shift(), q = this.sp.get(s.id); if (!q || !q.lebt) continue;
+          if (deckung(this.w, q.x, q.z, q.h) >= .97) continue; // der Bot schießt nur bei freier Schusslinie
           const y = hoehe(q.x, q.z) + HOEHE[q.h] * .5;
           if (s.trifft) this.feuer([q.x, y, q.z], q.id, this.Z() < .2);
           else { const a = this.Z() * 6.2832, r = .9 + this.Z() * 1.6, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; this.feuer([x, hoehe(x, z), z], null); }

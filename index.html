@@ -342,6 +342,9 @@ ul.liste li{border-color:var(--linie)}
 #lListe{max-height:46vh;overflow-y:auto}
 @media (min-width:900px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:60vh}#lobby #lListe li{padding:5px 8px}}
 @media (max-width:640px){#lOpt{grid-template-columns:1fr}#lStart{width:100%}#lStartReihe{flex-direction:column;align-items:stretch}}
+/* größere Lagekarte */
+#karte{width:clamp(150px,17vw,236px) !important;height:clamp(150px,17vw,236px) !important}
+@media (max-width:900px){#karte{width:118px !important;height:118px !important}}
 </style>
 </head>
 <body>
@@ -351,7 +354,7 @@ ul.liste li{border-color:var(--linie)}
   <div id="visier" hidden><div class="glas"></div><div class="kreuz"></div><div class="mil h"></div><div class="mil v"></div><div class="chev"></div><div class="rp"></div><div class="punkt"></div></div>
   <div id="links"></div>
   <div id="oben"><div class="phase"></div><div class="zeit"></div><div class="info"></div></div>
-  <canvas id="karte" width="264" height="264"></canvas>
+  <canvas id="karte" width="384" height="384"></canvas>
   <div id="hinweis" hidden></div>
   <div id="banner" hidden></div>
   <div id="blitz"></div>
@@ -445,6 +448,6 @@ ul.liste li{border-color:var(--linie)}
 
 <button id="sprache" class="zweit">EN</button>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.37.0"></script>
+<script type="module" src="./spiel.js?v=0.37.1"></script>
 </body>
 </html>

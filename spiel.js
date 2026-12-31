@@ -1,14 +1,14 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.37.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.37.0';
-import { ton } from './ton.js?v=0.37.0';
-import { OP, opMinR, sauberOp } from './einsatz.js?v=0.37.0';
-import { baueOpUI } from './opui.js?v=0.37.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.37.0';
-import { veredle } from './natur.js?v=0.37.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.37.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.37.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.37.1';
+import { ton } from './ton.js?v=0.37.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.37.1';
+import { baueOpUI } from './opui.js?v=0.37.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.37.1';
+import { veredle } from './natur.js?v=0.37.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.37.1';
 
-export const VERSION = '0.37.0';
+export const VERSION = '0.37.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -283,12 +283,12 @@ function neuesBild(b) {
       G.szene.add(f.fig.grp, f.tag, f.saeule); figuren.set(p.id, f);
     }
     f.da = p.x != null; f.lebt = !!p.l; f.auf = !!p.a; f.ge = !!p.ge;
-    if (f.da) { f.tx = p.x; f.tz = p.z; f.trot = p.r; f.h = p.h; if (f.neu || b.phase === 'spawn') { f.x = p.x; f.z = p.z; f.rot = p.r; f.neu = false; } }
+    if (f.da) { f.tx = p.x; f.tz = p.z; f.trot = p.r; f.h = p.h; f.th = p.h; if (f.neu || b.phase === 'spawn') { f.x = p.x; f.z = p.z; f.rot = p.r; f.neu = false; } }
     if (!p.l && f.totT == null) f.totT = -99;
     if (p.l) { f.totT = null; if (b.mo && f.marker) f.marker = null; }
     f.fig.setzeTot(!p.l); f.fig.umrandung((!!p.a && !!p.l && (sn || p.id === ich)) || (!p.l && S.zeit - f.totT < 2.6));
   });
-  for (const [id, f] of figuren) if (!da.has(id)) { if (f.glimm) G.szene.remove(f.glimm); G.szene.remove(f.fig.grp, f.tag, f.saeule); f.fig.weg(); figuren.delete(id); }
+  for (const [id, f] of figuren) if (!da.has(id)) { if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); G.szene.remove(f.fig.grp, f.tag, f.saeule); f.fig.weg(); figuren.delete(id); }
   const me = meinSp();
   if (me && me.x != null && (b.phase === 'bewegen' || (b.phase === 'sniper' && (me.a || b.mo))) && Math.hypot(me.x - S.x, me.z - S.z) > 2.5) { S.x = me.x; S.z = me.z; }
   if (me && b.phase === 'sniper' && !me.a && !b.mo) S.h = 0;
@@ -612,8 +612,8 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { E.tasten.delete(e.code); if (e.code === 'KeyG' && S.zielStein) { S.zielStein = false; wurf(true); } });
 addEventListener('blur', () => E.tasten.clear());
-const opG = baueOpGrafik({ THREE, K, hoehe, G: () => G });
-const opui = baueOpUI({ S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, Z: () => Z, ich: () => ich, istSniper, meinSp, nameVon, zeichneKarte, opG: () => opG });
+const opG = baueOpGrafik({ THREE, K, hoehe, G: () => G, FARBE: TRUPP_FARBE });
+const opui = baueOpUI({ S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, Z: () => Z, ich: () => ich, istSniper, meinSp, nameVon, zeichneKarte, opG: () => opG, THREE, G: () => G, figuren });
 const cv = $('c');
 cv.addEventListener('contextmenu', e => e.preventDefault());
 // Maus einfangen: automatisch beim Phasenwechsel, sonst mit dem ersten Klick (der dann NICHT schießt)
@@ -783,6 +783,7 @@ function zeichneKarte(c, mitSpielern) {
   (Z.mi || []).forEach((mn, i) => { const px = m + mn[0] * s, pz = m + mn[1] * s, r = gross ? w / 90 : w / 60; g.fillStyle = '#0b0d0e'; g.strokeStyle = '#ffb300'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, pz - r * 1.5); g.lineTo(px + r * 1.5, pz); g.lineTo(px, pz + r * 1.5); g.lineTo(px - r * 1.5, pz); g.closePath(); g.fill(); g.stroke(); if (gross) { g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = mono(w / 70); g.fillStyle = '#ffb300'; g.fillText('MINE ' + String(i + 1).padStart(2, '0'), px + r * 2.2, pz - w / 130); g.font = mono(w / 82); g.fillStyle = '#ffb300bb'; g.fillText(peilung(mn[0], mn[1]), px + r * 2.2, pz + w / 110); g.textAlign = 'center'; } });
   g.textBaseline = 'alphabetic';
   if (!mitSpielern) return;
+  if (opLauf() && !gross && !istSniper()) opui.miniKarte(g, m, s);
   const me = meinSp();
   if (Z.phase === 'sniper' && !istSniper() && (!me || !me.l || me.zu)) { g.beginPath(); g.moveTo(m, m); g.arc(m, m, K.R * s, S.bw - S.bf, S.bw + S.bf); g.closePath(); g.fillStyle = '#ffe06655'; g.fill(); g.strokeStyle = '#ffe066'; g.lineWidth = 2; g.stroke(); }
   if (me && me.l && Z.phase === 'bewegen') { g.beginPath(); g.arc(m, m, minRadius(Z.runde, me.zs) * s, 0, 7); g.strokeStyle = '#ffd24a'; g.lineWidth = 3; g.setLineDash([8, 6]); g.stroke(); g.setLineDash([]); }
@@ -791,8 +792,8 @@ function zeichneKarte(c, mitSpielern) {
     const px = m + x * s, pz = m + z * s;
     if (eigen) { // eigene Position: pulsierender Ring und weißer Pfeil in Blickrichtung
       const puls = (S.zeit * 1.2) % 1, rot = lokal ? S.rot : (p.r || 0); g.beginPath(); g.arc(px, pz, w / 22 + puls * w / 14, 0, 7); g.strokeStyle = `rgba(255,255,255,${.9 - puls * .9})`; g.lineWidth = 3; g.stroke();
-      g.save(); g.translate(px, pz); g.rotate(Math.atan2(Math.cos(rot), Math.sin(rot)) + Math.PI / 2); const q = w / 17; g.beginPath(); g.moveTo(0, -q * 1.35); g.lineTo(q * .85, q); g.lineTo(0, q * .5); g.lineTo(-q * .85, q); g.closePath(); g.fillStyle = p.l ? '#fff' : '#999'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#000'; g.stroke(); g.restore();
-    } else { g.beginPath(); g.arc(px, pz, 6, 0, 7); g.fillStyle = p.l ? SPIELERFARBEN[i % 8] : '#777'; g.fill(); }
+      g.save(); g.translate(px, pz); g.rotate(Math.atan2(Math.cos(rot), Math.sin(rot)) + Math.PI / 2); const q = w / 17; g.beginPath(); g.moveTo(0, -q * 1.35); g.lineTo(q * .85, q); g.lineTo(0, q * .5); g.lineTo(-q * .85, q); g.closePath(); g.fillStyle = p.l ? '#fff' : '#999'; g.fill(); g.lineWidth = 3; g.strokeStyle = opLauf() && p.tr >= 0 ? TRUPP_FARBE[p.tr] : '#000'; g.stroke(); g.restore();
+    } else { g.beginPath(); g.arc(px, pz, Math.max(6, w / 46), 0, 7); g.fillStyle = !p.l ? '#777' : opLauf() && p.tr >= 0 ? TRUPP_FARBE[p.tr] : SPIELERFARBEN[i % 8]; g.fill(); if (opLauf()) { g.lineWidth = 1.5; g.strokeStyle = '#0b0d0e'; g.stroke(); } }
   });
 }
 function zeichneKompass() {
@@ -888,7 +889,7 @@ function bild(jetzt) {
     S.bf += (Z.bf - S.bf) * Math.min(1, dt * 6);
     const opE = opLauf() && p === 'sniper', opFit = opE && me && me.l && !me.zu && !(me.wu > 0), opRenn = opFit && opui.sprint() && !(me.tr === 1 && !(Z.op.an && Z.op.an[2] >= 1));
     const flucht = !opE && p === 'sniper' && me && me.a && me.l, lauer = !opE && p === 'sniper' && me && me.l && !me.a && !me.zu;
-    if ((p === 'bewegen' || flucht || lauer || opFit) && modus === 'schleicher' && !opui.tabOffen()) {
+    if ((p === 'bewegen' || flucht || lauer || opFit) && modus === 'schleicher' && !opui.tabOffen() && !opui.hilfeOffen()) {
       let mx = E.mx + pad[0] + (E.tasten.has('KeyD') ? 1 : 0) - (E.tasten.has('KeyA') ? 1 : 0), my = E.my + pad[1] + (E.tasten.has('KeyW') ? 1 : 0) - (E.tasten.has('KeyS') ? 1 : 0);
       const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
       S.grenze = Math.max(0, S.grenze - dt);
@@ -926,7 +927,7 @@ function bild(jetzt) {
   const ueber = modus === 'ueber', frei = modus === 'frei', darfSehen = !istSniper() || (Z && (Z.phase === 'ende' || Z.phase === 'lobby'));
   for (const [id, f] of figuren) {
     const eigen = id === ich && Z && f.lebt && (Z.phase === 'bewegen' || Z.phase === 'sniper');
-    if (eigen) { f.x = S.x; f.z = S.z; f.rot = S.rot; f.h = S.h; }
+    if (eigen) { f.x = S.x; f.z = S.z; f.rot = S.rot; f.h = S.h === 0 && f.th === 1 ? 1 : S.h; }
     else if (f.da) { const a = Math.min(1, dt * 10); f.x += (f.tx - f.x) * a; f.z += (f.tz - f.z) * a; f.rot += wDiff(f.trot, f.rot) * a; }
     const y = hoehe(f.x, f.z), sichtbar = !!f.da && modus !== 'laden', leiche = !f.lebt && S.zeit - (f.totT ?? -99) > 2.6;
     if (leiche && !f.marker && f.da) f.marker = G.setzeMarker(f.x, f.z);
@@ -935,6 +936,7 @@ function bild(jetzt) {
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; schmutzTick(f, Math.min(vv, 8) * dt); if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich);
+    if (opLauf() && !istSniper() && Z.phase !== 'ende') { const q = Z.sp.find(o => o.id === id), mt = meinSp(), fremd = !!(q && mt && mt.tr >= 0 && q.tr !== mt.tr); f.opTr = q ? q.tr : -1; f.opFremd = fremd && f.tag.visible && f.lebt; if (fremd) f.tag.visible = false; } else f.opFremd = false; // Namen nur beim eigenen Trupp, bei den anderen ein Punkt in Truppfarbe
     { const nachtSicht = !!Z && Z.tz === 'nacht' && !istSniper() && Z.phase !== 'lobby' && Z.phase !== 'ende' && f.lebt && sichtbar && !leiche; if (nachtSicht && !f.glimm) { f.glimm = G.glimm(f.farbe || '#ffffff'); G.szene.add(f.glimm); } if (f.glimm) { f.glimm.visible = nachtSicht && id !== ich; f.glimm.position.set(f.x, y + .35, f.z); } if (id === ich) G.setzeEigenlicht(nachtSicht && modus === 'schleicher' ? [f.x, y, f.z] : null, f.farbe || '#ffffff'); }
     f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : 1.5), f.z); const sk = ueber ? 4.5 * Math.max(.45, S.uZoom || 1) : frei ? 2.9 * (S.fZoom || 70) / 70 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
     if (f.tag.visible && (frei || ueber)) { // überlappen sich zwei Schilder, rückt eines nach oben
@@ -982,7 +984,7 @@ const botsBis = n => { if (!istHost) return; let s = 0; while (partie.sp.size < 
 $('lHalb').onclick = () => botsBis(Math.ceil(partie.opt.pl / 2)); $('lVoll').onclick = () => botsBis(partie.opt.pl);
 function lobbyVerlassen() { ton.klick(); try { if (istHost && netz.gemeldet) rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }, true).catch(() => { }); } catch (e) { }
   clearInterval(netz.takt); netz.takt = null; try { if (netz.peer) netz.peer.destroy(); } catch (e) { } try { if (netz.kanal) netz.kanal.close(); } catch (e) { } netz.peer = null; netz.kanal = null; netz.zumHost = null; netz.conns.clear(); netz.online = false; netz.gemeldet = false; netz.fehler = null;
-  partie = null; istHost = false; ich = 'h'; Z = null; figuren.forEach(f => { G.szene.remove(f.fig.grp, f.tag, f.saeule); if (f.glimm) G.szene.remove(f.glimm); f.fig.weg(); }); figuren.clear(); $('spielen').disabled = false; txt($('mStatus'), ''); schirm('menue'); }
+  partie = null; istHost = false; ich = 'h'; Z = null; figuren.forEach(f => { G.szene.remove(f.fig.grp, f.tag, f.saeule); if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); f.fig.weg(); }); figuren.clear(); $('spielen').disabled = false; txt($('mStatus'), ''); schirm('menue'); }
 $('lRaus').onclick = lobbyVerlassen;
 $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Bitte den Link oben markieren', 'Please select the link above')); } setTimeout(() => txt($('lKopie'), W('Einladungslink kopieren', 'Copy invite link')), 1800); };
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
