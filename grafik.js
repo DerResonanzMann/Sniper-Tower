@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge } from './logik.js?v=0.45.1';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.46.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -68,7 +68,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const region = (x, z) => Math.sin(x * .055 + 1) * Math.cos(z * .062 - 2) + .25 * Math.sin(x * .13 + z * .11);
   // ---- Boden
   const NR = 100, NS = 300, RMAX = K.R + 76, bp = [], bi = [], buv = [];
-  const NA = 14, NG = NR + NA, weitH = (r, a) => { const t = Math.min(1, Math.max(0, (r - RMAX) / 380)); return t * t * (3 - 2 * t) * (46 + 26 * Math.sin(a * 5 + 1) + 14 * Math.sin(a * 11 + 2) + 9 * Math.sin(a * 23)); };
+  const NA = 14, NG = NR + NA, weitH = fernH;
   for (let i = 0; i <= NG; i++) { const r = i <= NR ? RMAX * i / NR : RMAX + (760 - RMAX) * Math.pow((i - NR) / NA, 1.5); for (let j = 0; j < NS; j++) { const a = j / NS * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a); bp.push(x, hoehe(x, z) + weitH(r, a), z); buv.push(x / 7, z / 7); } }
   for (let i = 0; i < NG; i++) for (let j = 0; j < NS; j++) { const a = i * NS + j, b = i * NS + (j + 1) % NS, c = a + NS, d = b + NS; bi.push(a, b, c, b, d, c); }
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(buv, 2)); bg.setIndex(bi); bg.computeVertexNormals();
@@ -140,7 +140,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   innen.nadel.count = innen.ni; innen.laub.count = innen.li; aussen.nadel.count = aussen.ni; aussen.laub.count = aussen.li;
   { // Ferner Wald bis zu den Hügeln, nur Kulisse
     const NW = 3000, RW = rng(77), fs = new THREE.InstancedMesh(stammGeo, stammMat, NW), fk = new THREE.InstancedMesh(stufeGeo, nadelMat, NW * 3); let n = 0;
-    while (n < NW) { const r = Math.sqrt((K.R + 72) ** 2 + RW() * (640 ** 2 - (K.R + 72) ** 2)), a = RW() * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a), y = hoehe(x, z) + weitH(r, a), h = 13 + RW() * 8, kr = 3 + RW() * 2.2;
+    while (n < NW) { const r = Math.sqrt((K.R + 72) ** 2 + RW() * (640 ** 2 - (K.R + 72) ** 2)), a = RW() * 6.2832, x = r * Math.cos(a), z = r * Math.sin(a), y = hoehe(x, z) + weitH(r, a), h = 13 + RW() * 8, kr = 3 + RW() * 2.2; if (KT === 'steppe' && r < K.R + 76 + 330 && Math.abs(Math.atan2(Math.sin(a - FERN_W), Math.cos(a - FERN_W))) < .42) continue; /* freier Hang vor der Fernstellung */
       dummy.position.set(x, y - .3, z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(.32, h, .32); dummy.updateMatrix(); fs.setMatrixAt(n, dummy.matrix); fs.setColorAt(n, farbe.setHex(0x8a6a4e));
       farbe.setHex(RW() < .5 ? 0x4c7040 : 0x416544).multiplyScalar(.85 + RW() * .35);
       for (let t = 0; t < 3; t++) { const s = kr * (1 - t * .3); dummy.position.set(x, y + h * (.4 + t * .2), z); dummy.rotation.set(0, RW() * 6, 0); dummy.scale.set(s, h * .24 + s * .25, s); dummy.updateMatrix(); fk.setMatrixAt(n * 3 + t, dummy.matrix); fk.setColorAt(n * 3 + t, farbe); }
@@ -376,7 +376,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   function geschoss(a, b, dann) { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); if (!(d > 3) || geschosse.length > 8) { if (dann) dann(); return 0; }
     const kern = new THREE.Mesh(gKern, gMat); kern.scale.set(1.6, 1.6, 3.2); kern.frustumCulled = false; kern.renderOrder = 6;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)); const spur = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: .55, depthWrite: false, fog: false })); spur.frustumCulled = false; spur.renderOrder = 6;
-    szene.add(kern, spur); geschosse.push({ a, b, d, t: 0, T: d / 230, kern, spur, dann, aus: 0 }); return d / 230; }
+    szene.add(kern, spur); const T = d > 260 ? d / 560 : d / 230; geschosse.push({ a, b, d, t: 0, T, kern, spur, dann, aus: 0 }); return T; }
   function geschossTick(dt) { for (let i = geschosse.length - 1; i >= 0; i--) { const q = geschosse[i]; q.t += dt; const u = Math.min(1, q.t / q.T), v = Math.max(0, u - 22 / q.d), P = q.spur.geometry.attributes.position, L = (k, f) => q.a[k] + (q.b[k] - q.a[k]) * f;
       q.kern.position.set(L(0, u), L(1, u), L(2, u)); q.kern.lookAt(q.b[0], q.b[1], q.b[2]); P.setXYZ(0, L(0, v), L(1, v), L(2, v)); P.setXYZ(1, L(0, u), L(1, u), L(2, u)); P.needsUpdate = true;
       if (u >= 1) { if (q.dann) { const f = q.dann; q.dann = null; f(); } q.kern.visible = false; q.aus += dt; q.spur.material.opacity = Math.max(0, .55 * (1 - q.aus / .3)); if (q.aus > .3) { szene.remove(q.kern, q.spur); q.spur.geometry.dispose(); q.spur.material.dispose(); geschosse.splice(i, 1); } } } }
@@ -584,7 +584,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     // Die feinen Halme gibt es nur dicht um einen Spieler am Boden. Vom Turm und aus der Übersicht zeigt allein die feste Grasdecke das Gras, damit beim Umsehen nichts auftaucht oder verschwindet
     if (hk > 8.9) { f.hu.value.set(1e5, 1e5, 1); halmLoch.value.z = 0; }
     else { x += halmV.x * HR * .3; z += halmV.z * HR * .3; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
-    { const fw = szene.fog.far, kx = kamera.position.x, kz = kamera.position.z; for (const [n, tx, tz, tr] of halmListe) n.visible = Math.hypot(tx - kx, tz - kz) - tr < fw; } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
+    { const fw = Math.min(szene.fog.far, 420), kx = kamera.position.x, kz = kamera.position.z; for (const [n, tx, tz, tr] of halmListe) n.visible = Math.hypot(tx - kx, tz - kz) - tr < fw; } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
     if (decke) { halmDecke.value.x = decke.position.x; halmDecke.value.y = decke.position.z; }
   }
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden

@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.45.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.45.1';
-import { ton } from './ton.js?v=0.45.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.45.1';
-import { sauberOp2 } from './einsatz2.js?v=0.45.1';
-import { sauberSx, SPOT } from './spotter.js?v=0.45.1';
-import { baueOpUI } from './opui.js?v=0.45.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.45.1';
-import { baueVerlauf } from './verlauf.js?v=0.45.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite } from './natur.js?v=0.45.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.45.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.46.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.46.0';
+import { ton } from './ton.js?v=0.46.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.46.0';
+import { sauberOp2 } from './einsatz2.js?v=0.46.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.46.0';
+import { baueOpUI } from './opui.js?v=0.46.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.46.0';
+import { baueVerlauf } from './verlauf.js?v=0.46.0';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite } from './natur.js?v=0.46.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.46.0';
 
-export const VERSION = '0.45.1';
+export const VERSION = '0.46.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -270,7 +270,7 @@ const PHASEN = ['lobby', 'spawn', 'bewegen', 'sniper', 'ende'], WETTER_OK = ['kl
 function pruefeBild(b) { // der Host ist ein fremder Rechner: nichts aus seinem Bild landet ungeprüft in der Seite
   if (!b || typeof b !== 'object' || !Array.isArray(b.sp) || b.sp.length > 26 || !PHASEN.includes(b.phase)) return false;
   b.sd = Math.round(zahl(b.sd, 7, 1, 99999)); b.ka = KARTEN.includes(b.ka) ? b.ka : 'wald'; b.ri = Math.round(zahl(b.ri, 3, 3, 6)); b.we = WETTER_OK.includes(b.we) ? b.we : 'klar'; b.tz = ['tag', 'daemmerung', 'nacht'].includes(b.tz) ? b.tz : 'tag';
-  b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 100); b.mo = b.mo === 2 ? 2 : b.mo ? 1 : 0; b.op = b.mo ? sauberOp(b.op, sauberOp2) : null; if (!b.op) b.mo = 0; b.sx = b.mo === 2 ? sauberSx(b.sx) : null; b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
+  b.fern = Array.isArray(b.fern) && b.fern.length === 3 && b.fern.every(v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 3000) ? b.fern.slice() : null; b.runde = zahl(b.runde, 0, 0, 999); b.zeit = zahl(b.zeit, 0, 0, 9999); b.schuesse = zahl(b.schuesse, 0, 0, 100); b.mo = b.mo === 2 ? 2 : b.mo ? 1 : 0; b.op = b.mo ? sauberOp(b.op, sauberOp2) : null; if (!b.op) b.mo = 0; b.sx = b.mo === 2 ? sauberSx(b.sx) : null; b.sniper = b.sniper == null ? null : String(b.sniper).slice(0, 64); b.erster = b.erster == null ? null : String(b.erster).slice(0, 64); b.nr = zahl(b.nr); b.bw = zahl(b.bw, 0, -7, 7); b.bn = zahl(b.bn, -.25, -1.4, .5); b.bf = zahl(b.bf, .45, .01, 1); b.ww = String(b.ww || 'zufall').slice(0, 14); b.wz = String(b.wz || 'zufall').slice(0, 12);
   b.ende = b.ende && typeof b.ende === 'object' ? { sieger: b.ende.sieger === 'sniper' ? 'sniper' : 'schleicher', grund: String(b.ende.grund || '').slice(0, 12) } : null;
   { const o = b.opt && typeof b.opt === 'object' ? b.opt : {}; b.opt = { ts: zahl(o.ts, 20, 10, 60), tm: zahl(o.tm, 20, 12, 60), tn: zahl(o.tn, 45, 20, 120), li: zahl(o.li, 2, 0, 5), ge: zahl(o.ge, 2, 0, 4), mi: zahl(o.mi, 6, 0, 12), pl: zahl(o.pl, 12, 2, 24), mo: o.mo ? 1 : 0, to: zahl(o.to, 15, 4, 30) }; }
   for (const k of ['sek', 'sek2', 'sek3', 'sek4']) b[k] = b[k] == null ? null : zahl(b[k], 0, -7, 7); for (const k of ['sr', 'st', 'sz', 'sn2']) b[k] = zahl(b[k], 0, 0, 999);
@@ -329,8 +329,8 @@ function phaseWechsel(alt) {
   if (p === 'sniper') {
     if (istSniper()) { schallZeigen(); S.zoom = 0; S.geladen = true; S.ladeT = null; }
     fangeMaus();
-    ton.gong(); S.zoom = 0; if (istSniper() && Z.sek != null) G.setzeSektor(Z.sek, false, Z.sek2, Z.sek3, Z.sek4);
-    if (istSniper() && Z.runde === 1) { S.yaw = 0; S.pitch = -.2; }
+    ton.gong(); S.zoom = 0; if (Z.fern) { S.yaw = Math.atan2(-Z.fern[0], -Z.fern[2]); S.pitch = -Math.atan2(Z.fern[1], Math.hypot(Z.fern[0], Z.fern[2])); hinweis(W('FERNSTELLUNG: Ihr liegt auf dem Hang, rund ', 'LONG RANGE: you lie on the hillside, about ') + Math.round(Math.hypot(Z.fern[0], Z.fern[2])) + W(' m vom Turm. Zoom wechseln, Höhe und Seite einstellen.', ' m from the tower. Switch zoom, dial elevation and windage.'), 8); } if (istSniper() && Z.sek != null) G.setzeSektor(Z.sek, false, Z.sek2, Z.sek3, Z.sek4);
+    if (istSniper() && Z.runde === 1 && !Z.fern) { S.yaw = 0; S.pitch = -.2; }
     if (opLauf() && !istSniper() && me && me.x != null) { S.x = me.x; S.z = me.z; S.rot = me.r; S.yaw = Math.atan2(-S.x, -S.z); S.pitch = -.45; S.h = 0; hinweis(W('EINSATZ BEGINNT: Erledigt die Aufgaben eures Trupps, dann ist der Turm offen.', 'MISSION START: do your squad\'s tasks, then the tower opens.'), 5); }
     if (opLauf() && istSniper()) hinweis(W('EINSATZ BEGINNT: Halte den Turm, bis die Zeit um ist.', 'MISSION START: hold the tower until time runs out.'), 5);
     if (Z.fin) hinweis(istSniper() ? W('FINALE: Du hast nur 10 Sekunden!', 'FINAL: you only have 10 seconds!') : W('FINALE: 10 Sekunden überleben!', 'FINAL: survive 10 seconds!'), 4);
@@ -468,7 +468,7 @@ function knoepfe() {
   const k = (a, text, klasse = '', taste = '') => `<button data-a="${a}" class="${klasse}">${text}${taste && !TOUCH ? `<small>${taste}</small>` : ''}</button>`;
   if (p === 'bewegen' && !sn && lebt) h = `<div class="reihe">${k('schnell', W('Schneller kriechen', 'Crawl faster'), S.schnell ? 'an' : '', 'Shift')}${steine ? k('wurf', W('Stein werfen', 'Throw stone') + ' · ' + steine, '', 'G') : ''}</div><div class="reihe">${k('fertig', S.fertig ? W('Fertig ✓', 'Ready ✓') : W('Fertig', 'Ready'), S.fertig ? 'an' : '', 'Enter')}</div>`;
   else if (p === 'sniper' && !sn && lebt) h = `<div class="reihe">${k('rl', W('◀ Rollen', '◀ Roll'), '', 'Q')}${k('rr', W('Rollen ▶', 'Roll ▶'), '', 'E')}</div>` + (steine ? `<div class="reihe">${k('wurf', W('Stein werfen', 'Throw stone') + ' · ' + steine, '', 'G')}</div>` : '');
-  else if (p === 'sniper' && sn) h = `<div class="reihe">${k('zoom', 'Zoom ' + ['1×', '3×', '8×'][S.zoom], '', 'Q')}${S.geladen === false ? k('laden', S.ladeT != null ? W('Lädt …', 'Loading …') : W('Durchladen', 'Chamber'), 'haupt', 'R') : ''}${k('feuer', W('Feuer', 'Fire') + ' · ' + Z.schuesse, 'feuer')}</div>`;
+  else if (p === 'sniper' && sn) h = `<div class="reihe">${k('zoom', 'Zoom ' + (K.FERN ? ['3×', '11×', '27×'] : ['1×', '3×', '8×'])[S.zoom], '', 'Q')}${S.geladen === false ? k('laden', S.ladeT != null ? W('Lädt …', 'Loading …') : W('Durchladen', 'Chamber'), 'haupt', 'R') : ''}${k('feuer', W('Feuer', 'Fire') + ' · ' + Z.schuesse, 'feuer')}</div>`;
   if (zk) h = `<div class="reihe">${k('raus', '−', 'klein')}${k('rein', '+', 'klein')}</div>` + h;
   $('knoepfe').innerHTML = h;
 }
@@ -765,7 +765,7 @@ function kamModus() {
   if (!me || me.zu || !me.l) return 'frei';
   return 'schleicher';
 }
-const FOV = [55, 20, 7.5];
+const FOV = [55, 20, 7.5], FOVF = [16, 5, 2]; /* Fernstellung: 3×, 11× und 27× */
 // Wer durch Schlamm, Schnee oder Sand kriecht, wird davon nach und nach eingefärbt (jeder Rechner zählt das für die Figuren, die er sieht)
 const SCHMUTZ = { schlamm: new THREE.Color(.3, .21, .13), winter: new THREE.Color(1.55, 1.6, 1.68), steppe: new THREE.Color(1.15, .98, .7), wald: new THREE.Color(.5, .42, .3) };
 function schmutzTick(f, weg) { if (!Z || Z.phase === 'spawn' || Z.phase === 'lobby') { if (f.schmutz) { f.schmutz = 0; f.schmutzAlt = -1; } else return; }
@@ -810,8 +810,8 @@ function kamera(dt, modus) {
     if (!S.fInit) { S.fInit = true; const r0 = Math.hypot(S.x, S.z); if (r0 > 5) { S.fx = S.x * .8; S.fz = S.z * .8; } else { S.fx = 0; S.fz = 0; } S.fZoom = 70; S.yaw = r0 > 5 ? Math.atan2(-S.fx, -S.fz) : .7; }
     { const el = .68, fovI = 15, dist = (S.fZoom || 70) / (2 * Math.tan(fovI * Math.PI / 360)), ce = Math.cos(el), gy = hoehe(S.fx, S.fz); k.position.set(S.fx - Math.sin(S.yaw) * ce * dist, gy + Math.sin(el) * dist, S.fz - Math.cos(S.yaw) * ce * dist); k.lookAt(S.fx, gy + 1, S.fz); fov = fovI; }
   } else if (modus === 'sniper') {
-    const o = turmAuge(); o[0] += S.tx || 0; o[2] += S.tz || 0; fov = FOV[S.zoom];
-    const sw = S.zoom === 2 ? .0022 : S.zoom === 1 ? .001 : 0, yaw = S.yaw + Math.sin(S.zeit * .9) * sw + Math.sin(S.zeit * 2.3) * sw * .4, pit = S.pitch + Math.cos(S.zeit * 1.1) * sw;
+    const o = turmAuge(); o[0] += S.tx || 0; o[2] += S.tz || 0; fov = (K.FERN ? FOVF : FOV)[S.zoom];
+    const sw = (S.zoom === 2 ? .0022 : S.zoom === 1 ? .001 : 0) * (K.FERN ? .22 : 1), yaw = S.yaw + Math.sin(S.zeit * .9) * sw + Math.sin(S.zeit * 2.3) * sw * .4, pit = S.pitch + Math.cos(S.zeit * 1.1) * sw;
     k.position.set(o[0], o[1], o[2]); k.lookAt(o[0] + Math.sin(yaw) * Math.cos(pit), o[1] + Math.sin(pit), o[2] + Math.cos(yaw) * Math.cos(pit));
     S.kick = (S.kick || 0) * Math.exp(-dt * 9);
     if (S.zoom === 0) { gewehr.visible = true; if (gewehr.userData.modell) gewehr.position.set(.21, -.235 + S.kick * .02, -.3 + S.kick * .09); else gewehr.position.set(.17, -.19 + S.kick * .02, -.5 + S.kick * .09); gewehr.rotation.set(.02 + S.kick * .09, .06, 0); gewehr.scale.setScalar(1); }
@@ -990,7 +990,7 @@ function perfTick(pf0, msRoh) {
     PERF.n = 0; PERF.t = 0; PERF.cpu = 0; PERF.max = 0; }
 }
 function bild(jetzt) {
-  requestAnimationFrame(bild); const pf0 = performance.now();
+  requestAnimationFrame(bild); const pf0 = performance.now(); if (!istHost) K.FERN = Z && Z.fern && Z.phase !== 'lobby' ? Z.fern : null;
   const dt = Math.min(.1, (jetzt - letzte) / 1000); letzte = jetzt; S.zeit += dt;
   if (G.setzeSektor) G.setzeSektor.sperr = opLauf(); spHud();
   { const af = auflFest(); if (af && !PERF.lauf && Math.abs(G.renderer.getPixelRatio() - af) > .01) G.pixel(af); }
@@ -1072,14 +1072,14 @@ function bild(jetzt) {
   G.setzeDruck(druck); if (!film) G.setzeSchuetze(modus === 'laden' ? 2.2 : Z && Z.phase === 'sniper' ? S.bw : S.zeit * .15, modus === 'laden' ? S.laden === 'waffe' && !S.visierProbe : modus !== 'sniper'); pendelTick(gewehr, dt); if (schuetzenModell) pendelTick(schuetzenModell.waffe, dt); G.setzeNass(Z && Z.phase !== 'lobby' ? Z.na || 0 : 0); G.setzeLichter(Z && S.schirm === 'spiel' && Z.phase !== 'lobby' && Z.tz === 'nacht' && !(opLauf() && Z.op.hk[0] > 0 && (Math.sin(S.zeit * 2.1) > -.3 && Math.sin(S.zeit * 29) > -.5)) ? Z.li || [] : []);
   { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && !opLauf() && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
   G.turmSichtbar(true);
-  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel');
+  G.ueber.visible = ueber || modus === 'sniper' || frei; G.zonenAnsicht(ueber || frei, modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' ? .55 : 0); turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel'); if (K.FERN && modus === 'sniper' && G.szene.fog) { G.szene.fog.near = Math.max(G.szene.fog.near, 650); G.szene.fog.far = Math.max(G.szene.fog.far, 1900); if (G._n.schuetze) G._n.schuetze.visible = false; } /* Fernstellung: klare Sicht über das Tal, im Turm sitzt niemand */
   // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
   fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto && !auflFest() && !PERF.lauf) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
   sektorGanz(G.szene, !!(S.sekA && S.sekA.ganz)); kamera(dt, modus); { /* am Boden reicht der Blick im Wald nicht weit: ferne Zellen weglassen (Handy 130 m, PC 240 m), bei Dunst noch weniger */ const boden = modus === 'schleicher' || modus === 'frei', kp = G.kamera.position, fw = G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 400; sektorWeite(G.szene, kp.x, kp.z, boden ? Math.min(TOUCH ? 130 : 240, fw) : 0); } { let hl = 0; if (opLauf() && opG.helis) { const kp = G.kamera.position; for (const h of opG.helis()) hl = Math.max(hl, klemme(1.15 - Math.hypot(h[0] - kp.x, h[1] - kp.y, h[2] - kp.z) / 240, 0, 1)); } if (ton.heli) ton.heli(S.schirm === 'spiel' ? hl * hl * .55 : 0); } visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
   if ($('blind').hidden) { G.renderer.render(G.szene, G.kamera);
     /* Zellen oder ganze Gruppen? Durchs Zielfernrohr immer Zellen, in der Übersicht immer ganz; am Boden wird alle drei Sekunden für ein Bild die andere Art probiert und die billigere behalten (ein Zeichenaufruf zählt wie 2000 Dreiecke). */
     const inf = G.renderer.info.render, kosten = inf.calls * 2000 + inf.triangles, a = S.sekA || (S.sekA = { t: 0, st: 0, ganz: false, k0: 0 });
-    if (modus === 'ueber' && !(opG.anflug && opG.anflug())) { a.ganz = true; a.st = 0; } else if (modus === 'sniper') { a.ganz = false; a.st = 0; }
+    if (modus === 'ueber' && !(opG.anflug && opG.anflug())) { a.ganz = true; a.st = 0; } else if (modus === 'sniper' && !K.FERN) { a.ganz = false; a.st = 0; }
     else if (a.st === 1) { a.k0 = kosten; a.ganz = !a.ganz; a.st = 2; } else if (a.st === 2) { if (kosten > a.k0) a.ganz = !a.ganz; a.st = 0; a.t = S.zeit; } else if (S.zeit - a.t > 3) a.st = 1; }
   if (S.zeit - (S.sekT || 0) > 3 && !film && !/[?&]ganz=1/.test(location.search)) { S.sekT = S.zeit; try { sektorTeilen(G.szene); } catch (e) { } } /* später nachgeladene Pflanzen ebenfalls in Sektoren teilen */
   PERF.cpuVor = performance.now() - pf0;
@@ -1094,6 +1094,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.46.0', 'Koop auf große Distanz, neuer Hubschrauber', 'Long-range co-op, new helicopter', ['Spotter (Koop): Sniper und Spotter liegen jetzt auf einem Hang rund 450 m vom Turm – Ziele auf 300 bis 600 m, Steppe als Karte.', 'Echte Geschossgeschwindigkeiten und Luftwiderstand: je nach Gewehr 4 bis 8 Klicks Höhe, Flugzeit bis über eine Sekunde, Wind zählt.', 'Zielfernrohr dort mit 3×, 11× und 27×.', 'Hubschrauber: geladenes Modell („Rescue Helicopter“ von blueskinrulez, CC-BY 4.0), olivgrün lackiert, mit drehendem Rotor.'], ['Spotter (co-op): sniper and spotter now lie on a hillside about 450 m from the tower – targets at 300 to 600 m, steppe map.', 'Real muzzle velocities and drag: 4 to 8 clicks of elevation depending on the rifle, flight time over a second, wind matters.', 'Scope there with 3×, 11× and 27×.', 'Helicopter: downloaded model (“Rescue Helicopter” by blueskinrulez, CC-BY 4.0), painted olive, with spinning rotor.']],
   ['0.45.1', 'Pistole und Messer ziehen, Rauch, Regen', 'Draw pistol and knife, smoke, rain', ['Handy: Pistole oder Messer antippen nimmt sie in die Hand – mit Fadenkreuz in der Bildmitte, näherer Kamera und großem roten Auslöser. Noch einmal antippen steckt sie weg.', 'Rauch: wolkige Ballen, die sich drehen, quellen und verwehen; die bunten Punkte sollten weg sein.', 'Regen: Der nasse Boden wird nicht mehr fast schwarz.', 'Namensschilder schärfer.'], ['Phone: tapping pistol or knife draws it – crosshair in the centre, closer camera and a big red trigger. Tap again to holster.', 'Smoke: cloudy puffs that turn, swell and drift; the coloured dots should be gone.', 'Rain: wet ground no longer turns almost black.', 'Sharper name tags.']],
   ['0.45.0', 'HUD anpassen, Abseilen, Leuchtspur, Zuschauer', 'HUD editor, fast-roping, tracer, spectator', ['HUD anpassen: In den Einstellungen starten, dann im Spiel jedes Element ziehen, mit − und + in der Größe ändern; rastet an Mitte, Rändern und Nachbarn ein.', 'Handy: Am Boden werden ferne Bäume weggelassen (schneller), Aufgabenliste und Funk kleiner, Tipp auf die Minikarte öffnet das Tablet.', 'Hubschrauber neu: rundes Modell, neigt sich im Flug, fängt vor dem Schweben ab, Rotorgeräusch; Seile hängen durch und pendeln, Abseilen bremst vor dem Boden.', 'Landepunkte als große Ringe mit Truppname und Stärke; Trupps sind gleich groß, beim Wechsel tauscht ein Bot.', 'Antennenplatz mit Lichtsäule. Lobby: „Nur zuschauen“. Übersicht lässt sich weiter herauszoomen.', 'Der Schuss des Snipers fliegt jetzt sichtbar als Leuchtspur vom Turm zum Einschlag.', 'Koop: „Ich will Spotter sein“ in der Lobby, wie beim Sniper.', 'Die Anzeige sitzt klein in der Ecke oben rechts; antippen klappt Einzelheiten und den Messknopf auf. Der Test lässt sich auch in den Einstellungen starten.', 'Erkennt, wenn das Gerät nur 30 Bilder je Sekunde zulässt (iPhone im Stromsparmodus), und bleibt dann scharf statt die Auflösung ganz herunterzudrehen.', 'Übersicht von oben braucht wieder weniger Zeichenaufrufe.'], ['Edit HUD: start it in the settings, then drag every element in a match, resize with − and +; snaps to centre, edges and neighbours.', 'Phone: far trees are skipped on the ground (faster), task list and radio smaller, tapping the minimap opens the tablet.', 'New helicopter: rounded model, banks in flight, flares before hovering, rotor sound; ropes sag and swing, descent brakes before the ground.', 'Landing points as big rings with squad name and size; squads are equal, a bot swaps when you switch.', 'Antenna site with a light column. Lobby: “Spectate only”. The overview zooms out further.', 'The sniper’s shot now visibly flies as a tracer from the tower to the impact.', 'Co-op: “I want to be spotter” in the lobby, like for the sniper.', 'The display sits small in the top right corner; tap it for details and the test button. The test can also be started from the settings.', 'Detects when the device only allows 30 fps (iPhone in Low Power Mode) and then stays sharp instead of dropping the resolution all the way.', 'The overhead view needs fewer draw calls again.']],
   ['0.44.1', 'Leistungsanzeige', 'Performance display', ['Die Leistungsanzeige ist jetzt von Anfang an eingeschaltet. Ausschalten: Zahnrad im Hauptmenü.'], ['The performance display is now on by default. Turn it off via the gear icon in the main menu.']],

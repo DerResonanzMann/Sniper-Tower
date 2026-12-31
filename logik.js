@@ -40,7 +40,11 @@ export const startZone = () => K.GR.length + 1;
 export function setzeRinge(n) { n = Math.max(3, Math.min(6, Math.round(n) || 3)); K.GR = Array.from({ length: n }, (_, i) => 29 + 21 * (n - 1 - i)); K.R = K.GR[0] + 21; return n; }
 export function wDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
 export const imSektor = (x, z, w, rand = 0) => w != null && Math.abs(wDiff(Math.atan2(z, x), w)) < K.SEK / 2 + rand;
-export const turmAuge = () => [0, hoehe(0, 0) + K.TURM + K.AUGE, 0];
+/* Fernstellung (Koop „Spotter"): Sniper und Spotter liegen auf einem Hang weit außerhalb der Karte. K.FERN = [x, y, z] des Auges, sonst null. */
+export const FERN_W = 3.905; // Richtung des höchsten Hügels im Umland
+export const fernH = (r, a) => { const t = Math.min(1, Math.max(0, (r - (K.R + 76)) / 380)); return t * t * (3 - 2 * t) * (46 + 26 * Math.sin(a * 5 + 1) + 14 * Math.sin(a * 11 + 2) + 9 * Math.sin(a * 23)); };
+export const fernOrt = () => { const r = K.R + 76 + 228, x = r * Math.cos(FERN_W), z = r * Math.sin(FERN_W); return [x, hoehe(x, z) + fernH(r, FERN_W) + 1.3, z]; };
+export const turmAuge = () => K.FERN ? [K.FERN[0], K.FERN[1], K.FERN[2]] : [0, hoehe(0, 0) + K.TURM + K.AUGE, 0];
 // Innere Grenze, bis zu der ein Schleicher in dieser Runde darf
 export const minRadius = (runde, zs) => runde <= 1 ? K.GR[0] : zonenInnen(zs - 1);
 
@@ -199,6 +203,7 @@ export class Partie {
 
   start() {
     let alle = [...this.sp.values()]; if (alle.length < 2) return false;
+    if (this.opt && this.opt.mo === 2 && (this.karte || 'wald') !== 'steppe') this.setzeKarte('steppe'); /* Fernschießen braucht freies Gelände */
     { const f = this.fuehrend(); if (f.length) { const k = f[Math.floor(this.Z() * f.length)]; if (k !== (this.karte || 'wald')) this.setzeKarte(k); } }
     { const ri = 3 + Math.max(0, Math.min(3, alle.length - 4)); if (ri !== K.GR.length || this.ringe !== ri) { this.ringe = setzeRinge(ri); this.w = baueWelt(this.w.seed, this.karte || 'wald'); } }
     alle.forEach(p => { p.zuschauer = false; });
@@ -213,6 +218,7 @@ export class Partie {
     let summe = 0; for (const p of kand) summe += 1 + 2 * (p.lose || 0); let wurf = this.Z() * summe, wahl = kand[kand.length - 1];
     for (const p of kand) { wurf -= 1 + 2 * (p.lose || 0); if (wurf < 0) { wahl = p; break; } }
     this.sniper = wahl.id; this.letzterSniper = this.sniper; for (const p of alle) p.lose = 0;
+    K.FERN = this.opt && this.opt.mo === 2 ? fernOrt() : null; this.fern = K.FERN;
     for (const p of alle) Object.assign(p, { steine: 0, lebt: true, spawn: false, zs: startZone(), fertig: false, lauf: 0, weg: 0, busch: -1, auf: false, zonen: 0, ziel: null, h: 0, runde: 0, x: 0, z: 0 });
     this.minen = []; this.minenGelegt = 0;
     this.sek = null; this.sek2 = null; this.sek3 = null; this.sek4 = null; this.spuren = []; this.laerm = []; this.ende = null; this.runde = 0; this.nr++; this.turmO = null; this.reh = null; this.lichter = []; this.lichtRunde = -1; this.nass = 0; this.sperrR = 0; this.sperrDa = false; this.finale = false; this.erster = null;
@@ -358,7 +364,7 @@ export class Partie {
     if (this.phase !== 'sniper' || id !== this.sniper || this.schuesse <= 0) return;
     if (this.spAn && this.spAn() && !this.sp.get(id)?.bot) d = this.spFlug(d, k); // Koop „Spotter": Geschossabfall, Wind und eingestellte Klicks
     const L = Math.hypot(d[0], d[1], d[2]); if (!(L > 0)) return;
-    const o = turmAuge(); if (this.turmO && !this.sp.get(id)?.bot) { o[0] += this.turmO[0]; o[2] += this.turmO[1]; } const t = strahl(this.w, o, [d[0] / L, d[1] / L, d[2] / L], 160, this.lebende());
+    const o = turmAuge(); if (this.turmO && !this.sp.get(id)?.bot) { o[0] += this.turmO[0]; o[2] += this.turmO[1]; } const t = strahl(this.w, o, [d[0] / L, d[1] / L, d[2] / L], K.FERN ? 900 : 160, this.lebende());
     this.feuer(t.p, t.typ === 'spieler' ? t.id : null, !!t.kopf);
   }
   feuer(p, opfer, kopf = false) {
@@ -374,7 +380,7 @@ export class Partie {
     if (this.phase === 'ende') return;
     this.phase = 'ende'; this.t = 0; this.ende = { sieger, grund };
   }
-  zurLobby() { this.phase = 'lobby'; this.ende = null; for (const p of this.sp.values()) p.zuschauer = false; }
+  zurLobby() { K.FERN = null; this.fern = null; this.phase = 'lobby'; this.ende = null; for (const p of this.sp.values()) p.zuschauer = false; }
 
   tick(dt) {
     if (this.phase !== 'lobby' && this.phase !== 'ende') { this.rehTick(dt); if (this.wetter === 'regen' || this.wetter === 'gewitter') this.nass = Math.min(1, (this.nass || 0) + dt / 150); } // im Regen weicht der Boden auf: nach rund zweieinhalb Minuten ist er Schlamm
@@ -495,7 +501,7 @@ export class Partie {
   bild(fuer) {
     const blind = fuer === this.sniper && (this.phase === 'spawn' || this.phase === 'bewegen');
     const b = {
-      t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sek3: this.sek3, sek4: this.sek4, opt: this.opt || this.optStd(), sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], na: +(this.nass || 0).toFixed(2), li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && (this.opAn && this.opAn() ? (this.lichter || []).length < (this.opt || this.optStd()).li : this.lichtRunde !== this.runde) && (this.opt || this.optStd()).li > 0 ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
+      t: 'bild', nr: this.nr, fern: this.fern && this.phase !== 'lobby' ? this.fern.map(v => +v.toFixed(2)) : null, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sek3: this.sek3, sek4: this.sek4, opt: this.opt || this.optStd(), sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], na: +(this.nass || 0).toFixed(2), li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && (this.opAn && this.opAn() ? (this.lichter || []).length < (this.opt || this.optStd()).li : this.lichtRunde !== this.runde) && (this.opt || this.optStd()).li > 0 ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
       sd: this.w.seed, ww: this.wahlWetter || 'zufall', wz: this.wahlZeit || 'zufall', ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3), bn: +(this.blickN || 0).toFixed(3),
       sp: [...this.sp.values()].map(p => {
         const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, ge: p.gesehen > 0 ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, wp: p.wsp ? 1 : 0, wz: p.wzu ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };

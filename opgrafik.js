@@ -1,6 +1,9 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.45.1';
-import { OP2 } from './einsatz2.js?v=0.45.1';
+import { OP } from './einsatz.js?v=0.46.0';
+import { OP2 } from './einsatz2.js?v=0.46.0';
+import { GLTFLoader } from './lib/GLTFLoader.js';
+/* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
+let heliVorlage = null; try { new GLTFLoader().load(new URL('./modelle/heli/heli.gltf', import.meta.url).href, g => { heliVorlage = g; }, undefined, () => { }); } catch (e) { }
 
 export function baueOpGrafik(c) {
   const { THREE, K, hoehe } = c;
@@ -72,10 +75,16 @@ export function baueOpGrafik(c) {
         const nickZ = Math.max(-.3, Math.min(.26, Math.min(v, 40) * .0062 + Math.max(-9, Math.min(9, av)) * .03)), rollZ = Math.max(-.45, Math.min(.45, -Math.atan2(Math.sin(dw), Math.cos(dw)) / d1 * .55)), k = Math.min(1, dt * 2.2);
         ud.nick = (ud.nick || 0) + (nickZ - (ud.nick || 0)) * k; ud.roll = (ud.roll || 0) + (rollZ - (ud.roll || 0)) * k; const ruhig = v < 3 ? 1 : 0;
         h.visible = true; h.position.set(ud.x + Math.sin(zeit * .43 + t * 2) * .35 * ruhig, ud.y + Math.sin(zeit * 1.1 + t) * .35 + Math.sin(zeit * 2.9 + t) * .06, ud.z + Math.cos(zeit * .37 + t) * .35 * ruhig);
-        h.rotation.set(ud.nick + Math.sin(zeit * .9 + t) * .018, ud.w + Math.sin(zeit * .31 + t) * .03 * ruhig, ud.roll + Math.sin(zeit * .7 + t) * .03, 'YXZ'); ud.rotor.rotation.y += dt * 31; ud.hr.rotation.x += dt * 47; }
+        heliModell(h, dt); h.rotation.set(ud.nick + Math.sin(zeit * .9 + t) * .018, ud.w + Math.sin(zeit * .31 + t) * .03 * ruhig, ud.roll + Math.sin(zeit * .7 + t) * .03, 'YXZ'); ud.rotor.rotation.y += dt * 31; ud.hr.rotation.x += dt * 47; }
       ud.seil = seil; if (vor && !sn && t === meinTr && Z.zeit < 22) anflugAn = true; }
   }
   function anflug() { const h = anflugAn && trans[meinTr]; if (!h || !h.visible) return null; return { x: h.position.x, y: h.position.y, z: h.position.z, w: h.userData.w || 0 }; }
+  /* geladenes Modell einsetzen, sobald es da ist: olivgrün, dunkle Scheiben, drehender Rotor aus der mitgelieferten Bewegung */
+  let heliFarben = null;
+  function heliModell(g, dt) { const ud = g.userData; if (ud.mixer) { ud.mixer.update(dt * 1.6); return; } if (!heliVorlage || ud.modell === false) return;
+    try { if (!heliFarben) heliFarben = { 'Material': mat(0x4b5839), 'Material.005': mat(0x39442d), 'Material.002': new THREE.MeshLambertMaterial({ color: 0x0f181d, emissive: 0x06090b }), 'Material.001': mat(0x1b1e1b), 'Material.004': mat(0x151716) };
+      const m = heliVorlage.scene.clone(true); m.traverse(o => { if (o.isMesh) { o.material = heliFarben[o.material.name] || heliFarben.Material; o.castShadow = false; o.frustumCulled = false; } }); m.rotation.y = Math.PI; m.position.set(0, -1.7, -.6); m.scale.setScalar(.92);
+      for (const e of ud.eigen || []) e.visible = false; g.add(m); ud.modell = m; if (g.scale.x > 1.2) g.scale.setScalar(1.12); ud.mixer = new THREE.AnimationMixer(m); if (heliVorlage.animations[0]) ud.mixer.clipAction(heliVorlage.animations[0]).play(); } catch (e) { ud.modell = false; } }
   function baueHeli() {
     const g = new THREE.Group(), lack = mat(0x46543a);
     const dkl = mat(0x1a1f18), bauch = mat(0x343f2c), glas = new THREE.MeshLambertMaterial({ color: 0x16242c, emissive: 0x0a1418 }), teil = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
@@ -92,7 +101,7 @@ export function baueOpGrafik(c) {
     rotor.position.set(0, 2.12, -.45); teil(new THREE.CylinderGeometry(.08, .12, .62, 8), DUNKEL, 0, 1.82, -.45);
     const hr = new THREE.Group(); { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, 2.5, .2), DUNKEL); hr.add(b); const d2 = new THREE.Mesh(new THREE.CircleGeometry(1.25, 20).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x15181a, transparent: true, opacity: .15, depthWrite: false, side: THREE.DoubleSide })); hr.add(d2); } hr.position.set(.24, 2.05, -7.95);
     for (const x of [-1, 1]) g.add(stab(x * 1.2, -1.55, -1.7, x * 1.2, -1.55, 1.8, .055, DUNKEL), stab(x * 1.2, -1.55, 1.8, x * 1.2, -1.38, 2.15, .055, DUNKEL), stab(x * .75, -.95, .95, x * 1.2, -1.55, .95, .045, DUNKEL), stab(x * .75, -.95, -1.05, x * 1.2, -1.55, -1.05, .045, DUNKEL));
-    g.add(rotor, hr); g.userData.rotor = rotor; g.userData.hr = hr;
+    g.add(rotor, hr); g.userData.rotor = rotor; g.userData.hr = hr; g.userData.eigen = [...g.children]; /* die selbst gebauten Teile: nur Ersatz, bis das geladene Modell da ist */
     const licht = new THREE.SpotLight(0xfff3cc, 0, 120, .26, .5, .6), ziel = new THREE.Object3D(); licht.position.set(0, -1.2, 1.2); g.add(licht); g.userData.licht = licht; g.userData.ziel = ziel; licht.target = ziel;
     const kegel = new THREE.Mesh(new THREE.ConeGeometry(OP2.HELI_R, 1, 20, 1, true).translate(0, -.5, 0), new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: .09, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); g.userData.kegel = kegel;
     const fleck = new THREE.Mesh(new THREE.CircleGeometry(OP2.HELI_R, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: .2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); fleck.renderOrder = 4; g.userData.fleck = fleck;
@@ -121,7 +130,7 @@ export function baueOpGrafik(c) {
     if (op.he) { if (!heli) { heli = baueHeli(); szene.add(heli, heli.userData.ziel, heli.userData.kegel, heli.userData.fleck); }
       const lx = op.he[0], lz = op.he[1], gy = hoehe(lx, lz), ud = heli.userData, hoch = 30, ax = ud.x ?? lx, az = ud.z ?? lz; ud.x = ax + (lx - ax) * Math.min(1, dt * 3); ud.z = az + (lz - az) * Math.min(1, dt * 3);
       const an = !(op.hk[0] > 0 && Math.sin(zeit * 2.1) > -.3 && Math.sin(zeit * 31) > -.6);
-      heli.visible = true; heli.position.set(ud.x, gy + hoch + Math.sin(zeit * 1.3) * .6, ud.z); const fx = ud.x - ax, fz = ud.z - az; if (Math.hypot(fx, fz) > .002) { const zw = Math.atan2(fx, fz); let d = zw - (ud.w ?? zw); d = Math.atan2(Math.sin(d), Math.cos(d)); ud.w = (ud.w ?? zw) + d * Math.min(1, dt * 4); } const w = ud.w ?? -Math.atan2(ud.z, ud.x); heli.rotation.set(.12, w, -.1, 'YXZ'); ud.rotor.rotation.y += dt * 38; ud.hr.rotation.x += dt * 50;
+      heliModell(heli, dt); heli.visible = true; heli.position.set(ud.x, gy + hoch + Math.sin(zeit * 1.3) * .6, ud.z); const fx = ud.x - ax, fz = ud.z - az; if (Math.hypot(fx, fz) > .002) { const zw = Math.atan2(fx, fz); let d = zw - (ud.w ?? zw); d = Math.atan2(Math.sin(d), Math.cos(d)); ud.w = (ud.w ?? zw) + d * Math.min(1, dt * 4); } const w = ud.w ?? -Math.atan2(ud.z, ud.x); heli.rotation.set(.12, w, -.1, 'YXZ'); ud.rotor.rotation.y += dt * 38; ud.hr.rotation.x += dt * 50;
       ud.ziel.position.set(ud.x, gy, ud.z); ud.licht.intensity = an ? 2600 : 0; ud.kegel.visible = ud.fleck.visible = an; ud.kegel.position.set(ud.x, gy + hoch - 1.2, ud.z); ud.kegel.scale.set(1, hoch - 1.2, 1); ud.fleck.position.set(ud.x, gy + .25, ud.z); }
     else if (heli) { heli.visible = heli.userData.kegel.visible = heli.userData.fleck.visible = false; heli.userData.licht.intensity = 0; heli.userData.x = null; }
     // Krater und Marken

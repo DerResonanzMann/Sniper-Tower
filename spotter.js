@@ -1,11 +1,11 @@
 // Koop-Modus „Spotter": Sniper und Spotter halten gemeinsam den Turm gegen Bot-Trupps (Ablauf wie Operation).
 // Der Sniper muss Höhe und Seite am Zielfernrohr einstellen; der Spotter markiert Ziele und liest Entfernung, Wind und Lösung ab.
-import { Partie, K, klemme, turmAuge, strahl } from './logik.js?v=0.45.1';
-import * as _e1 from './einsatz.js?v=0.45.1'; import * as _e2 from './einsatz2.js?v=0.45.1'; // erst danach die Haken setzen
+import { Partie, K, klemme, turmAuge, strahl } from './logik.js?v=0.46.0';
+import * as _e1 from './einsatz.js?v=0.46.0'; import * as _e2 from './einsatz2.js?v=0.46.0'; // erst danach die Haken setzen
 
-export const SPOT = { V: { l118a1: 360, m200: 430, mrad: 400, truvelo: 300, alligator: 280 }, V0: 340, MARKEN: 5, MARKE_T: 50, KLICK: 20 };
+export const SPOT = { V: { l118a1: 360, m200: 430, mrad: 400, truvelo: 300, alligator: 280 }, VF: { l118a1: 850, m200: 930, mrad: 900, truvelo: 720, alligator: 1000 }, VF0: 850, V0: 340, MARKEN: 5, MARKE_T: 50, KLICK: 20 };
 /** Spiel-Ballistik: nötige Korrektur in Klicks (1 Klick = 1 mrad) für Entfernung D, Geschossgeschwindigkeit v und Querwind wq (m/s, + = von links nach rechts) */
-export function ballistik(D, v, wq) { const t = D / v; return { hoch: 4.905 * t * t / Math.max(1, D) * 1000, seite: wq * t * .4 / Math.max(1, D) * 1000, t }; }
+export function ballistik(D, v, wq) { const t = K.FERN ? D / v * (1 + D / 1700) : D / v; /* Fernstellung: echte Geschossgeschwindigkeit, der Luftwiderstand verlängert die Flugzeit */ return { hoch: 4.905 * t * t / Math.max(1, D) * 1000, seite: wq * t * .4 / Math.max(1, D) * 1000, t }; }
 export function sauberSx(o) {
   if (!o || typeof o !== 'object') return null; const z = (v, d = 0, lo = -999, hi = 999) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
   return { sp: o.sp == null ? null : String(o.sp).slice(0, 24), auto: o.auto ? 1 : 0, wd: Array.isArray(o.wd) ? [z(o.wd[0], 0, -7, 7), z(o.wd[1], 0, 0, 20)] : [0, 0], v: z(o.v, 340, 100, 900), eh: z(o.eh, 0, -SPOT.KLICK, SPOT.KLICK), ew: z(o.ew, 0, -SPOT.KLICK, SPOT.KLICK),
@@ -22,20 +22,20 @@ Object.assign(Partie.prototype, {
     if (this.opt.mo === 2) { const menschen = [...this.sp.values()].filter(p => !p.bot && p.id !== this.sniper && !p.zuschauer); if (menschen.length) { spotter = menschen.find(q => q.wsp) || menschen[0]; spotter.spot = true; spotter.zuschauer = true; spotter.lebt = false; } }
     altStart.call(this);
     if (this.opt.mo === 2) { const op = this.op, wetter = this.wetter || 'klar', stark = /sturm|gewitter|unwetter/.test(wetter) ? 7 : /regen|schnee|nebel/.test(wetter) ? 3.5 : 2;
-      op.sx = { sp: spotter ? spotter.id : null, auto: spotter ? 0 : 1, wind: { w: this.Z() * 6.2832, v: stark * (.6 + this.Z() * .6) }, v: SPOT.V0, eh: 0, ew: 0, mk: [], nr: 0, lz: null, autoT: 4 };
+      op.sx = { sp: spotter ? spotter.id : null, auto: spotter ? 0 : 1, wind: { w: this.Z() * 6.2832, v: stark * (.6 + this.Z() * .6) }, v: K.FERN ? SPOT.VF0 : SPOT.V0, eh: 0, ew: 0, mk: [], nr: 0, lz: null, autoT: 4 };
       op.mo = 0; op.paN = 0; op.heN = 0; } // keine Mörser, Suchtrupps und Helikopter: hier zählt nur das Zusammenspiel
   },
   spNachricht(id, m) {
     if (!this.spAn()) return; const sx = this.op.sx;
-    if (m.t === 'spKlick' && id === this.sniper) { sx.eh = klemme(Math.round(+m.eh) || 0, -SPOT.KLICK, SPOT.KLICK); sx.ew = klemme(Math.round(+m.ew) || 0, -SPOT.KLICK, SPOT.KLICK); if (typeof m.w === 'string' && SPOT.V[m.w]) sx.v = SPOT.V[m.w]; }
-    else if (m.t === 'spMarke' && id === sx.sp && this.phase === 'sniper' && Array.isArray(m.d) && m.d.length === 3 && m.d.every(v => typeof v === 'number' && isFinite(v))) { const L = Math.hypot(m.d[0], m.d[1], m.d[2]); if (!(L > 0)) return; const t = strahl(this.w, turmAuge(), [m.d[0] / L, m.d[1] / L, m.d[2] / L], 200, this.lebende()); if (t && t.p) this.spMarke(t.p[0], t.p[2]); }
+    if (m.t === 'spKlick' && id === this.sniper) { sx.eh = klemme(Math.round(+m.eh) || 0, -SPOT.KLICK, SPOT.KLICK); sx.ew = klemme(Math.round(+m.ew) || 0, -SPOT.KLICK, SPOT.KLICK); if (typeof m.w === 'string' && SPOT.V[m.w]) sx.v = K.FERN ? SPOT.VF[m.w] : SPOT.V[m.w]; }
+    else if (m.t === 'spMarke' && id === sx.sp && this.phase === 'sniper' && Array.isArray(m.d) && m.d.length === 3 && m.d.every(v => typeof v === 'number' && isFinite(v))) { const L = Math.hypot(m.d[0], m.d[1], m.d[2]); if (!(L > 0)) return; const t = strahl(this.w, turmAuge(), [m.d[0] / L, m.d[1] / L, m.d[2] / L], K.FERN ? 900 : 200, this.lebende()); if (t && t.p) this.spMarke(t.p[0], t.p[2]); }
   },
   spMarke(x, z) { const sx = this.op.sx; if (Math.hypot(x, z) > K.R + 5) return; for (let i = sx.mk.length - 1; i >= 0; i--) if (Math.hypot(sx.mk[i].x - x, sx.mk[i].z - z) < 4) sx.mk.splice(i, 1); sx.nr = sx.nr % 9 + 1; sx.mk.push({ nr: sx.nr, x, z, t: SPOT.MARKE_T }); if (sx.mk.length > SPOT.MARKEN) sx.mk.shift(); this.sende(null, { t: 'spPing', nr: sx.nr, x: +x.toFixed(1), z: +z.toFixed(1) }); },
   /** Querwind für einen Schuss in Richtung (dx, dz): + = treibt das Geschoss nach rechts */
   spQuer(dx, dz) { const w = this.op.sx.wind, l = Math.hypot(dx, dz) || 1; return (Math.cos(w.w) * (-dz / l) + Math.sin(w.w) * (dx / l)) * w.v; },
   /** Flugbahn: verschiebt die Schussrichtung um den Fehler aus Geschossabfall, Wind und eingestellten Klicks */
   spFlug(d, k) {
-    const sx = this.op.sx, L = Math.hypot(d[0], d[1], d[2]) || 1, r = [d[0] / L, d[1] / L, d[2] / L], o = turmAuge(), t0 = strahl(this.w, o, r, 200, this.lebende());
+    const sx = this.op.sx, L = Math.hypot(d[0], d[1], d[2]) || 1, r = [d[0] / L, d[1] / L, d[2] / L], o = turmAuge(), t0 = strahl(this.w, o, r, K.FERN ? 900 : 200, this.lebende());
     const eh = klemme(Math.round(+(k && k[0])) || 0, -SPOT.KLICK, SPOT.KLICK), ew = klemme(Math.round(+(k && k[1])) || 0, -SPOT.KLICK, SPOT.KLICK); sx.eh = eh; sx.ew = ew;
     const D = t0 && t0.p ? Math.hypot(t0.p[0] - o[0], t0.p[1] - o[1], t0.p[2] - o[2]) : 80, b = ballistik(D, sx.v, this.spQuer(r[0], r[2]));
     const rl = Math.hypot(r[0], r[2]) || 1, re = [-r[2] / rl, 0, r[0] / rl], ob = [re[1] * r[2] - re[2] * r[1], re[2] * r[0] - re[0] * r[2], re[0] * r[1] - re[1] * r[0]];

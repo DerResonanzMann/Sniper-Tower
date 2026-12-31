@@ -34,7 +34,11 @@ Every finished match gives XP (40 plus 10 per point) and levels up through 21 ra
 
 ## Third mode: Spotter (co-op)
 
-Two players share the tower against bot squads (same flow as Operation, without mortar, patrols and helicopter). The sniper no longer gets automatic highlights and has to dial **elevation** and **windage** clicks on the scope (arrow keys); bullets drop and drift with the wind. The spotter looks through binoculars, marks targets (fire button) and reads range, wind and the firing solution to the sniper, then calls corrections from the last impact. Without a second human a radio spotter calls targets and the sniper sees the solution himself. Game-scale ballistics: 1 click = 1 mrad, muzzle velocity depends on the rifle.
+Sniper and spotter lie on a hillside about 450 m from the tower and protect it against bot squads (same flow as Operation, without mortar, patrols and helicopter; steppe map, targets at 300–600 m, scope 3×/11×/27×, real muzzle velocities with drag). The sniper no longer gets automatic highlights and has to dial **elevation** and **windage** clicks on the scope (arrow keys); bullets drop and drift with the wind. The spotter looks through binoculars, marks targets (fire button) and reads range, wind and the firing solution to the sniper, then calls corrections from the last impact. Without a second human a radio spotter calls targets and the sniper sees the solution himself. Game-scale ballistics: 1 click = 1 mrad, muzzle velocity depends on the rifle.
+
+## Credits for third-party assets
+
+- Helicopter model: "Rescue Helicopter (low poly)" by blueskinrulez (https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f), via OpenGameArt (https://opengameart.org/content/rescue-helicopter-low-poly), licence CC-BY 4.0. Recoloured olive for this game.
 
 ## Map: Abandoned village
 
