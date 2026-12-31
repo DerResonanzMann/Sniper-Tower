@@ -1,6 +1,6 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.42.0';
-import { OP2 } from './einsatz2.js?v=0.42.0';
+import { OP } from './einsatz.js?v=0.43.0';
+import { OP2 } from './einsatz2.js?v=0.43.0';
 
 export function baueOpGrafik(c) {
   const { THREE, K, hoehe } = c;
@@ -50,30 +50,39 @@ export function baueOpGrafik(c) {
     g.add(koerper); g.userData.k = koerper; g.userData.beine = [beinL, beinR]; g.userData.ph = Math.random() * 6; return g;
   }
   /* Anflug: Je Trupp bringt ein Hubschrauber die Leute von der Basis außerhalb der Karte zum Absprungpunkt. */
+  const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
   const trans = [null, null, null]; let meinTr = -1, anflugAn = false;
   function anflugTick(Z, sn, dt) {
     const op = Z.op, vor = Z.phase === 'spawn'; anflugAn = false;
-    for (let t = 0; t < 3; t++) { const q = op.ts && op.ts[t]; let h = trans[t];
+    for (let t = 0; t < 3; t++) { const q = op.ts && op.ts[t]; let h = trans[t]; const seil = !vor && Z.sp.some(p => p.tr === t && p.lu > 0);
       if (h && h.parent !== szene) { h = trans[t] = null; }
-      if (!q || (!vor && !(h && h.userData.weg < 16))) { if (h) h.visible = false; continue; }
+      if (!q || (!vor && !seil && !(h && h.userData.weg < 16))) { if (h) h.visible = false; continue; }
       if (!h) { h = trans[t] = baueHeli(); h.remove(h.userData.licht); h.scale.setScalar(1.35); h.userData.weg = 0; h.userData.x = null; szene.add(h); }
-      const ud = h.userData, a = Math.atan2(q[1], q[0]), R0 = K.R + 330, rz = Math.hypot(q[0], q[1]); let zx, zz, zy = hoehe(q[0], q[1]) + 47;
-      if (vor) { ud.weg = 0; const u = Math.max(0, Math.min(1, 1 - (Z.zeit - 1) / 44)), e = 1 - (1 - u) * (1 - u), r = R0 + (rz - R0) * e; zx = Math.cos(a) * r; zz = Math.sin(a) * r; zy += (1 - e) * 25; }
+      const ud = h.userData, a = Math.atan2(q[1], q[0]), R0 = K.R + 330, rz = Math.hypot(q[0], q[1]); let zx, zz, zy = hoehe(q[0], q[1]) + 18.5;
+      if (vor) { ud.weg = 0; const u = Math.max(0, Math.min(1, 1 - (Z.zeit - 1) / 44)), e = 1 - (1 - u) * (1 - u), r = R0 + (rz - R0) * e; zx = Math.cos(a) * r; zz = Math.sin(a) * r; zy += (1 - e) * 55; }
+      else if (seil) { if (!h.visible) ud.x = null; ud.weg = 0; let n = 0, sx = 0, sz = 0; for (const p of Z.sp) if (p.tr === t && p.lu > 0 && p.x != null) { sx += p.x; sz += p.z; n++; } zx = n ? sx / n : q[0]; zz = n ? sz / n : q[1]; zy = hoehe(zx, zz) + 18.5; if (ud.x == null) { ud.x = zx + Math.cos(a) * 30; ud.z = zz + Math.sin(a) * 30; ud.y = zy + 22; } }
       else { ud.weg += dt; const w = ud.weg; zx = q[0] - Math.sin(a) * w * w * 1.6 - Math.cos(a) * w * 6; zz = q[1] + Math.cos(a) * w * w * 1.6 - Math.sin(a) * w * 6; zy += w * 2.5; }
       if (ud.x == null) { ud.x = zx; ud.z = zz; ud.y = zy; } const ax = ud.x, az = ud.z, f = Math.min(1, dt * 1.6); ud.x += (zx - ud.x) * f; ud.z += (zz - ud.z) * f; ud.y += (zy - ud.y) * f;
       const fx = ud.x - ax, fz = ud.z - az; if (Math.hypot(fx, fz) > .002) { const zw = Math.atan2(fx, fz); let d = zw - (ud.w ?? zw); d = Math.atan2(Math.sin(d), Math.cos(d)); ud.w = (ud.w ?? zw) + d * Math.min(1, dt * 3); } if (ud.w == null) ud.w = Math.atan2(-Math.cos(a), -Math.sin(a));
-      h.visible = true; h.position.set(ud.x, ud.y + Math.sin(zeit * 1.1 + t) * .5, ud.z); h.rotation.set(.1, ud.w, Math.sin(zeit * .7 + t) * .04, 'YXZ'); ud.rotor.rotation.y += dt * 38; ud.hr.rotation.x += dt * 50;
-      if (vor && !sn && t === meinTr && Z.zeit < 22) anflugAn = true; }
+      h.visible = true; h.position.set(ud.x, ud.y + Math.sin(zeit * 1.1 + t) * .5, ud.z); h.rotation.set(seil ? 0 : .1, ud.w, Math.sin(zeit * .7 + t) * .04, 'YXZ'); ud.rotor.rotation.y += dt * 38; ud.hr.rotation.x += dt * 50;
+      ud.seil = seil; if (vor && !sn && t === meinTr && Z.zeit < 22) anflugAn = true; }
   }
   function anflug() { const h = anflugAn && trans[meinTr]; if (!h || !h.visible) return null; return { x: h.position.x, y: h.position.y, z: h.position.z, w: h.userData.w || 0 }; }
   function baueHeli() {
-    const g = new THREE.Group(), lack = mat(0x2b3328);
-    const rumpf = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), lack); rumpf.scale.set(1.2, 1.25, 2.6); const heck = stab(0, .35, -2.2, 0, .7, -6.2, .22, lack), flosse = new THREE.Mesh(new THREE.BoxGeometry(.1, 1.3, .8), lack); flosse.position.set(0, 1.2, -6.1);
-    const glas = new THREE.Mesh(new THREE.SphereGeometry(.85, 10, 8), new THREE.MeshBasicMaterial({ color: 0x14222b })); glas.scale.set(1.05, .9, 1.1); glas.position.set(0, .15, 1.7);
-    const rotor = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(11.5, .05, .32), DUNKEL); b.rotation.y = i * Math.PI / 2; rotor.add(b); } rotor.position.y = 1.55;
-    const hr = new THREE.Mesh(new THREE.BoxGeometry(.05, 1.9, .16), DUNKEL); hr.position.set(.2, .75, -6.15);
-    for (const x of [-1, 1]) g.add(stab(x, -1.5, -1.2, x, -1.5, 1.6, .06, DUNKEL), stab(x * .7, -.9, .8, x, -1.5, .8, .04, DUNKEL), stab(x * .7, -.9, -.6, x, -1.5, -.6, .04, DUNKEL));
-    g.add(rumpf, heck, flosse, glas, rotor, hr); g.userData.rotor = rotor; g.userData.hr = hr;
+    const g = new THREE.Group(), lack = mat(0x46543a);
+    const dkl = mat(0x1b211a), scheibe = new THREE.MeshBasicMaterial({ color: 0x0f1a21 }), teil = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    /* Transporthubschrauber: kantige Kabine mit offenen Seitentüren, Triebwerk auf dem Dach, schlanker Heckausleger */
+    teil(new THREE.BoxGeometry(2.1, 1.9, 4.2), lack, 0, 0, -.2);
+    { const nase = teil(new THREE.CylinderGeometry(.55, 1.38, 1.7, 4, 1), lack, 0, -.12, 2.72); nase.rotation.set(Math.PI / 2, Math.PI / 4, 0, 'XYZ'); nase.scale.set(1.08, 1, .97); }
+    { const fr = teil(new THREE.BoxGeometry(1.75, .85, .06), scheibe, 0, .38, 2.42); fr.rotation.x = -.62; for (const x of [-1, 1]) teil(new THREE.BoxGeometry(.05, .7, .95), scheibe, x * 1.06, .3, 1.35); }
+    for (const x of [-1, 1]) teil(new THREE.BoxGeometry(.06, 1.25, 1.85), dkl, x * 1.03, -.1, -.45);
+    teil(new THREE.BoxGeometry(1.35, .62, 2.9), lack, 0, 1.22, -.55); for (const x of [-1, 1]) { const d = teil(new THREE.CylinderGeometry(.2, .26, .9, 8), dkl, x * .42, 1.25, -2.2); d.rotation.x = Math.PI / 2; }
+    { const boom = teil(new THREE.CylinderGeometry(.16, .5, 5.4, 8), lack, 0, .55, -5); boom.rotation.x = -Math.PI / 2 + .04; }
+    { const fl = teil(new THREE.BoxGeometry(.12, 2.1, .85), lack, 0, 1.55, -7.75); fl.rotation.x = -.42; teil(new THREE.BoxGeometry(2.3, .07, .6), lack, 0, .7, -6.6); }
+    const rotor = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(12.5, .05, .34), DUNKEL); b.rotation.y = i * Math.PI / 2; rotor.add(b); } rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, .2, 8), DUNKEL)); rotor.position.set(0, 2.05, -.3); teil(new THREE.CylinderGeometry(.09, .12, .55, 6), DUNKEL, 0, 1.78, -.3);
+    const hr = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, 2.1, .16), DUNKEL); b.rotation.x = i * Math.PI / 2; hr.add(b); } hr.position.set(.2, 1.95, -7.95);
+    for (const x of [-1, 1]) g.add(stab(x * 1.15, -1.5, -1.5, x * 1.15, -1.5, 1.9, .06, DUNKEL), stab(x * .8, -.95, 1, x * 1.15, -1.5, 1, .045, DUNKEL), stab(x * .8, -.95, -1, x * 1.15, -1.5, -1, .045, DUNKEL));
+    g.add(rotor, hr); g.userData.rotor = rotor; g.userData.hr = hr;
     const licht = new THREE.SpotLight(0xfff3cc, 0, 120, .26, .5, .6), ziel = new THREE.Object3D(); licht.position.set(0, -1.2, 1.2); g.add(licht); g.userData.licht = licht; g.userData.ziel = ziel; licht.target = ziel;
     const kegel = new THREE.Mesh(new THREE.ConeGeometry(OP2.HELI_R, 1, 20, 1, true).translate(0, -.5, 0), new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: .09, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })); g.userData.kegel = kegel;
     const fleck = new THREE.Mesh(new THREE.CircleGeometry(OP2.HELI_R, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: .2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); fleck.renderOrder = 4; g.userData.fleck = fleck;
@@ -160,7 +169,7 @@ export function baueOpGrafik(c) {
     const G = c.G(); zeit += dt;
     if (G.szene !== szene) { grp = null; teile = null; szene = G.szene; key = ''; liste2.fz.length = liste2.so.length = liste2.md.length = liste2.sa.length = liste2.kr.length = liste2.mk.length = 0; heli = null; trans[0] = trans[1] = trans[2] = null; }
     for (let i = pings.length - 1; i >= 0; i--) { const p = pings[i]; p.t += dt; p.m.scale.setScalar(1 + p.t * 5); p.m.material.opacity = Math.max(0, .9 - p.t / 2.2); if (p.t > 2.2) { p.m.parent && p.m.parent.remove(p.m); pings.splice(i, 1); } }
-    if (!Z || !Z.mo || !Z.op || Z.phase === 'lobby' || Z.phase === 'ende') { if (grp) leeren(); if (figuren) for (const f of figuren.values()) { if (f.opPunkt) f.opPunkt.visible = false; if (f.opWund) f.opWund.visible = false; if (f.opTeil) f.opTeil.visible = false; } return; }
+    if (!Z || !Z.mo || !Z.op || Z.phase === 'lobby' || Z.phase === 'ende') { if (grp) leeren(); if (figuren) for (const f of figuren.values()) { if (f.opSeil) f.opSeil.visible = false; if (f.opPunkt) f.opPunkt.visible = false; if (f.opWund) f.opWund.visible = false; if (f.opTeil) f.opTeil.visible = false; } return; }
     const op = Z.op, k = [Z.nr, sn, op.po.length, op.dr[1], op.dr[2], op.rs, K.R, op.sq, Z.phase === 'spawn' ? 0 : 1].join('|');
     if (k !== key || !grp) { leeren(); szene = G.szene; baue(Z, sn); key = k; }
     op.po.forEach((q, i) => { const t = teile.po[i]; if (!t) return; { const f = q[3] ? 1 : q[2]; t.beine.forEach((b, k) => { const a = Math.min(1, Math.max(0, f / .45 * 3 - k)); b.visible = a > 0; b.scale.setScalar(.2 + .8 * a); }); t.fern.visible = f > .5; t.netz.visible = f > .6; t.netz.scale.setScalar(Math.min(1, Math.max(.1, (f - .6) / .3))); t.pflock.visible = f < .15; } t.kreis.material.color.setHex(q[3] ? 0x58d68d : 0x6fc3ff); t.fort.visible = !q[3] && q[2] > 0; if (t.fort.visible) { t.fort.scale.setScalar(Math.max(.05, q[2])); t.fort.material.opacity = .5 + .3 * Math.sin(zeit * 6); } });
@@ -184,7 +193,10 @@ export function baueOpGrafik(c) {
     { const me = Z.sp.find(p => p.id === ichId); meinTr = me && me.tr >= 0 ? me.tr : -1; }
     tick2(Z, sn, dt, G);
     // Fallschirm über jedem, der noch in der Luft ist
-    if (figuren) for (const f of figuren.values()) { const lu = f.luft > 0; if (lu && !f.opSchirm) { f.opSchirm = baueSchirm(); f.fig.grp.add(f.opSchirm); } if (f.opSchirm) { if (f.opSchirm.parent !== f.fig.grp) f.fig.grp.add(f.opSchirm); f.opSchirm.visible = lu; if (lu) f.opSchirm.rotation.z = Math.sin(zeit * 1.7 + f.x) * .08; } }
+    if (figuren) { const trVon = new Map(Z.sp.map(q => [q.id, q.tr]));
+      for (const [id, f] of figuren) { const h = trans[trVon.get(id)], lu = f.luft > 0 && !!h && h.visible && !!h.userData.seil; // Seil vom Hubschrauber zum Boden, solange jemand daran hängt
+        if (lu && !f.opSeil) { f.opSeil = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 5).translate(0, -.5, 0), DUNKEL); f.opSeil.frustumCulled = false; szene.add(f.opSeil); }
+        if (f.opSeil) { f.opSeil.visible = lu; if (lu) { const gy = hoehe(f.x, f.z), dx = f.x - h.position.x, dz = f.z - h.position.z, dy = gy - (h.position.y - 1.2), L = Math.hypot(dx, dy, dz); f.opSeil.position.set(h.position.x, h.position.y - 1.2, h.position.z); f.opSeil.scale.set(1, L, 1); f.opSeil.quaternion.setFromUnitVectors(v0.set(0, -1, 0), v1.set(dx / L, dy / L, dz / L)); } } } }
     // Jeder trägt sichtbar ein Teil für die Aufgabe seines Trupps auf dem Rücken
     if (figuren) { const zaehler = [0, 0, 0];
       for (const q of Z.sp) { const f = figuren.get(q.id); if (!f || !(q.tr >= 0) || q.id === Z.sniper) continue; const nr = zaehler[q.tr]++, art = q.tr + ':' + (q.tr === 1 ? nr % 3 : nr % 2);

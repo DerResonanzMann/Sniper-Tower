@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.42.0';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.43.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -36,7 +36,8 @@ Object.assign(Partie.prototype, {
     for (let i = 0; i < anz; i++) { const a = a0 + i * (n < 4 ? .8 : 1.15) + (this.Z() - .5) * .4, r = innen + 14 + this.Z() * Math.max(6, K.R - innen - 34); op.po.push(this.opFrei({ x: r * Math.cos(a), z: r * Math.sin(a), f: 0, ok: false })); }
     for (const p of this.schleicher()) { p.tr = null; p.trFest = false; p.wund = 0; p.hilfe = 0; p.rauch = 0; p.still = 0; p.ob = null; p.sperrT = 0; }
     this.opTrupps(); op.sp = [null, null, null];
-    for (const t of [0, 1, 2]) if (!this.schleicher().some(p => p.tr === t && !p.bot)) this.opBotStart(t); else for (const p of this.schleicher()) if (p.tr === t) p.spawn = false;
+    { const b0 = this.Z() * 6.2832, dreh = this.Z() < .5 ? 1 : -1; op.sp0 = [0, 1, 2].map(t => ({ a: b0 + dreh * t * 2.0944, r: K.GR[0] + 4 + this.Z() * Math.max(1, K.R - K.GR[0] - 9) })); } // drei Landepunkte: jede Partie woanders, immer 120 Grad auseinander
+    for (const p of this.schleicher()) p.bereit = false; this.opLande();
     op.ant = {}; op.hack = { licht: 0, funk: 0, ortung: 0 }; op.hackP = { licht: 0, funk: 0, ortung: 0 }; if (this.opStart2) this.opStart2();
     this.runde = 1; this.schuesse = klemme(6 * n, 20, 100); this.phase = 'spawn'; this.t = OP.T_VOR; this.plan = [];
   },
@@ -54,8 +55,8 @@ Object.assign(Partie.prototype, {
   /* Ziele dürfen nicht in einem Haus liegen (Karte Dorf): schrittweise nach außen schieben, bis der Punkt frei ist */
   opFrei(o) { const ml = this.w.mauern; if (!ml || !ml.length) return o; const drin = () => ml.some(m => m.haus != null && o.x > m.x0 - 2 && o.x < m.x1 + 2 && o.z > m.z0 - 2 && o.z < m.z1 + 2); for (let i = 0; i < 20 && drin(); i++) { const r = Math.hypot(o.x, o.z) || 1, f = Math.min(K.R - 3, r + 2.5) / r, dreh = r + 2.5 > K.R - 3 ? .12 : 0, a = Math.atan2(o.z, o.x) + dreh, rr = r * f; o.x = rr * Math.cos(a); o.z = rr * Math.sin(a); } return o; },
   opSpawn(p, x, z) {
-    if (p.tr == null) return; const r = klemme(Math.hypot(x, z), K.GR[0] + 2, K.R - 3), a = Math.atan2(z, x);
-    const pt = this.opAbstand(p.tr, r, a); if (Math.abs(wDiff(Math.atan2(pt.z, pt.x), a)) > .15) this.sende(p.id, { t: 'opSeite' }); this.op.sp[p.tr] = pt; this.opStellen(p.tr);
+    const nur2 = this.schleicher().length < 4; let best = -1, d = 1e9; this.op.sp.forEach((q, t) => { if (!q || (nur2 && t === 1)) return; const e = Math.hypot(q.x - x, q.z - z); if (e < d) { d = e; best = t; } }); // Tipp auf die Karte: der nächste Landepunkt zählt, damit ist auch der Trupp gewählt
+    if (best >= 0) this.opWechsel(p, best);
   },
   // Jeder Trupp kommt von einer anderen Seite: mindestens 1,5 rad (86 Grad) zwischen den Startpunkten
   opAbstand(t, r, a) {
@@ -65,6 +66,10 @@ Object.assign(Partie.prototype, {
       if (ok) break; }
     return this.opFrei({ x: r * Math.cos(a), z: r * Math.sin(a) });
   },
+  /* Landepunkte aus den festen Richtungen neu setzen (weicht nur dem Sperrgebiet des Snipers aus) */
+  opLande() { const op = this.op; op.sp = [null, null, null]; for (const t of [0, 1, 2]) { op.sp[t] = this.opAbstand(t, op.sp0[t].r, op.sp0[t].a); this.opStellen(t); } },
+  /* Trupp wechseln: nur bis der Hubschrauber abhebt (22 s vor dem Einsatz) */
+  opWechsel(p, n) { if (this.t <= 22 || n < 0 || n > 2) return; const neu = this.schleicher().length < 4 && n === 1 ? 0 : n, alt = p.tr; p.trFest = true; if (alt === neu) return; p.tr = neu; if (alt != null) this.opStellen(alt); this.opStellen(neu); },
   opStellen(t) {
     const pt = this.op.sp[t]; if (!pt) return; let i = 0;
     for (const p of this.schleicher()) { if (p.tr !== t) continue; const w = i * 2.4, d = i ? 1.5 + .45 * Math.floor((i - 1) / 5) + (i % 2) * .3 : 0; p.x = pt.x + Math.cos(w) * d; p.z = pt.z + Math.sin(w) * d; p.rot = Math.atan2(-p.x, -p.z); p.spawn = true; bewege(this.w, p, 0, 0, K.GR[0]); i++; }
@@ -90,8 +95,8 @@ Object.assign(Partie.prototype, {
     const op = this.op, sn = this.sp.get(this.sniper), menschen = this.schleicher().filter(p => !p.bot);
     this.t -= dt;
     if (sn && sn.bot && !op.vorDa && this.t < OP.T_VOR - 2) { op.vorDa = true; this.opBotVor(); }
-    if (sn && sn.bot && menschen.every(p => p.spawn) && this.t > 16) this.t = menschen.length ? 16 : 2.5;
-    for (const t of [0, 1, 2]) if (!op.sp[t] && this.schleicher().some(p => p.tr === t) && !this.schleicher().some(p => p.tr === t && !p.bot)) this.opBotStart(t);
+    if (sn && sn.bot && !menschen.length && this.t > 2.5) this.t = 2.5;
+    if (menschen.length && menschen.every(p => p.bereit) && (sn && (sn.bot || op.snBereit)) && this.t > 22) this.t = 22; // alle bereit: der Hubschrauber hebt ab
     if (this.t <= 0) this.opEinsatz();
   },
   opEinsatz() {
@@ -101,12 +106,11 @@ Object.assign(Partie.prototype, {
     if (op.sq != null) { const c = opQuadrant(op.sq); this.sek3 = c - Math.PI / 8; this.sek4 = c + Math.PI / 8; }
     const raus = o => { if (op.sq == null || !imQuadrant(o.x, o.z, op.sq)) return; const c = opQuadrant(op.sq), a = Math.atan2(o.z, o.x), r = Math.hypot(o.x, o.z), na = c + (wDiff(a, c) >= 0 ? 1 : -1) * (Math.PI / 4 + .22); o.x = r * Math.cos(na); o.z = r * Math.sin(na); };
     for (const q of op.po) raus(q);
-    for (const t of [0, 1, 2]) { if (!this.schleicher().some(p => p.tr === t)) continue; if (!op.sp[t]) this.opBotStart(t); }
-    for (let n = 0; n < 2; n++) for (const t of [0, 1, 2]) { const q = op.sp[t]; if (!q) continue; op.sp[t] = this.opAbstand(t, Math.hypot(q.x, q.z), Math.atan2(q.z, q.x)); this.opStellen(t); }
+    this.opLande(); const reihe = [0, 0, 0];
     for (const p of this.schleicher()) {
       if (!p.spawn) this.zufallsSpawn(p);
       raus(p); bewege(this.w, p, 0, 0, K.GR[0]);
-      p.luft = 6 + this.Z() * 2.5;
+      p.luft = 3.7 + (reihe[p.tr | 0]++) * 1.1; // nacheinander am Seil aus dem Hubschrauber
       Object.assign(p, { sa: Math.atan2(p.z, p.x), wund: 0, hilfe: 0, rauch: 2, still: 0, h: 0, auf: false, ob: null, sperrT: 0, gesehen: 0, lauf: 0, weg: 0, fertig: false, rot: Math.atan2(-p.x, -p.z) });
     }
     op.rs = op.pk.includes('stachel') ? (innen + (K.GR[Math.max(0, K.GR.length - 2)])) / 2 : 0;
@@ -119,7 +123,7 @@ Object.assign(Partie.prototype, {
     if (op.sq != null) { const c = opQuadrant(op.sq); if (Math.abs(wDiff(a, c)) < Math.PI / 4 + .15) a = c + (wDiff(a, c) >= 0 ? 1 : -1) * (Math.PI / 4 + .25); }
     const r = K.R - 4; p.x = r * Math.cos(a); p.z = r * Math.sin(a); p.rot = Math.atan2(-p.x, -p.z);
     bewege(this.w, p, 0, 0, K.GR[0]);
-    Object.assign(p, { lebt: true, wund: 0, hilfe: 0, h: 0, still: 0, ob: null, sperrT: 0, gesehen: 0, luft: 6 + this.Z() * 2.5 });
+    Object.assign(p, { lebt: true, wund: 0, hilfe: 0, h: 0, still: 0, ob: null, sperrT: 0, gesehen: 0, luft: 3.7 });
     this.sende(p.id, { t: 'opNeu', x: p.x, z: p.z });
   },
 
@@ -185,11 +189,12 @@ Object.assign(Partie.prototype, {
     if (!p || (!vor && !lauf)) return;
     const innen = K.GR[K.GR.length - 1];
     switch (m.t) {
-      case 'trupp': { const n = m.n | 0; if (sn || !vor || n < 0 || n > 2 || p.zuschauer) return; const alt = p.tr, neu = this.schleicher().length < 4 && n === 1 ? 0 : n; if (alt === neu) { p.trFest = true; return; } const war = p.spawn ? { x: p.x, z: p.z } : null; p.tr = neu; p.trFest = true; if (!op.sp[neu]) { if (war) op.sp[neu] = this.opAbstand(neu, Math.hypot(war.x, war.z), Math.atan2(war.z, war.x)); else p.spawn = false; } if (alt != null && !this.schleicher().some(q => q.tr === alt && !q.bot) && !op.sp[alt]) this.opBotStart(alt); if (alt != null) this.opStellen(alt); this.opStellen(neu); break; }
-      case 'perk': { const k = String(m.k); if (!sn || !vor || !PERKS.includes(k)) return; const i = op.pk.indexOf(k); if (i >= 0) { op.pk.splice(i, 1); if (k === 'melder') op.me = []; if (k === 'sperre') op.sq = null; } else if (op.pk.length < 2) { op.pk.push(k); if (k === 'sperre' && op.sq == null) op.sq = Math.floor(this.Z() * 4); } break; }
-      case 'sperre': if (sn && vor && op.pk.includes('sperre')) op.sq = (m.q | 0) & 3; break;
-      case 'melder': { const x = +m.x, z = +m.z, r = Math.hypot(x, z); if (!sn || !vor || !op.pk.includes('melder') || !isFinite(r)) return; if (op.me.length >= 3) op.me.shift(); const rr = klemme(r, OP.RW + 6, K.R - 3), f = rr / (r || 1); op.me.push({ x: x * f, z: z * f, t: 0, auf: false }); this.sende(id, { t: 'opOk' }); break; }
-      case 'bereit': if (sn && vor && this.t > 8) this.t = 8; break;
+      case 'trupp': { if (!sn && vor && !p.zuschauer) this.opWechsel(p, m.n | 0); break; }
+      case 'truppAlt': { const n = m.n | 0; if (sn || !vor || n < 0 || n > 2 || p.zuschauer) return; const alt = p.tr, neu = this.schleicher().length < 4 && n === 1 ? 0 : n; if (alt === neu) { p.trFest = true; return; } const war = p.spawn ? { x: p.x, z: p.z } : null; p.tr = neu; p.trFest = true; if (!op.sp[neu]) { if (war) op.sp[neu] = this.opAbstand(neu, Math.hypot(war.x, war.z), Math.atan2(war.z, war.x)); else p.spawn = false; } if (alt != null && !this.schleicher().some(q => q.tr === alt && !q.bot) && !op.sp[alt]) this.opBotStart(alt); if (alt != null) this.opStellen(alt); this.opStellen(neu); break; }
+      case 'perk': { const k = String(m.k); if (!sn || !vor || !PERKS.includes(k)) return; const i = op.pk.indexOf(k); if (i >= 0) { op.pk.splice(i, 1); if (k === 'melder') op.me = []; if (k === 'sperre') op.sq = null; } else if (op.pk.length < 2) { op.pk.push(k); if (k === 'sperre' && op.sq == null) op.sq = Math.floor(this.Z() * 4); } this.opLande(); break; }
+      case 'sperre': if (sn && vor && op.pk.includes('sperre')) { op.sq = (m.q | 0) & 3; this.opLande(); } break;
+      case 'melder': { const x = +m.x, z = +m.z, r = Math.hypot(x, z); if (!sn || !vor || !op.pk.includes('melder') || !isFinite(r)) return; { const i = op.me.findIndex(q => Math.hypot(q.x - x, q.z - z) < 8); if (i >= 0) { op.me.splice(i, 1); this.sende(id, { t: 'mineWeg' }); break; } } if (op.me.length >= 3) op.me.shift(); const rr = klemme(r, OP.RW + 6, K.R - 3), f = rr / (r || 1); op.me.push({ x: x * f, z: z * f, t: 0, auf: false }); this.sende(id, { t: 'opOk' }); break; }
+      case 'bereit': if (!vor) break; if (sn) { op.snBereit = true; if (!this.schleicher().some(q => !q.bot) && this.t > 8) this.t = 8; } else if (!p.zuschauer) p.bereit = !p.bereit; break;
       case 'marke': {
         const a = String(m.a), x = +m.x, z = +m.z, r = Math.hypot(x, z); if (sn || p.zuschauer || !isFinite(r) || r > K.R) return;
         if (a === 'ant') {
@@ -480,7 +485,7 @@ Object.assign(Partie.prototype, {
       me: op.me.filter(m => sn || m.auf).map(m => [r1(m.x), r1(m.z)]),
       pk: sn || auf ? op.pk.slice() : [], sq: op.sq == null || (this.phase === 'spawn' && !sn) ? -1 : op.sq,
       vo: op.vo, we: Math.max(0, Math.ceil(op.we)), tr: op.tr, le: op.le, dn: op.dn, wa: op.wa, zg: +Math.max(0, op.zg).toFixed(1), st: op.st ? 1 : 0,
-      mk: sn ? [] : op.mk.map(m => [m.a, r1(m.x), r1(m.z)]), rs: sn || auf ? r1(op.rs) : 0, lz: op.lz ? [r1(op.lz.x), r1(op.lz.z)] : null, of: this.opOffen() ? 1 : 0, ts: sn ? [] : (op.sp || []).map(q => q ? [r1(q.x), r1(q.z)] : null), gb: op.gradBekannt ? 1 : 0,
+      mk: sn ? [] : op.mk.map(m => [m.a, r1(m.x), r1(m.z)]), rs: sn || auf ? r1(op.rs) : 0, bi: fuer && this.sp.get(fuer) && (sn ? op.snBereit : this.sp.get(fuer).bereit) ? 1 : 0, bn: this.schleicher().filter(q => !q.bot && q.bereit).length, bm: this.schleicher().filter(q => !q.bot).length, lz: op.lz ? [r1(op.lz.x), r1(op.lz.z)] : null, of: this.opOffen() ? 1 : 0, ts: sn ? [] : (op.sp || []).map(q => q ? [r1(q.x), r1(q.z)] : null), gb: op.gradBekannt ? 1 : 0,
     };
     b.op.hk = [op.hack.licht, op.hack.funk, op.hack.ortung, op.hackP.licht, op.hackP.funk, op.hackP.ortung].map(v => Math.max(0, Math.ceil(v)));
     if (this.opBild2) this.opBild2(b, fuer);
@@ -499,7 +504,7 @@ export function sauberOp(o, mehr) {
     ra: liste(o.ra, 24, q => [z(q[0]), z(q[1]), z(q[2], 0, 0, 99)]), me: liste(o.me, 3, q => [z(q[0]), z(q[1])]),
     pk: Array.isArray(o.pk) ? o.pk.filter(k => PERKS.includes(k)).slice(0, 2) : [], sq: Math.round(z(o.sq, -1, -1, 3)),
     vo: Math.round(z(o.vo, 0, 0, 99)), we: Math.round(z(o.we, 0, 0, 99)), tr: Math.round(z(o.tr, 0, 0, 999)), le: Math.round(z(o.le, 0, 0, 99)), dn: Math.round(z(o.dn, 0, 0, 99)), wa: Math.round(z(o.wa, 0, 0, 9)), zg: z(o.zg, 0, 0, 30), st: o.st ? 1 : 0,
-    mk: liste(o.mk, 14, q => [['mine', 'blick', 'weg', 'sammel'].includes(q[0]) ? q[0] : 'weg', z(q[1]), z(q[2])]), rs: z(o.rs, 0, 0, 999), lz: Array.isArray(o.lz) ? [z(o.lz[0]), z(o.lz[1])] : null, of: o.of ? 1 : 0, ts: Array.isArray(o.ts) ? o.ts.slice(0, 3).map(q => Array.isArray(q) ? [z(q[0]), z(q[1])] : null) : [], gb: o.gb ? 1 : 0,
+    mk: liste(o.mk, 14, q => [['mine', 'blick', 'weg', 'sammel'].includes(q[0]) ? q[0] : 'weg', z(q[1]), z(q[2])]), rs: z(o.rs, 0, 0, 999), bi: o.bi ? 1 : 0, bn: z(o.bn, 0, 0, 24), bm: z(o.bm, 0, 0, 24), lz: Array.isArray(o.lz) ? [z(o.lz[0]), z(o.lz[1])] : null, of: o.of ? 1 : 0, ts: Array.isArray(o.ts) ? o.ts.slice(0, 3).map(q => Array.isArray(q) ? [z(q[0]), z(q[1])] : null) : [], gb: o.gb ? 1 : 0,
     hk: Array.isArray(o.hk) ? [0, 1, 2, 3, 4, 5].map(i => Math.round(z(o.hk[i], 0, 0, 999))) : [0, 0, 0, 0, 0, 0],
   };
   return mehr ? mehr(o, n) : n;

@@ -28,6 +28,10 @@ Version 0.35.1 (prototype)
 
 The sniper wins by finding everyone, or when nobody has reached the tower after 8 rounds.
 
+## Progression and lobby
+
+Every finished match gives XP (40 plus 10 per point) and levels up through 21 ranks from Private to General (stored locally). Lobby codes are MGRS-style grid coordinates such as `32U NB 48 21`. Anyone can volunteer as sniper; the draw is among the volunteers and the previous sniper sits out. In Operation the three squads use three landing points 120° apart (random every match); tapping a landing point picks the squad, and squads fast-rope from the transport helicopter. Until the squads are dropped the sniper can pick up and re-place mines, watched areas, sensors and spotlights.
+
 ## Third mode: Spotter (co-op)
 
 Two players share the tower against bot squads (same flow as Operation, without mortar, patrols and helicopter). The sniper no longer gets automatic highlights and has to dial **elevation** and **windage** clicks on the scope (arrow keys); bullets drop and drift with the wind. The spotter looks through binoculars, marks targets (fire button) and reads range, wind and the firing solution to the sniper, then calls corrections from the last impact. Without a second human a radio spotter calls targets and the sniper sees the solution himself. Game-scale ballistics: 1 click = 1 mrad, muzzle velocity depends on the rifle.

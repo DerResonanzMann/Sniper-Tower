@@ -338,6 +338,21 @@ ul.liste li{border-color:var(--linie)}
 #lHost[hidden],#lStartReihe[hidden],#lOpt[hidden]{display:none !important}
 #lHost{display:grid !important;grid-template-columns:1fr 1fr 1.5fr 1.5fr;gap:6px}#lHost button{font-size:11.5px;letter-spacing:.04em;padding:9px 4px;white-space:nowrap;min-width:0;width:auto}
 #lStartInfo{font:600 11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--leise);text-transform:uppercase;letter-spacing:.06em}
+.rang{margin:8px 0 10px;font:600 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;text-align:left}.rang:empty{display:none}
+.rang .rz{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}.rang .rz b{background:#ffb300;color:#0b0d0e;padding:2px 8px;letter-spacing:.12em;font-size:11px}.rang .rz span{color:#f2f5f6;text-transform:uppercase;font-size:14px;letter-spacing:.1em;font-weight:700}.rang .rz i{font-style:normal;color:#58d68d;font-weight:700}.rang .rz small{margin-left:auto;color:var(--leise);font-size:11px}
+.rang .rb{height:6px;background:#1a2024;border:1px solid #3a4349;margin-top:5px}.rang .rb div{height:100%;background:linear-gradient(90deg,#c98a00,#ffb300)}
+.lAbsZ{display:flex;align-items:flex-end;gap:10px}.lAbsZ h4{flex:1}#lStd{padding:4px 9px;font-size:10.5px;min-width:0;width:auto;margin:0 0 6px;letter-spacing:.06em;clip-path:none}
+#lKopf h2{order:0;margin-right:auto !important}#lKopf #lOeff{order:1}#lKopf #lRaus{order:2}#lKopf #lCodeZeile{order:3;flex:1 1 100%}#lCodeZeile #lCodeKopie{margin-left:auto !important}
+@media (max-width:640px){#lKopf h2{flex:1 1 100%;font-size:15px !important}#lKopf #lOeff,#lKopf #lRaus{flex:1 1 0}#lCodeZeile #lCodeKopie{margin-left:0 !important}#lCodeZeile button{flex:1 1 0}#lCodeZeile small{flex:0 0 auto}}
+#lobby .lAbs{margin-top:20px}#lobby #lSpalten>div>.lAbs:first-child,#lobby #lSpalten>div>.lAbsZ:first-child .lAbs{margin-top:6px}
+#lRolleText{margin:6px 0 0;font-size:11.5px;color:var(--leise);line-height:1.4}#lRolleText b{color:var(--text)}#lRolle button{padding:9px 10px;font-size:12.5px}
+#lListe small .sw{font:700 9.5px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#0b0d0e;background:#ff9d5c;padding:1px 5px;margin-right:6px}
+#lStartReihe{background:#0b0d0f !important;border:1px solid #ffb300;border-left-width:4px;padding:8px 10px !important;box-shadow:0 -10px 18px #0b0d0f}
+@media (pointer:coarse) and (max-width:940px){#menue,#lobby,#ende,#server{zoom:.82}#neuBox .karte{zoom:.86}#lModus button{padding:8px 10px}#lobby .opt{padding-top:3px;padding-bottom:3px}}
+@media (max-width:640px){#lCodeZeile b{flex:1 1 50%}#lCodeZeile button{flex:1 1 40% !important;white-space:nowrap}}
+#lListe small .sw{white-space:nowrap}
+#lCodeZeile b{letter-spacing:.1em !important;white-space:nowrap}
+#lStartInfo.rot{color:#ff5a4d;font-weight:700;border-left:3px solid #e5372b;padding-left:9px}
 #lStart{font-size:20px;padding:16px 34px;min-width:min(320px,100%)}
 #lListe{max-height:46vh;overflow-y:auto}
 @media (min-width:900px), (orientation:landscape) and (min-width:560px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:calc(60vh / var(--z,1)) !important}#lobby #lListe li{padding:5px 8px}}
@@ -402,6 +417,13 @@ ul.liste li{border-color:var(--linie)}
 #spHud .kn{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:3px;pointer-events:auto}#spHud .kn button{font:700 11px ui-monospace,Menlo,monospace;padding:7px 4px;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;min-width:0;width:auto;letter-spacing:.03em}
 #spHud .h{background:rgba(9,12,14,.7);padding:4px 8px;margin-top:3px;color:#aab7bd;font-weight:500;font-size:10.5px;line-height:1.35;letter-spacing:0}
 @media (pointer:coarse){#spHud{width:190px;font-size:9.5px}#spHud .z.gross{font-size:12px}#spHud .h{display:none}}
+#neuKn{zoom:var(--z,1);position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 84px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
+#neuKn.frisch{border-color:#ffb300;color:#ffb300}#neuKn.frisch::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb300;margin-left:7px;vertical-align:1px}
+#neuBox{position:fixed;inset:0;z-index:40;background:rgba(4,6,7,.82);display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}#neuBox[hidden]{display:none}
+#neuBox .karte{zoom:var(--z,1);width:min(620px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px}#neuBox h2{margin:0;letter-spacing:.16em;font-size:17px}
+#neuBox .liste{overflow:auto;-webkit-overflow-scrolling:touch;min-height:0;padding-right:6px}#neuBox section{border-left:3px solid #56626a;padding:2px 0 2px 12px;margin:0 0 12px}#neuBox section:first-child{border-left-color:#ffb300}
+#neuBox h3{margin:0 0 4px;font-size:13px;letter-spacing:.06em;text-transform:uppercase}#neuBox h3 b{color:#ffb300;margin-right:6px}#neuBox ul{margin:0;padding-left:16px}#neuBox li{font-size:13px;line-height:1.45;color:#c7d1d6;margin:2px 0}
+@media (orientation:landscape) and (max-height:620px){#neuKn{top:auto !important;bottom:max(8px,env(safe-area-inset-bottom));right:auto !important;left:max(10px,env(safe-area-inset-left))}}
 #scharf{zoom:var(--z,1);position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 46px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
 @media (pointer:coarse){#lStart{min-width:0;font-size:15px;padding:11px 18px}#lStartInfo{flex:1;min-width:0;font-size:10.5px}}
 @media (orientation:landscape) and (max-height:560px){#lobby{padding:10px 14px}#lobby .karte{max-width:none;padding:10px 14px}}
@@ -443,10 +465,11 @@ ul.liste li{border-color:var(--linie)}
     <h1>Sniper <span>Tower</span></h1>
     <p id="mUnter"></p>
     <input id="name" maxlength="22" autocomplete="off">
-    <input id="code" maxlength="8" autocomplete="off" style="font-size:14px;padding:9px 14px;margin-top:0;text-transform:uppercase">
+    <input id="code" maxlength="16" autocomplete="off" style="font-size:14px;padding:9px 14px;margin-top:0;text-transform:uppercase">
     <button id="spielen" class="gross"></button>
     <div class="reihe" style="margin-top:8px"><button id="mServer" class="zweit voll"></button></div>
     <p id="mPunkte"></p>
+    <div id="mRang" class="rang"></div>
     <p id="mStatus"></p>
     <div class="tasten" id="mTasten"></div>
   </div>
@@ -454,7 +477,7 @@ ul.liste li{border-color:var(--linie)}
 
 <div id="lobby" class="schicht" hidden>
   <div class="karte lNeu">
-    <div id="lKopf"><h2 id="lTitel"></h2><div id="lCodeZeile"><small id="lCodeText"></small><b id="lCode"></b><button id="lCodeKopie" class="zweit"></button></div><button id="lKopie" class="zweit"></button><button id="lOeff" class="zweit"></button><button id="lRaus" class="zweit"></button></div>
+    <div id="lKopf"><h2 id="lTitel"></h2><div id="lCodeZeile"><small id="lCodeText"></small><b id="lCode"></b><button id="lCodeKopie" class="zweit"></button><button id="lKopie" class="zweit"></button></div><button id="lOeff" class="zweit"></button><button id="lRaus" class="zweit"></button></div>
     <p id="lText"></p>
     <div id="lSpalten">
       <div id="lLinks">
@@ -463,12 +486,13 @@ ul.liste li{border-color:var(--linie)}
         <h4 class="lAbs" data-de="2 · Karte, Wetter, Uhrzeit" data-en="2 · Map, weather, time"></h4>
         <div id="lWahl"><label><span id="lKarteL"></span><select id="lKarteS"></select></label><label><span id="lWetterL"></span><select id="lWetterS"></select></label><label><span id="lZeitL"></span><select id="lZeitS"></select></label></div>
         <p id="lKartenText"></p>
-        <h4 class="lAbs" data-de="3 · Regeln" data-en="3 · Rules"></h4>
+        <div class="lAbsZ"><h4 class="lAbs" data-de="3 · Regeln" data-en="3 · Rules"></h4><button id="lStd" class="zweit"></button></div>
         <div id="lOpt"></div>
-        <h4 class="lAbs" data-de="4 · Deine Rolle" data-en="4 · Your role"></h4>
-        <div class="reihe"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
       </div>
       <div id="lRechts">
+        <h4 class="lAbs" data-de="Deine Rolle" data-en="Your role"></h4>
+        <div class="reihe" id="lRolle"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
+        <p id="lRolleText"></p>
         <h4 class="lAbs" data-de="Spieler" data-en="Players"></h4>
         <ul class="liste" id="lListe"></ul>
         <h4 class="lAbs" id="lBotsTitel" data-de="Bots" data-en="Bots"></h4>
@@ -485,6 +509,7 @@ ul.liste li{border-color:var(--linie)}
   <div class="karte">
     <h2 id="eTitel"></h2>
     <p id="eText"></p>
+    <div id="eRang" class="rang"></div>
     <div id="eVerlauf" hidden><h4 class="lAbs" id="eVerlaufTitel"></h4><canvas id="eVerlaufCv" width="720" height="720"></canvas><div class="reihe" style="align-items:center;gap:10px;margin-top:6px"><button id="eVerlaufKnopf" class="zweit" style="width:56px;min-width:56px">▶</button><input id="eVerlaufRegler" type="range" min="0" max="10" value="0" style="flex:1"></div></div>
     <table id="eTab"></table>
     <div class="reihe" id="eHost">
@@ -499,7 +524,7 @@ ul.liste li{border-color:var(--linie)}
   <div class="karte">
     <h2 id="vTitel"></h2>
     <p id="vText"></p>
-    <div class="reihe" id="vCodeZeile"><input id="vCode" maxlength="8" autocomplete="off" style="text-transform:uppercase;margin:0;flex:1;min-width:0"><button id="vBeitritt" class="zweit"></button></div>
+    <div class="reihe" id="vCodeZeile"><input id="vCode" maxlength="16" autocomplete="off" style="text-transform:uppercase;margin:0;flex:1;min-width:0"><button id="vBeitritt" class="zweit"></button></div>
     <ul class="liste" id="vListe"></ul>
     <div class="reihe"><button id="vZurueck" class="zweit">←</button><button id="vNeu" class="zweit voll"></button><button id="vEigen" class="voll"></button></div>
   </div>
@@ -520,7 +545,9 @@ ul.liste li{border-color:var(--linie)}
 <div id="ausrMenu" hidden><button id="mSpind" class="zweit"></button><button id="mWaffe" class="zweit"></button></div>
 <button id="sprache" class="zweit">EN</button>
 <button id="scharf" class="zweit"></button>
+<button id="neuKn" class="zweit"></button>
+<div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.42.0"></script>
+<script type="module" src="./spiel.js?v=0.43.0"></script>
 </body>
 </html>

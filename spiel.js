@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.42.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.42.0';
-import { ton } from './ton.js?v=0.42.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.42.0';
-import { sauberOp2 } from './einsatz2.js?v=0.42.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.42.0';
-import { baueOpUI } from './opui.js?v=0.42.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.42.0';
-import { baueVerlauf } from './verlauf.js?v=0.42.0';
-import { veredle } from './natur.js?v=0.42.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.42.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.43.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.43.0';
+import { ton } from './ton.js?v=0.43.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.43.0';
+import { sauberOp2 } from './einsatz2.js?v=0.43.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.43.0';
+import { baueOpUI } from './opui.js?v=0.43.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.43.0';
+import { baueVerlauf } from './verlauf.js?v=0.43.0';
+import { veredle } from './natur.js?v=0.43.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.43.0';
 
-export const VERSION = '0.42.0';
+export const VERSION = '0.43.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -64,6 +64,11 @@ const netz = { conns: new Map(), zumHost: null, code: null, peer: null, kanal: n
 const BC = param.has('bc');
 const figuren = new Map();
 const neueFigur = (seed, look) => { if (aktKarte === 'winter') look = Object.assign({}, look || { d: [] }, { f: 'schnee' }); else if (aktKarte === 'steppe' && (!look || !look.f || look.f === 'wald')) look = Object.assign({}, look || { d: [] }, { f: 'trocken' }); return M.bereit ? baueSkinFigur(seed, look) : baueFigur(seed, look); };
+/* Erfahrung und Dienstgrade: Jede beendete Partie bringt XP (Grundwert plus Punkte), jede Stufe ist ein Rang */
+const RAENGE = [['Schütze', 'Private'], ['Gefreiter', 'Private 1st Class'], ['Obergefreiter', 'Lance Corporal'], ['Hauptgefreiter', 'Corporal'], ['Stabsgefreiter', 'Senior Corporal'], ['Unteroffizier', 'Sergeant'], ['Stabsunteroffizier', 'Staff Sergeant'], ['Feldwebel', 'Sergeant 1st Class'], ['Oberfeldwebel', 'Master Sergeant'], ['Hauptfeldwebel', 'First Sergeant'], ['Stabsfeldwebel', 'Sergeant Major'], ['Leutnant', '2nd Lieutenant'], ['Oberleutnant', '1st Lieutenant'], ['Hauptmann', 'Captain'], ['Major', 'Major'], ['Oberstleutnant', 'Lieutenant Colonel'], ['Oberst', 'Colonel'], ['Brigadegeneral', 'Brigadier General'], ['Generalmajor', 'Major General'], ['Generalleutnant', 'Lieutenant General'], ['General', 'General']];
+const xpAb = n => 60 * (n - 1) * n; // XP, ab denen Stufe n erreicht ist (Stufe 2: 120, Stufe 3: 360 …)
+function rang(xp) { xp = Math.max(0, xp | 0); let n = 1; while (n < RAENGE.length && xp >= xpAb(n + 1)) n++; const max = n >= RAENGE.length, a = xpAb(n), b = max ? a : xpAb(n + 1); return { n, name: W(RAENGE[n - 1][0], RAENGE[n - 1][1]), max, da: xp - a, bis: b - a, f: max ? 1 : (xp - a) / (b - a) }; }
+function rangHtml(plus) { const r = rang(profil.xp); return `<div class="rz"><b>${W('STUFE', 'LEVEL')} ${r.n}</b><span>${esc(r.name)}</span>${plus ? `<i>+${plus} XP</i>` : ''}<small>${r.max ? W('Höchster Rang', 'Top rank') : r.da + ' / ' + r.bis + ' XP'}</small></div><div class="rb"><div style="width:${Math.round(r.f * 100)}%"></div></div>`; }
 const istSpotter = () => !!Z && !!Z.sx && Z.sx.sp === ich && Z.phase !== 'ende' && Z.phase !== 'lobby'; // Koop „Spotter": sitzt mit im Turm, sieht durchs Fernglas, markiert statt zu schießen
 const istSniper = () => !!Z && (Z.sniper === ich || istSpotter());
 const meinSp = () => Z ? Z.sp.find(p => p.id === ich) : null;
@@ -72,7 +77,10 @@ const zNr = z => K.GR.length + 2 - z; // angezeigte Zonennummer: 1 = ganz außen
 const nameVon = id => { const p = Z && Z.sp.find(q => q.id === id); return p ? p.n : '?'; };
 
 // ---------------------------------------------------------------- Netz
-function neuerCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+/* Lobby-Code als Koordinate im Meldegitter (MGRS): zwei Buchstaben für das 100-km-Quadrat, vier Ziffern für Rechts- und Hochwert. Angezeigt mit Zonenfeld davor: „32U NB 48 21" */
+function neuerCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ', z = () => Math.floor(Math.random() * 10); return a[Math.floor(Math.random() * 24)] + a[Math.floor(Math.random() * 24)] + z() + z() + z() + z(); }
+const codeText = c => /^[A-Z]{2}\d{4}$/.test(c || '') ? '32U ' + c.slice(0, 2) + ' ' + c.slice(2, 4) + ' ' + c.slice(4) : (c || '');
+const codeRein = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^\d{2}[C-X](?=[A-Z]{2}\d{4}$)/, '').slice(0, 8);
 const sicher = (c, m) => { try { c.send(m); } catch (e) { } };
 function vomHost(id, m) {
   if (id == null) { verlauf.ereignis(m); empfang(m); for (const c of netz.conns.values()) sicher(c, m); }
@@ -220,6 +228,8 @@ function empfang(m) {
     case 'spuren': G.setzeSpuren(Array.isArray(m.l) ? m.l.slice(-1500).filter(s => Array.isArray(s) && isFinite(s[0]) && isFinite(s[1])) : []); break;
     case 'mineOk': if (!opLauf()) { profil.minen = Math.max(0, (profil.minen || 0) - 1); sichere(); } ton.klick(); break;
     case 'mineNein': ton.piep(240, .12); break;
+    case 'mineWeg': ton.piep(520, .05); break;
+    case 'vollNein': ton.piep(240, .12); hinweis(m.k === 'gebiet' ? W('Beide Gebiete sind gesetzt. Tipp in ein Gebiet, um es aufzuheben – dann neu setzen.', 'Both areas are set. Tap inside one to remove it, then place it again.') : W('Alle Minen liegen. Tipp auf eine Mine, um sie aufzunehmen – dann neu legen.', 'All mines are placed. Tap a mine to pick it up, then place it again.'), 3.5); break;
     case 'mineBumm': { G.trefferEffekt([m.x, hoehe(m.x, m.z) + .3, m.z]); ton.einschlag(0); ton.schuss(0, .6); const f = figuren.get(m.id); if (f) f.totT = S.zeit; if (m.id === ich) { fx('tod'); banner(W('MINE', 'MINE'), W('Du bist raus', 'You are out')); } else if (sn) { fx('treffer'); banner(W('MINE', 'MINE'), nameVon(m.id) + ' · +3'); } else hinweis(nameVon(m.id) + W(' ist auf eine Mine gekrochen.', ' crawled onto a mine.'), 3.5); break; }
     case 'lichtOk': ton.klick(); hinweis(W('Scheinwerfer gesetzt.', 'Spotlight placed.'), 2); break;
     case 'gebietNein': hinweis(W('Das zweite Gebiet muss neben dem ersten liegen, nicht darauf. Tipp an eine andere Stelle.', 'The second area must not sit on top of the first. Tap somewhere else.'), 3); break;
@@ -232,7 +242,8 @@ function empfang(m) {
     case 'rolle': { const f = figuren.get(m.id); if (f) { f.rollT = S.zeit; f.rollD = m.d; } if (m.id === ich) { S.x = m.x; S.z = m.z; ton.raschel(.9); } break; }
     case 'laerm': S.laerm.push({ w: m.w, s: m.s, t: S.zeit, r: m.r }); if (Z && Z.phase === 'sniper') schallZeigen([S.laerm[S.laerm.length - 1]]); if (m.s === 2) ton.knack(1); else ton.raschel(1); break;
     case 'knack': if (m.s === 2) { ton.knack(.7); hinweis(W('Ein Ast knackt! Der Sniper hört die Richtung.', 'A branch snaps! The sniper hears the direction.'), 2.2); } else ton.raschel(.6); break;
-    case 'gebiet': if (!sn) { G.setzeSektor(m.w, false, m.w2, m.w3 == null ? null : zahl(m.w3, 0, -7, 7), m.w4 == null ? null : zahl(m.w4, 0, -7, 7)); ton.alarm(); hinweis(W('Überwachtes Gebiet! Wer am Ende noch drin ist, wird aufgeklärt.', 'Watched area! Anyone still inside at the end gets exposed.'), 4); } break;
+    case 'gebiet': if (m.weg) { if (!sn) G.setzeSektor(m.w == null ? null : zahl(m.w, 0, -7, 7), false, m.w2 == null ? null : zahl(m.w2, 0, -7, 7), m.w3 == null ? null : zahl(m.w3, 0, -7, 7), m.w4 == null ? null : zahl(m.w4, 0, -7, 7)); else ton.piep(520, .05); break; }
+      if (!sn) { G.setzeSektor(m.w, false, m.w2, m.w3 == null ? null : zahl(m.w3, 0, -7, 7), m.w4 == null ? null : zahl(m.w4, 0, -7, 7)); ton.alarm(); hinweis(W('Überwachtes Gebiet! Wer am Ende noch drin ist, wird aufgeklärt.', 'Watched area! Anyone still inside at the end gets exposed.'), 4); } break;
     case 'aufgeklaert': ton.alarm(); hinweis(W('AUFGEKLÄRT! Steh auf und sprinte aus dem Gebiet!', 'EXPOSED! Get up and sprint out of the area!'), 5); break;
     case 'entkommen': S.h = 0; hinweis(W('Entkommen. Du liegst wieder still.', 'Escaped. You are lying still again.'), 2.5); break;
     case 'warnung': S.warn = true; ton.alarm(); hinweis(sn ? W('WARNUNG: Ein Schleicher ist in der letzten Zone!', 'WARNING: a sneaker is in the last zone!') : nameVon(m.id) + W(' ist in der letzten Zone. Der Sniper hat gleich nur 10 Sekunden.', ' is in the last zone. The sniper will only get 10 seconds.'), 4); break;
@@ -328,34 +339,35 @@ function phaseWechsel(alt) {
 function schirm(n) {
   S.schirm = n;
   for (const id of ['menue', 'lobby', 'ende', 'laden', 'server']) zeig($(id), n === id);
-  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue'); zeig($('ausr'), n === 'menue' || n === 'lobby'); zeig($('ausrMenu'), false);
+  zeig($('hud'), n === 'spiel'); zeig($('sprache'), n === 'menue'); zeig($('scharf'), n === 'menue'); zeig($('neuKn'), n === 'menue'); if (n !== 'menue') zeig($('neuBox'), false); zeig($('ausr'), n === 'menue' || n === 'lobby'); zeig($('ausrMenu'), false);
   if (n !== 'spiel') { zeig($('blind'), false); G.setzeFlare(0, 1); if (document.pointerLockElement) document.exitPointerLock(); }
-  if (n === 'menue') txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte);
+  if (n === 'menue') { txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte); $('mRang').innerHTML = rangHtml(0); }
 }
 function hinweis(s, sek = 2.5) { S.hinweisT = sek; txt($('hinweis'), s); zeig($('hinweis'), true); }
 function texte() {
-  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
+  document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); txt($('neuKn'), W('Was ist neu', "What's new")); $('neuKn').classList.toggle('frisch', speicher.get('st_neu') !== NEUES[0][0]); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
   txt($('mUnter'), W('Ein Schütze im Turm. Alle anderen kriechen im Ghillie-Suit durch den Wald. Wer gesehen wird, ist raus.', 'One shooter in the tower. Everyone else crawls through the forest in a ghillie suit. Get spotted and you are out.'));
-  $('name').placeholder = W('Dein Name', 'Your name'); $('code').placeholder = W('Lobby-Code (nur zum Beitreten)', 'Lobby code (only to join)');
+  $('name').placeholder = W('Dein Name', 'Your name'); $('code').placeholder = W('Koordinaten der Lobby (nur zum Beitreten)', 'Lobby grid (only to join)');
   txt($('spielen'), $('code').value.trim() ? W('Beitreten', 'Join') : W('Spielen', 'Play'));
   txt($('mServer'), W('Server-Browser', 'Server browser'));
   for (const id of ['mSpind', 'lSpind']) txt($(id), W('Spind', 'Locker'));
   for (const id of ['mWaffe', 'lWaffe']) txt($(id), W('Waffentisch', 'Weapon table'));
-  txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte);
+  txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte); $('mRang').innerHTML = rangHtml(0);
   $('mTasten').innerHTML = W(
     '<b>Schleicher:</b> WASD kriechen · Maus umsehen · <b>Shift</b> schneller kriechen (lauter, hinterlässt eine Spur) · <b>Enter</b> fertig<br><b>Sniper:</b> Maus zielen · Linksklick schießen · Mausrad oder <b>Q</b> zoomen<br><b>Controller:</b> Sticks, RB schneller, RT schießen, LT zoomen, Start fertig',
     '<b>Sneaker:</b> WASD crawl · mouse look · <b>Shift</b> crawl faster (louder, leaves a trail) · <b>Enter</b> ready<br><b>Sniper:</b> mouse aim · left click fire · wheel or <b>Q</b> zoom<br><b>Controller:</b> sticks, RB faster, RT fire, LT zoom, Start ready');
-  txt($('lKopie'), W('Link kopieren', 'Copy link')); txt($('ausr'), W('Ausrüstung', 'Gear')); txt($('vBeitritt'), W('Beitreten', 'Join')); $('vCode').placeholder = W('Lobby-Code eingeben', 'Enter lobby code'); txt($('lStart'), W('Einsatz starten', 'Start mission'));
+  txt($('lKopie'), W('Link kopieren', 'Copy link')); txt($('ausr'), W('Ausrüstung', 'Gear')); txt($('vBeitritt'), W('Beitreten', 'Join')); $('vCode').placeholder = W('Koordinaten eingeben, z. B. 32U NB 48 21', 'Enter grid, e.g. 32U NB 48 21'); txt($('lStart'), W('Einsatz starten', 'Start mission'));
   txt($('eWeiter'), W('Nächster Einsatz', 'Next mission')); txt($('sZurueck'), W('Fertig', 'Done'));
   knopfKey = ''; if (Z && Z.phase === 'lobby') lobbyNeu(); if (Z && Z.phase === 'ende') endeNeu(); if (S.schirm === 'laden') ladenNeu();
 }
 const einladung = () => location.origin + location.pathname + '?r=' + netz.code + (BC ? '&bc=1' : '');
 function lobbyNeu() {
   if (!Z) return;
-  txt($('lTitel'), 'Lobby ' + (netz.code || ''));
-  txt($('lText'), istHost ? (netz.fehler ? W('Online-Lobby nicht erreichbar. Du kannst trotzdem gegen Bots spielen.', 'Online lobby unavailable. You can still play against bots.') : netz.online ? W('Schick den Link an deine Mitspieler. Der Sniper wird ausgelost, mit Sniper-Losen steigt deine Chance.', 'Send the link to your friends. The sniper is drawn at random.') : W('Lobby wird geöffnet …', 'Opening lobby …')) : W('Der Host startet die Partie. Der Sniper wird ausgelost, mit Sniper-Losen steigt deine Chance.', 'The host starts the match. The sniper is drawn at random.'));
-  txt($('lLink'), einladung()); zeig($('lLink'), istHost && netz.online); txt($('lCode'), netz.code || ''); txt($('lCodeText'), W('LOBBY-CODE', 'LOBBY CODE')); if (!$('lCodeKopie')._s || /^(Code|Copy)/.test($('lCodeKopie')._s)) txt($('lCodeKopie'), W('Code kopieren', 'Copy code')); zeig($('lCodeZeile'), netz.online && !!netz.code); zeig($('lKopie'), istHost && netz.online); if (!istHost) txt($('lTitel'), 'Lobby ' + netz.code);
-  const html = Array.from({ length: optJetzt().pl }, (_, i) => { const p = Z.sp[i]; return p ? `<li class="${p.id === ich ? 'ich' : ''}${p.b ? ' bot' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(p.n)}</span><small>${p.lo ? '★'.repeat(Math.min(3, p.lo)) + ' ' : p.ws ? '◎ ' : ''}${p.b ? 'BOT' : p.id === ich ? W('DU', 'YOU') : W('SPIELER', 'PLAYER')} · ${p.p}</small></li>` : `<li class="leer"><i>${String(i + 1).padStart(2, '0')}</i><span>${W('frei', 'open')}</span><small>—</small></li>`; }).join(''); // immer zwölf Plätze: die Karte ändert ihre Größe nicht, wenn jemand dazukommt
+  { if (S.dtgCode !== netz.code) { S.dtgCode = netz.code; const d = new Date(), zz = n => String(n).padStart(2, '0'); S.dtgT = [zz(d.getUTCDate()) + zz(d.getUTCHours()) + zz(d.getUTCMinutes()) + 'Z', d.getUTCMonth(), zz(d.getUTCFullYear() % 100)]; } // Datum-Zeit-Gruppe wie im Funkverkehr: Tag, Uhrzeit (Zulu), Monat, Jahr
+    const mon = W('JAN FEB MRZ APR MAI JUN JUL AUG SEP OKT NOV DEZ', 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC').split(' '); txt($('lTitel'), W('Bereitstellung', 'Staging') + ' · ' + S.dtgT[0] + ' ' + mon[S.dtgT[1]] + ' ' + S.dtgT[2]); $('lTitel').title = W('Datum-Zeit-Gruppe: Tag, Uhrzeit in Weltzeit (Zulu), Monat, Jahr – der Zeitpunkt, an dem diese Lobby eröffnet wurde.', 'Date-time group: day, time in UTC (Zulu), month, year – when this lobby was opened.'); txt($('lStd'), W('↺ Standard', '↺ Defaults')); zeig($('lStd'), istHost); }
+  txt($('lText'), istHost ? (netz.fehler ? W('Online-Lobby nicht erreichbar. Du kannst trotzdem gegen Bots spielen.', 'Online lobby unavailable. You can still play against bots.') : netz.online ? W('Schick Koordinaten oder Link an deine Mitspieler. Wer Sniper sein will, meldet sich rechts unter „Deine Rolle“.', 'Send the link to your friends. The sniper is drawn at random.') : W('Lobby wird geöffnet …', 'Opening lobby …')) : W('Der Host startet die Partie. Wer Sniper sein will, meldet sich rechts unter „Deine Rolle“.', 'The host starts the match. The sniper is drawn at random.'));
+  txt($('lLink'), einladung()); zeig($('lLink'), istHost && netz.online); txt($('lCode'), codeText(netz.code)); txt($('lCodeText'), W('KOORDINATEN', 'GRID')); if (!$('lCodeKopie')._s || /^(Kopieren|Copy)$/.test($('lCodeKopie')._s)) txt($('lCodeKopie'), W('Kopieren', 'Copy')); zeig($('lCodeZeile'), netz.online && !!netz.code); zeig($('lKopie'), istHost && netz.online);
+  const html = Array.from({ length: optJetzt().pl }, (_, i) => { const p = Z.sp[i]; return p ? `<li class="${p.id === ich ? 'ich' : ''}${p.b ? ' bot' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><span>${esc(p.n)}</span><small>${p.ws && !p.b ? `<b class="sw">◎ SNIPER</b>` : ''}${p.b ? 'BOT' : p.id === ich ? W('DU', 'YOU') : W('SPIELER', 'PLAYER')} · ${p.p}</small></li>` : `<li class="leer"><i>${String(i + 1).padStart(2, '0')}</i><span>${W('frei', 'open')}</span><small>—</small></li>`; }).join(''); // immer zwölf Plätze: die Karte ändert ihre Größe nicht, wenn jemand dazukommt
   if ($('lListe')._h !== html) { $('lListe')._h = html; $('lListe').innerHTML = html; }
   { const namen = KARTEN_NAMEN(), ich2 = Z.sp.find(p => p.id === ich), html2 = KARTEN.map(k => `<button data-k="${k}" class="zweit ${ich2 && ich2.vk === k ? 'an' : ''}">${namen[k]}<small>${Z.sp.filter(p => p.vk === k).length} ${W('Stimmen', 'votes')}${(Z.ka || 'wald') === k ? ' · ✓' : ''}</small></button>`).join(''); if ($('lKarten')._h !== html2) { $('lKarten')._h = html2; $('lKarten').innerHTML = html2; } txt($('lKartenText'), W('Karte: Jeder stimmt ab, bei Gleichstand entscheidet der Zufall. ✓ = aktuell vorn.', 'Map: everyone votes, a tie is decided at random. ✓ = currently leading.')); const ks = $('lKarteS'), ko = `<option value="">${W('Abstimmen …', 'Vote …')}</option>` + KARTEN.map(k => `<option value="${k}">${namen[k]} (${Z.sp.filter(p => p.vk === k).length})${(Z.ka || 'wald') === k ? ' ✓' : ''}</option>`).join(''); if (document.activeElement !== ks) { if (ks._h !== ko) { ks._h = ko; ks.innerHTML = ko; } ks.value = ich2 && ich2.vk ? ich2.vk : ''; } txt($('lKarteL'), W('Karte', 'Map')); txt($('lWetterL'), W('Wetter', 'Weather')); txt($('lZeitL'), W('Uhrzeit', 'Time')); }
   zeig($('lHost'), istHost); istHostAkt = istHost;
@@ -364,11 +376,12 @@ function lobbyNeu() {
   zeig($('lWarte'), !istHost); txt($('lWarte'), W('Warte auf den Host …', 'Waiting for the host …'));
   zeig($('lOeff'), istHost && netz.online && !BC); txt($('lOeff'), netz.oeffentlich ? W('Öffentlich: an', 'Public: on') : W('Öffentlich: aus', 'Public: off')); $('lOeff').classList.toggle('an', netz.oeffentlich);
   const me = Z.sp.find(p => p.id === ich), will = !!(me && me.ws), allein = Z.sp.filter(p => !p.b).length === 1, lose = me ? me.lo || 0 : 0;
-  txt($('lSniper'), allein ? (will ? W('Ich bin der Sniper: an', 'I am the sniper: on') : W('Ich bin der Sniper: aus', 'I am the sniper: off')) : lose >= 3 ? W('Sniper-Lose: 3/3', 'Sniper tickets: 3/3') : W('Sniper-Los kaufen · 3 Punkte', 'Buy sniper ticket · 3 pts') + ' (' + lose + '/3)'); $('lSniper').classList.toggle('an', allein ? will : lose > 0);
+  txt($('lSniper'), will ? W('Ich will Sniper sein: AN', 'I want to be sniper: ON') : W('Ich will Sniper sein: AUS', 'I want to be sniper: OFF')); $('lSniper').classList.toggle('an', will);
+  { const wl = Z.sp.filter(p => !p.b && p.ws), nam = wl.map(p => esc(p.n)).join(', '); $('lRolleText').innerHTML = allein ? (will ? W('Du bist in der nächsten Partie der Sniper.', 'You are the sniper in the next match.') : W('Der Sniper wird ausgelost (auch Bots).', 'The sniper is drawn at random (bots included).')) : wl.length ? W('Ausgelost wird unter: ', 'Drawn from: ') + '<b>' + nam + '</b>' + (wl.length > 1 ? W('. Wer zuletzt Sniper war, setzt eine Partie aus.', '. Whoever was sniper last sits one match out.') : '') : W('Niemand hat sich gemeldet: Der Sniper wird unter allen ausgelost.', 'Nobody volunteered: the sniper is drawn from everyone.'); }
   { const mx = optJetzt().mi; txt($('lMine'), (profil.minen || 0) >= mx ? W('Minen: ', 'Mines: ') + Math.min(profil.minen || 0, mx) + '/' + mx : W('Mine kaufen · 5 Punkte', 'Buy mine · 5 pts') + ' (' + (profil.minen || 0) + '/' + mx + ')'); } $('lMine').classList.toggle('an', (profil.minen || 0) > 0); $('lMine').title = W('Als Sniper legst du Minen zu Beginn auf der Karte ab. Wer darüber kriecht, ist raus.', 'As sniper you place mines on the map at the start. Whoever crawls over one is out.');
   $('lSniper').title = W('Jedes Los erhöht deine Chance, als Sniper ausgelost zu werden. Du hast ', 'Each ticket raises your chance to be drawn as sniper. You have ') + profil.punkte + W(' Punkte.', ' points.');
   { const extra = Math.max(0, Math.min(3, Z.sp.length - 4)); if (extra) txt($('lKartenText'), W('Karte wählen (Gleichstand: Zufall). ', 'Vote for a map (tie: random). ') + Z.sp.length + W(' Spieler: ', ' players: ') + (3 + extra) + W(' Ringe, die Schleicher starten weiter draußen.', ' rings, sneakers start further out.')); }
-  $('lStart').disabled = Z.sp.length < 2; txt($('lStartInfo'), Z.sp.length < 2 ? W('Mindestens 2 Spieler: fülle mit Bots auf oder lade jemanden ein.', 'At least 2 players: fill up with bots or invite someone.') : Z.sp.length + ' / ' + optJetzt().pl + W(' Plätze besetzt', ' slots taken'));
+  $('lStart').disabled = Z.sp.length < 2; txt($('lStartInfo'), Z.sp.length < 2 ? W('Mindestens 2 Spieler: fülle mit Bots auf oder lade jemanden ein.', 'At least 2 players: fill up with bots or invite someone.') : Z.sp.length + ' / ' + optJetzt().pl + W(' Plätze besetzt', ' slots taken')); $('lStartInfo').classList.toggle('rot', Z.sp.length < 2);
   { const o = optJetzt(), zl0 = [['pl', W('Plätze', 'Slots'), 1, ''], ['to', W('Einsatzdauer', 'Mission time'), 1, ' min'], ['ts', W('Startwahl', 'Start pick'), 5, ' s'], ['tm', W('Kriechen', 'Crawl'), 5, ' s'], ['tn', W('Suchen', 'Search'), 5, ' s'], ['li', W('Scheinwerfer', 'Spotlights'), 1, ''], ['ge', W('Rote Zonen', 'Red zones'), 1, ''], ['mi', W('Minen', 'Mines'), 1, '']], zl = zl0.filter(x => o.mo ? !['ts', 'tm', 'tn'].includes(x[0]) : x[0] !== 'to');
     { const mk = (m, t, u) => `<button data-m="${m}" class="${(o.mo | 0) === m ? 'an' : ''}" ${istHost ? '' : 'disabled'}>${t}<span>${u}</span></button>`, hm = mk(0, W('Klassisch', 'Classic'), W('Runden: kriechen, dann sucht der Sniper', 'Rounds: crawl, then the sniper searches')) + mk(1, 'Operation', W('Echtzeit: drei Trupps mit Aufgaben', 'Real time: three squads with tasks')) + mk(2, W('Spotter (Koop)', 'Spotter (co-op)'), W('Zu zweit im Turm gegen Bot-Trupps: einer zielt, einer sagt an', 'Two in the tower against bot squads: one aims, one calls')); if ($('lModus')._h !== hm) { $('lModus')._h = hm; $('lModus').innerHTML = hm; } }
     for (const e of document.querySelectorAll('.lAbs')) txt(e, W(e.dataset.de, e.dataset.en)); zeig($('lBotsTitel'), istHost); zeig($('lMine'), !o.mo);
@@ -387,7 +400,8 @@ function endeNeu() {
   { const d = S.verlauf; zeig($('eVerlauf'), !!d); if (d && S.verlaufDa !== d) { S.verlaufDa = d; txt($('eVerlaufTitel'), W('Einsatzverlauf im Zeitraffer', 'Mission replay, time lapse')); verlauf.spiele($('eVerlaufCv'), d, $('eVerlaufRegler'), $('eVerlaufKnopf')); } }
   // Punkte gutschreiben (einmal pro Partie)
   const marke = netz.code + ':' + Z.nr;
-  if (me && profil.gut !== marke) { profil.gut = marke; profil.punkte += me.pr; sichere(); }
+  if (me && profil.gut !== marke) { profil.gut = marke; profil.punkte += me.pr; const vor = rang(profil.xp).n, plus = 40 + 10 * Math.max(0, me.pr | 0); profil.xp = (profil.xp | 0) + plus; S.xpPlus = plus; sichere(); const r = rang(profil.xp); if (r.n > vor) { ton.sieg(); hinweis(W('BEFÖRDERT: ', 'PROMOTED: ') + r.name + W(' (Stufe ', ' (level ') + r.n + ')', 6); } }
+  $('eRang').innerHTML = rangHtml(S.xpPlus | 0);
   txt($('eWarte'), W('Der Host startet die nächste Partie.', 'The host starts the next match.') + (me ? ' ' + W('Dein Guthaben: ', 'Your balance: ') + profil.punkte : ''));
   const gewonnen = istSniper() ? sn : !sn; if (gewonnen) ton.sieg(); else ton.niederlage();
 }
@@ -588,8 +602,8 @@ function feuer() {
   S.geladen = false; knopfKey = ''; setTimeout(durchladen, 260); // lädt von selbst nach, das Zielen bleibt dabei erhalten
   S.feuerT = S.zeit; S.kick = 1; G.kamera.getWorldDirection(vTmp); anHost(istSpotter() ? { t: 'spMarke', d: [vTmp.x, vTmp.y, vTmp.z] } : { t: 'schuss', d: [vTmp.x, vTmp.y, vTmp.z], k: [S.eh | 0, S.ew | 0] }); S.pitch += .01;
 }
-const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && ((profil.minen || 0) > 0 || opLauf()) && (Z.mi || []).length < optJetzt().mi;
-const darfGebiet = () => Z && istSniper() && (opLauf() ? Z.phase === 'spawn' && [Z.sek, Z.sek2].filter(v => v != null).length < gebieteMax() : Z.phase === 'bewegen' && Z.runde >= 2 && gebieteJetzt().length < optJetzt().ge && Z.zeit > K.T_MOVE - K.T_SEKWAHL);
+const darfMine = () => Z && istSniper() && (Z.phase === 'spawn' || (Z.phase === 'bewegen' && Z.runde === 1)) && (opLauf() ? Z.phase === 'spawn' && optJetzt().mi > 0 : (profil.minen || 0) > 0 && (Z.mi || []).length < optJetzt().mi);
+const darfGebiet = () => Z && istSniper() && (opLauf() ? Z.phase === 'spawn' && gebieteMax() > 0 : Z.phase === 'bewegen' && Z.runde >= 2 && gebieteJetzt().length < optJetzt().ge && Z.zeit > K.T_MOVE - K.T_SEKWAHL);
 const darfMelder = () => !!(opLauf() && istSniper() && Z.phase === 'spawn' && Z.op.pk.includes('melder'));
 const darfLicht = () => !!(Z && istSniper() && Z.tz === 'nacht' && (Z.phase === 'spawn' || Z.phase === 'bewegen') && Z.lf);
 const werkzeuge = () => { const l = []; if (darfGebiet()) l.push('gebiet'); if (darfLicht()) l.push('licht'); if (darfMine()) l.push('mine'); if (darfMelder()) l.push('melder'); return l; };
@@ -768,7 +782,7 @@ function kamera(dt, modus) {
   } else if (modus === 'ueber' && opG.anflug && opG.anflug()) {
     /* Anflug zum Absprungpunkt: Blick von hinten oben auf den eigenen Hubschrauber */
     const af = opG.anflug(), rx = Math.sin(af.w), rz = Math.cos(af.w); k.position.set(af.x - rx * 17 + rz * 3, af.y + 6.5, af.z - rz * 17 - rx * 3); k.lookAt(af.x + rx * 45, af.y - 16, af.z + rz * 45); fov = 62;
-    if (!S.afDa) { S.afDa = true; hinweis(W('ANFLUG: Der Hubschrauber bringt euren Trupp zum Absprungpunkt. Gleich wird gesprungen.', 'APPROACH: the helicopter takes your squad to the drop point. Jump in a moment.'), 6); }
+    if (!S.afDa) { S.afDa = true; hinweis(W('ANFLUG: Der Hubschrauber bringt euren Trupp zum Landepunkt. Dort seilt ihr euch ab.', 'APPROACH: the helicopter takes your squad to the landing point. You fast-rope down there.'), 6); }
   } else if (modus === 'ueber') {
     S.afDa = false;
     if (S.schirm !== 'spiel' && S.schirm !== 'laden') S.uYaw += dt * .04;
@@ -788,7 +802,7 @@ function kamera(dt, modus) {
     if (S.zoom === 0) { gewehr.visible = true; if (gewehr.userData.modell) gewehr.position.set(.21, -.235 + S.kick * .02, -.3 + S.kick * .09); else gewehr.position.set(.17, -.19 + S.kick * .02, -.5 + S.kick * .09); gewehr.rotation.set(.02 + S.kick * .09, .06, 0); gewehr.scale.setScalar(1); }
     if (S.ladeT != null) { const lt = (S.zeit - S.ladeT) / (LADEZEIT[profil.waffe.w] || 1.1); if (lt >= 1) { S.ladeT = null; S.geladen = true; knopfKey = ''; } else { const a = Math.sin(lt * Math.PI), ruck = Math.sin(Math.min(1, lt * 2) * Math.PI); gewehr.rotation.z = -a * .55; gewehr.rotation.x += a * .16; gewehr.position.z += ruck * .07; gewehr.position.y -= a * .03; } }
   } else {
-    const eigF = figuren.get(ich), luftY = opLauf() && eigF && eigF.luft > 0 ? eigF.luft * 6.5 : 0, steht = S.h === 2, ty = hoehe(S.x, S.z) + luftY + (steht ? 1.6 : .55), dist = (steht ? 5.4 : 3.8) * S.kDist, cp = Math.cos(S.pitch);
+    const eigF = figuren.get(ich), luftY = opLauf() && eigF && eigF.luft > 0 ? Math.min(14.5, eigF.luft * 4.2) : 0, steht = S.h === 2, ty = hoehe(S.x, S.z) + luftY + (steht ? 1.6 : .55), dist = (steht ? 5.4 : 3.8) * S.kDist, cp = Math.cos(S.pitch);
     const cx = S.x - Math.sin(S.yaw) * cp * dist, cz = S.z - Math.cos(S.yaw) * cp * dist, cy = Math.max(ty - Math.sin(S.pitch) * dist, hoehe(cx, cz) + 1.25);
     k.position.set(cx, cy, cz); k.lookAt(S.x, ty, S.z);
   }
@@ -889,10 +903,10 @@ function hud(modus) {
     txt($('blindWahl'), wahl ? W('Gebiet ', 'Area ') + (gebieteJetzt().length + 1) + W(' von ', ' of ') + gebieteMax() + ': ' + (TOUCH ? W('Tipp auf den Kompass', 'tap the compass') : W('Klick auf den Kompass', 'click the compass')) + W(' · noch ', ' · ') + rest + W(' s', ' s left') : ''); zeig($('blindWahl'), wahl);
     txt($('blindText'), wahl ? W('Du sperrst bis zu ', 'You mark up to ') + gebieteMax() + W(' Keile von 45 Grad: nacheinander wählen. Wer am Ende noch darin liegt, wird dir rot markiert.', ' wedges of 45 degrees, one after the other. Anyone still inside at the end is highlighted red for you.') : Z.sek != null ? W('Gebiet gesetzt: Rot ist dein überwachtes Gebiet. Orange zeigt, wo Äste geknackt haben.', 'Area set: red is your watched area. Orange shows where branches snapped.') : p === 'bewegen' && Z.runde >= 2 ? W('Kein Gebiet gewählt. Orange zeigt, wo Äste geknackt haben.', 'No area picked. Orange shows where branches snapped.') : W('Orange zeigt, wo Äste geknackt haben. Ab Runde 2 wählst du hier am Anfang ein überwachtes Gebiet.', 'Orange shows where branches snapped. From round 2 you pick a watched area here at the start.'));
     if (wahl && !S.wahlAn) { ton.alarm(); S.werkzeug = 'gebiet'; } S.wahlAn = wahl; // sobald das Gebiet gewählt werden darf, ist das auch das aktive Werkzeug (sonst setzt der Tipp noch einen Scheinwerfer)
-    { const wl = werkzeuge(); if (!wl.includes(S.werkzeug)) S.werkzeug = wl[0] || ''; const namen = { gebiet: W('Überwachtes Gebiet', 'Watched area') + ' ' + (gebieteJetzt().length + 1) + '/' + gebieteMax(), licht: W('Scheinwerfer', 'Spotlight') + ' (' + (Z.li || []).length + '/' + optJetzt().li + ')', mine: W('Mine legen', 'Place mine') + ' (' + (opLauf() ? (Z.mi || []).length + '/' + optJetzt().mi : (profil.minen || 0)) + ')', melder: W('Bewegungsmelder', 'Motion sensor') + ' (' + (opLauf() ? Z.op.me.length : 0) + '/3)' };
+    { const wl = werkzeuge(); if (!wl.includes(S.werkzeug)) S.werkzeug = wl[0] || ''; const namen = { gebiet: W('Überwachtes Gebiet', 'Watched area') + ' ' + (opLauf() ? gebieteJetzt().length : gebieteJetzt().length + 1) + '/' + gebieteMax(), licht: W('Scheinwerfer', 'Spotlight') + ' (' + (Z.li || []).length + '/' + optJetzt().li + ')', mine: W('Mine legen', 'Place mine') + ' (' + (opLauf() ? (Z.mi || []).length + '/' + optJetzt().mi : (profil.minen || 0)) + ')', melder: W('Bewegungsmelder', 'Motion sensor') + ' (' + (opLauf() ? Z.op.me.length : 0) + '/3)' };
       const html = wl.map(k => `<button data-w="${k}" class="${k === S.werkzeug ? 'an' : ''}">${namen[k]}</button>`).join(''); if ($('blindWerkzeug')._h !== html) { $('blindWerkzeug')._h = html; $('blindWerkzeug').innerHTML = html; } zeig($('blindWerkzeug'), wl.length > 0); $('kompass').style.cursor = wl.length ? 'crosshair' : '';
-      if (S.werkzeug === 'melder') txt($('blindText'), W('Tipp auf die Karte: dort steht dann ein Bewegungsmelder (9 m Umkreis). Ein vierter ersetzt den ältesten.', 'Tap the map to place a motion sensor there (9 m radius). A fourth replaces the oldest.'));
-      else if (S.werkzeug === 'mine' && opLauf()) txt($('blindText'), W('Tipp auf die Karte: dort liegt dann eine Mine. Nicht in der innersten Zone.', 'Tap the map to place a mine there. Not in the innermost zone.'));
+      if (S.werkzeug === 'melder') txt($('blindText'), W('Tipp auf die Karte: dort steht dann ein Bewegungsmelder (9 m Umkreis). Tipp auf einen Melder nimmt ihn wieder weg.', 'Tap the map to place a motion sensor (9 m radius). Tap a sensor to remove it.'));
+      else if (S.werkzeug === 'mine' && opLauf()) txt($('blindText'), W('Tipp auf die Karte: Mine legen. Tipp auf eine liegende Mine: wieder aufnehmen und neu legen. Änderbar, bis die Trupps abgesetzt sind.', 'Tap the map to place a mine. Tap a placed mine to pick it up again. Changeable until the squads are dropped.'));
       else if (S.werkzeug === 'mine') txt($('blindText'), W('Tipp auf die Karte: dort liegt dann eine Mine. Vorrat: ', 'Tap the map to place a mine there. Stock: ') + profil.minen + W('. Nicht in der innersten Zone.', '. Not in the innermost zone.'));
       else if (S.lichtZug != null) txt($('blindText'), W('Scheinwerfer aufgenommen: Tipp auf die neue Stelle. Danach bleibt er fest.', 'Spotlight picked up: tap the new spot. After that it stays put.'));
       else if (!wl.length && nachtBlind() && (Z.li || []).some(l => !l[2])) txt($('blindText'), W('Tipp auf einen gesetzten Scheinwerfer, um ihn einmal zu versetzen.', 'Tap a placed spotlight to move it once.'));
@@ -968,7 +982,7 @@ function bild(jetzt) {
     const y = hoehe(f.x, f.z), sichtbar = !!f.da && modus !== 'laden', leiche = !f.lebt && S.zeit - (f.totT ?? -99) > 2.6;
     if (leiche && !f.marker && f.da) f.marker = G.setzeMarker(f.x, f.z);
     f.fig.grp.visible = sichtbar && !leiche;
-    if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y + (f.luft > 0 ? f.luft * 6.5 : 0), f.z); if (f.luft > 0) f.luft = Math.max(0, f.luft - dt); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.luft > 0 ? 2 : f.h);
+    if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y + (f.luft > 0 ? Math.min(14.5, f.luft * 4.2) : 0), f.z); if (f.luft > 0) f.luft = Math.max(0, f.luft - dt); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.luft > 0 ? 2 : f.h);
     { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; schmutzTick(f, Math.min(vv, 8) * dt); if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich) && !anf;
@@ -999,10 +1013,23 @@ $('scharf').onclick = () => { speicher.set('st_scharf', scharfAn() ? '0' : '1');
 /* Oberfläche an die Bildschirmgröße anpassen: ab etwa Full HD wächst alles mit, Tablets bekommen etwas mehr als Handys */
 function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min(w, h) >= 700 ? klemme(Math.min(w / 900, h / 700), 1, 1.6) : 1) : klemme(Math.min(w / 1500, h / 820), 1, 2.4); document.documentElement.style.setProperty('--z', z.toFixed(3)); S.uiZ = z; }
 uiMass(); addEventListener('resize', uiMass);
+/* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
+const NEUES = [
+  ['0.43.0', 'Abseilen, Landepunkte, Vorbereitung änderbar', 'Fast-roping, landing points, editable prep', ['Operation: Der Sniper kann bis zum Absetzen der Trupps alles umstellen – Mine antippen = aufnehmen, in ein überwachtes Gebiet tippen = aufheben, Melder antippen = entfernen, Scheinwerfer beliebig oft versetzen.', 'Angreifer: drei feste Landepunkte, jede Partie woanders und immer aus drei Richtungen. Landepunkt antippen = Trupp wählen, änderbar bis „Bereit“ und Abflug.', 'Neuer Transporthubschrauber; die Trupps seilen sich ab statt mit dem Fallschirm zu springen.', 'Neu: Stufen und Dienstgrade. Jede beendete Partie bringt XP (40 plus 10 je Punkt), vom Schützen bis zum General. Zu sehen im Menü und am Ende der Partie.', 'Sniper-Wunsch: Jeder kann sich melden, in der Spielerliste steht „WILL SNIPER“, gelost wird unter den Gemeldeten (wer zuletzt dran war, setzt aus).', 'Eigene Anleitung für den Spotter-Modus. Lobby auf dem Handy kompakter, mehr Abstand zwischen den Abschnitten.', 'Der Lobby-Code ist jetzt eine Koordinate im Meldegitter, z. B. „32U NB 48 21“. Alte Codes funktionieren weiter.', 'Lobby: „Link kopieren“ steht neben „Code kopieren“; Hinweis „Mindestens 2 Spieler“ in Rot; Anleitung direkt unter dem Spielmodus; „↺ Standard“ setzt die Regeln zurück; der Titel zeigt statt des Codes die Datum-Zeit-Gruppe der Lobby.', 'Dieser „Was ist neu“-Knopf.'], ['Operation: until the squads are dropped the sniper can rearrange everything – tap a mine to pick it up, tap inside a watched area to remove it, tap a sensor to remove it, move spotlights as often as you like.', 'Attackers: three fixed landing points, different every match and always from three directions. Tap a landing point = choose squad, changeable until “Ready” and take-off.', 'New transport helicopter; squads fast-rope down instead of parachuting.', 'New: levels and ranks. Every finished match gives XP (40 plus 10 per point), from Private to General. Shown in the menu and at the end of a match.', 'Sniper wish: anyone can volunteer, the player list shows “WANTS SNIPER”, the draw is among volunteers (the last sniper sits out).', 'Separate guide for Spotter mode. Lobby more compact on phones, more space between sections.', 'The lobby code is now a grid coordinate, e.g. “32U NB 48 21”. Old codes still work.', 'Lobby: “Copy link” sits next to “Copy code”; the “At least 2 players” notice is red; guide right below the game mode; “↺ Defaults” resets the rules; the title shows the lobby date-time group instead of the code.', 'This “What’s new” button.']],
+  ['0.42.0', 'Spotter-Koop und neue Lobby', 'Spotter co-op and new lobby', ['Neuer Modus „Spotter (Koop)": zu zweit im Turm, einer zielt, einer sagt Entfernung, Wind und Klicks an.', 'Lobby neu geordnet: Modus oben, Karte/Wetter/Uhrzeit als Auswahllisten, Regeln mit Etikett für Sniper oder Schleicher.', 'Lobby-Code groß zum Kopieren und im Server-Browser eingebbar.', 'Spind und Waffentisch hinter einer Lasche am linken Rand.', 'Die Oberfläche wächst auf großen Bildschirmen mit.'], ['New mode "Spotter (co-op)": two in the tower, one aims, one calls range, wind and clicks.', 'Lobby reordered: mode on top, map/weather/time as dropdowns, rules tagged for sniper or crawlers.', 'Lobby code large for copying, and can be entered in the server browser.', 'Locker and weapon table behind a tab on the left edge.', 'The interface scales up on large screens.']],
+  ['0.41.0', 'Karte „Verlassenes Dorf"', 'Map "Abandoned village"', ['Neue Karte mit zwölf verfallenen Häusern und Pflanzen aus der Bauapp.', 'Schalter „Texturen: scharf/sparsam" im Menü.', 'Lobbys bis 24 Spieler im Server-Browser; Operation füllt die Lobby mit Bots auf.'], ['New map with twelve ruined houses and plants from the build app.', 'Menu switch "Textures: sharp/light".', 'Lobbies up to 24 players in the server browser; Operation fills the lobby with bots.']],
+  ['0.40.0', 'Operation: Lagekarte und klügere Bots', 'Operation: command map and smarter bots', ['Lagekarte mit Zoom; ein Heli-Knopf, dann Ring antippen; Mörserziele einzeln setzen, 12 Schuss in Dreier-Salven.', 'Sperrgebiet violett, überwachter Bereich rot.', 'Anzeige, warum ein Trupp aufgeklärt wurde. Trupps kommen aus verschiedenen Richtungen.', 'Bots gehen von Deckung zu Deckung und erstarren bei Einschlägen.'], ['Command map with zoom; one heli button, then tap a ring; place mortar targets one by one, 12 shells in salvos of three.', 'Restricted zone violet, watched area red.', 'Shows why a squad was revealed. Squads arrive from different directions.', 'Bots move from cover to cover and freeze near impacts.']],
+  ['0.39', 'Handy', 'Phone', ['Kleineres HUD, größeres Zielfernrohr, flüssiger durch angepasste Auflösung.', 'Anflug im Hubschrauber zum Startpunkt; grüne Punkte über den eigenen Soldaten des Snipers.'], ['Smaller HUD, larger scope, smoother through adaptive resolution.', 'Helicopter flight to the start point; green dots over the sniper\'s own soldiers.']],
+];
+function neuZeig() { const de = sprache === 'de';
+  $('neuBox').innerHTML = `<div class="karte"><h2>${W('WAS IST NEU', "WHAT'S NEW")}</h2><div class="liste">${NEUES.map(n => `<section><h3><b>V${n[0]}</b> ${esc(de ? n[1] : n[2])}</h3><ul>${(de ? n[3] : n[4]).map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`).join('')}</div><button id="neuZu" class="voll">${W('Schließen', 'Close')}</button></div>`;
+  zeig($('neuBox'), true); speicher.set('st_neu', NEUES[0][0]); $('neuKn').classList.remove('frisch'); }
+$('neuKn').onclick = () => { ton.klick(); neuZeig(); };
+$('neuBox').addEventListener('click', e => { if (e.target === $('neuBox') || e.target.id === 'neuZu') { zeig($('neuBox'), false); ton.klick(); } });
 $('sprache').onclick = () => { sprache = sprache === 'de' ? 'en' : 'de'; speicher.set('st_sprache', sprache); texte(); };
-$('spielen').onclick = () => starte(($('code').value || param.get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+$('spielen').onclick = () => starte(codeRein($('code').value || param.get('r') || ''));
 $('ausr').onclick = () => { zeig($('ausrMenu'), $('ausrMenu').hidden); ton.klick(); };
-$('vBeitritt').onclick = () => { const k = ($('vCode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (k.length < 4) { $('vCode').focus(); return; } ton.an(); starte(k); };
+$('vBeitritt').onclick = () => { const k = codeRein($('vCode').value); if (k.length < 4) { $('vCode').focus(); return; } ton.an(); starte(k); };
 $('vCode').onkeydown = e => { if (e.key === 'Enter') $('vBeitritt').onclick(); };
 $('mServer').onclick = () => { ton.an(); ton.klick(); serverAuf(); };
 $('vZurueck').onclick = () => { ton.klick(); schirm('menue'); };
@@ -1017,8 +1044,7 @@ $('lZeitS').onchange = e => { if (!Z || !istHostJetzt()) return; anHost({ t: 'wa
 $('lWetter').onclick = () => { if (!Z || !istHostJetzt()) return; const l = ['zufall', 'klar', 'nebel', 'niederschlag', 'unwetter']; anHost({ t: 'wahl', w: l[(l.indexOf(Z.ww || 'zufall') + 1) % l.length], z: Z.wz || 'zufall' }); ton.klick(); };
 $('lZeit').onclick = () => { if (!Z || !istHostJetzt()) return; const l = ['zufall', 'tag', 'daemmerung', 'nacht']; anHost({ t: 'wahl', w: Z.ww || 'zufall', z: l[(l.indexOf(Z.wz || 'zufall') + 1) % l.length] }); ton.klick(); };
 $('lMine').onclick = () => { if ((profil.minen || 0) >= optJetzt().mi) return; if (profil.punkte < 5) { hinweisLobby(W('Zu wenig Punkte für eine Mine (5).', 'Not enough points for a mine (5).')); ton.piep(300, .15); return; } profil.punkte -= 5; profil.minen = (profil.minen || 0) + 1; sichere(); ton.sieg(); lobbyNeu(); };
-$('lSniper').onclick = () => { const me = Z && Z.sp.find(p => p.id === ich); if (!me) return; if (Z.sp.filter(p => !p.b).length === 1) { anHost({ t: 'wunsch', v: !me.ws }); ton.klick(); return; }
-  if ((me.lo || 0) >= 3) return; if (profil.punkte < 3) { hinweisLobby(W('Zu wenig Punkte für ein Sniper-Los.', 'Not enough points for a sniper ticket.')); ton.piep(300, .15); return; } profil.punkte -= 3; sichere(); anHost({ t: 'los' }); ton.sieg(); };
+$('lSniper').onclick = () => { const me = Z && Z.sp.find(p => p.id === ich); if (!me) return; anHost({ t: 'wunsch', v: !me.ws }); ton.klick(); };
 $('lOeff').onclick = () => { netz.oeffentlich = !netz.oeffentlich; speicher.set('st_oeffentlich', netz.oeffentlich ? '1' : '0'); ton.klick(); meldeLobby(true); lobbyNeu(); };
 for (const id of ['mSpind', 'lSpind']) $(id).onclick = () => { ton.an(); ladenAuf('anzug'); };
 for (const id of ['mWaffe', 'lWaffe']) $(id).onclick = () => { ton.an(); ladenAuf('waffe'); };
@@ -1027,6 +1053,7 @@ $('sAnsicht').onclick = () => { S.liegend = !S.liegend; ladenNeu(); ton.klick();
 $('lBotPlus').onclick = () => { botPlus(); ton.klick(); }; $('lBotMinus').onclick = () => { botMinus(); ton.klick(); };
 $('lStart').onclick = () => { ton.an(); partie.start(); };
 $('lModus').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); o.mo = +b.dataset.m; if (o.mo >= 1) o.pl = Math.max(o.pl || 0, 10); anHost({ t: 'opt', o }); ton.klick(); if (o.mo >= 1) setTimeout(() => { if (istHost && partie && partie.phase === 'lobby' && partie.opt.mo >= 1) { let n = 0; while (partie.sp.size < Math.min(10, partie.opt.pl) && n++ < 12) botPlus(); } }, 80); }); // Operation: Lobby auf 10 auffüllen (ein Sniper, drei Trupps zu je drei)
+$('lStd').onclick = () => { if (!istHost || !Z) return; const mo = optJetzt().mo | 0; anHost({ t: 'opt', o: { ts: 20, tm: 20, tn: 45, li: 2, ge: 2, mi: 6, pl: 12, to: 18, mo } }); ton.klick(); hinweisLobby(W('Regeln auf Standard zurückgesetzt.', 'Rules reset to defaults.')); };
 $('lOpt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !istHost || !Z) return; const o = Object.assign({}, optJetzt()); if (b.dataset.o === 'mo') o.mo = o.mo ? 0 : 1; else o[b.dataset.o] += +b.dataset.d; anHost({ t: 'opt', o }); ton.klick(); });
 const botsBis = n => { if (!istHost) return; let s = 0; while (partie.sp.size < Math.min(n, partie.opt.pl) && s++ < 30) botPlus(); ton.klick(); };
 $('lHalb').onclick = () => botsBis(Math.ceil(partie.opt.pl / 2)); $('lVoll').onclick = () => botsBis(partie.opt.pl);
@@ -1034,7 +1061,7 @@ function lobbyVerlassen() { ton.klick(); try { if (istHost && netz.gemeldet) rpc
   clearInterval(netz.takt); netz.takt = null; try { if (netz.peer) netz.peer.destroy(); } catch (e) { } try { if (netz.kanal) netz.kanal.close(); } catch (e) { } netz.peer = null; netz.kanal = null; netz.zumHost = null; netz.conns.clear(); netz.online = false; netz.gemeldet = false; netz.fehler = null;
   partie = null; istHost = false; ich = 'h'; Z = null; figuren.forEach(f => { G.szene.remove(f.fig.grp, f.tag, f.saeule); if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); f.fig.weg(); }); figuren.clear(); $('spielen').disabled = false; txt($('mStatus'), ''); schirm('menue'); }
 $('lRaus').onclick = lobbyVerlassen;
-$('lCodeKopie').onclick = async () => { try { await navigator.clipboard.writeText(netz.code || ''); txt($('lCodeKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lCodeKopie'), W('Code oben markieren', 'Select the code')); } setTimeout(() => txt($('lCodeKopie'), W('Code kopieren', 'Copy code')), 1800); };
+$('lCodeKopie').onclick = async () => { try { await navigator.clipboard.writeText(codeText(netz.code)); txt($('lCodeKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lCodeKopie'), W('Koordinaten oben markieren', 'Select the grid above')); } setTimeout(() => txt($('lCodeKopie'), W('Kopieren', 'Copy')), 1800); };
 $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Bitte den Link oben markieren', 'Please select the link above')); } setTimeout(() => txt($('lKopie'), W('Link kopieren', 'Copy link')), 1800); };
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);

@@ -206,6 +206,7 @@ export class Partie {
     // Allein gegen Bots darf man sich als Sniper festlegen. Mit mehreren Menschen entscheidet das Los: jedes gekaufte Sniper-Los zählt doppelt dazu.
     const menschen = alle.filter(p => !p.bot), wunsch = menschen.length === 1 && menschen[0].ws ? menschen : [];
     let kand = wunsch.length ? wunsch : alle.filter(p => p.id !== this.letzterSniper || p.lose > 0); if (!kand.length) kand = alle;
+    { const wollen = menschen.filter(p => p.ws); if (menschen.length > 1 && wollen.length) { const ohne = wollen.filter(p => p.id !== this.letzterSniper); kand = ohne.length ? ohne : wollen; } } // mehrere Menschen: gelost wird unter denen, die Sniper sein wollen; wer es zuletzt war, setzt aus, solange ein anderer will
     if (this.opt && this.opt.mo === 2) { const m2 = kand.filter(p => !p.bot); kand = m2.length ? m2 : alle.filter(p => !p.bot).length ? alle.filter(p => !p.bot) : kand; } // Koop „Spotter": Sniper ist immer ein Mensch
     let summe = 0; for (const p of kand) summe += 1 + 2 * (p.lose || 0); let wurf = this.Z() * summe, wahl = kand[kand.length - 1];
     for (const p of kand) { wurf -= 1 + 2 * (p.lose || 0); if (wurf < 0) { wahl = p; break; } }
@@ -249,7 +250,9 @@ export class Partie {
   gebiete() { return [this.sek, this.sek2, this.sek3, this.sek4].filter(v => v != null); }
   imGebiet(x, z, tol) { return this.gebiete().some(w => imSektor(x, z, w, tol)); }
   setzeSektor(id, w) { // der Sniper darf bis zu zwei Gebiete überwachen
-    const opV = !!(this.opAn && this.opAn()) && this.phase === 'spawn', da = this.gebiete(), max = opV ? Math.min(2, (this.opt || this.optStd()).ge) : (this.opt || this.optStd()).ge; if ((!opV && (this.phase !== 'bewegen' || this.runde < 2)) || id !== this.sniper || da.length >= max || !isFinite(w)) return;
+    const opV = !!(this.opAn && this.opAn()) && this.phase === 'spawn', da = this.gebiete(), max = opV ? Math.min(2, (this.opt || this.optStd()).ge) : (this.opt || this.optStd()).ge; if ((!opV && (this.phase !== 'bewegen' || this.runde < 2)) || id !== this.sniper || !isFinite(w)) return;
+    if (opV) { const n0 = Math.atan2(Math.sin(w), Math.cos(w)), i = da.findIndex(v => Math.abs(wDiff(n0, v)) < K.SEK * .6); if (i >= 0) { da.splice(i, 1); this.sek = da[0] ?? null; this.sek2 = da[1] ?? null; this.sende(null, { t: 'gebiet', w: this.sek, w2: this.sek2, w3: this.sek3, w4: this.sek4, weg: 1 }); return; } if (da.length >= max) { this.sende(id, { t: 'vollNein', k: 'gebiet' }); return; } } // Operation: bis zum Absetzen darf der Sniper ein Gebiet wieder aufheben (Tipp hinein)
+    if (da.length >= max) return;
     if (!opV && this.t < K.T_MOVE - K.T_SEKWAHL - .3) return;
     const neu = Math.atan2(Math.sin(w), Math.cos(w)); if (da.some(v => Math.abs(wDiff(neu, v)) < K.SEK * .6)) { this.sende(id, { t: 'gebietNein' }); return; } this['sek' + (da.length ? da.length + 1 : '')] = neu; // kein Gebiet auf einem anderen (auch doppelte Tipper zählen so nicht)
     for (const p of this.lebende()) p.ziel = null;
@@ -276,10 +279,13 @@ export class Partie {
   licht(id, x, z) { if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || (this.lichtRunde === this.runde && !(this.opAn && this.opAn())) || !((this.opt || this.optStd()).li > 0) || ![x, z].every(isFinite)) return;
     const r = Math.hypot(x, z) || 1, rr = klemme(r, K.GR[K.GR.length - 1] - 8, K.R - 3); this.lichter = this.lichter || []; this.lichter.push({ x: x * rr / r, z: z * rr / r }); while (this.lichter.length > (this.opt || this.optStd()).li) this.lichter.shift(); this.lichtRunde = this.runde; this.sende(id, { t: 'lichtOk' }); }
   // einen gesetzten Scheinwerfer darf man genau einmal versetzen
-  lichtNeu(id, i, x, z) { const l = (this.lichter || [])[i]; if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || !l || l.g || ![x, z].every(isFinite)) return;
-    const r = Math.hypot(x, z) || 1, rr = klemme(r, K.GR[K.GR.length - 1] - 8, K.R - 3); l.x = x * rr / r; l.z = z * rr / r; l.g = true; this.sende(id, { t: 'lichtOk' }); }
+  lichtNeu(id, i, x, z) { const l = (this.lichter || [])[i], opV = !!(this.opAn && this.opAn()) && this.phase === 'spawn'; if (id !== this.sniper || this.tag !== 'nacht' || !(this.phase === 'spawn' || this.phase === 'bewegen') || !l || l.g || ![x, z].every(isFinite)) return;
+    const r = Math.hypot(x, z) || 1, rr = klemme(r, K.GR[K.GR.length - 1] - 8, K.R - 3); l.x = x * rr / r; l.z = z * rr / r; l.g = !opV; /* in der Vorbereitung der Operation beliebig oft */ this.sende(id, { t: 'lichtOk' }); }
   mine(id, x, z) {
-    if (id !== this.sniper || !(this.phase === 'spawn' || (this.phase === 'bewegen' && this.runde === 1)) || this.minenGelegt >= (this.opt || this.optStd()).mi || ![x, z].every(isFinite)) return;
+    if (id !== this.sniper || !(this.phase === 'spawn' || (this.phase === 'bewegen' && this.runde === 1)) || ![x, z].every(isFinite)) return;
+    if (this.opAn && this.opAn() && this.phase === 'spawn') { let i = -1, d = 8; this.minen.forEach((m, j) => { const e = Math.hypot(m.x - x, m.z - z); if (e < d) { d = e; i = j; } }); // Operation: Tipp auf eine liegende Mine nimmt sie wieder auf
+      if (i >= 0) { this.minen.splice(i, 1); this.minenGelegt = Math.max(0, this.minenGelegt - 1); this.sende(id, { t: 'mineWeg' }); return; } if (this.minenGelegt >= (this.opt || this.optStd()).mi) { this.sende(id, { t: 'vollNein', k: 'mine' }); return; } }
+    if (this.minenGelegt >= (this.opt || this.optStd()).mi) return;
     const r = Math.hypot(x, z); if (r < K.GR[K.GR.length - 1] + 1 || r > K.R - 1) { this.sende(id, { t: 'mineNein' }); return; }
     this.minenGelegt++; this.minen.push({ x, z }); this.sende(id, { t: 'mineOk', rest: (this.opt || this.optStd()).mi - this.minenGelegt });
   }
