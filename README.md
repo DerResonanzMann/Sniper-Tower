@@ -46,9 +46,7 @@ The host can switch the lobby to **Operation**. It keeps the idea (one sniper in
 - **End:** the assault squad has to hold the ladder for 10 seconds to take out the sniper. Afterwards everyone watches the whole mission as a time lapse.
 - **Terrain:** every Operation match grows a different forest from a new seed.
 
-Keys in Operation (F1 opens the in-game guide): `F`/left click pistol, `C` knife, 
-
-Keys in Operation: `T` tablet, `Space` (hold) get up and run, `X` smoke, `H` send the bearing, `Q`/`E` turn the antenna when you are next to it; sniper: `V` thermal, `B` flare, `N` drone.
+Keys in Operation (`F1` opens the guide): `T` tablet (the sniper gets the command map), `F`/left click pistol, `C` knife, `Space` (hold) get up and run, `X` smoke, `H` send the bearing, `Q`/`E` turn the antenna when you are next to it; sniper: `V` thermal, `B` flare, `N` drone.
 
 ## Rules worth knowing
 
