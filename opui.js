@@ -1,5 +1,5 @@
 // Sniper Tower – Oberfläche für den Modus „Operation": Aufgaben, Truppwahl, Tablet, Perks des Snipers
-import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.37.1';
+import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.37.2';
 
 export function baueOpUI(c) {
   const { S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, THREE } = c;
@@ -48,7 +48,12 @@ export function baueOpUI(c) {
 #opHilfe .kopf h3{margin:0;flex:1;font:700 17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#ffb300}
 #opHilfe .kopf span{font:600 12px ui-monospace,Menlo,monospace;color:#8f9ca3}
 #opHilfe .inhalt{padding:14px 18px;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
-#opHilfe .inhalt ol,#opHilfe .inhalt ul{margin:6px 0 10px;padding-left:20px}#opHilfe .inhalt li{margin:4px 0}
+#opHilfe .inhalt ol,#opHilfe .inhalt ul{margin:6px 0 12px;padding-left:0;list-style:none;counter-reset:nr}
+#opHilfe .inhalt li{margin:5px 0;padding:7px 10px 7px 38px;background:#12171a;border-left:3px solid #39434a;position:relative;line-height:1.45}
+#opHilfe .inhalt ol>li{counter-increment:nr;border-left-color:#ffb300}#opHilfe .inhalt ol>li:before{content:counter(nr);position:absolute;left:9px;top:7px;width:19px;height:19px;border-radius:50%;background:#ffb300;color:#0b0d0e;font:700 12px/19px ui-monospace,Menlo,monospace;text-align:center}
+#opHilfe .inhalt ul>li:before{content:'▸';position:absolute;left:13px;top:6px;color:#ffb300;font-size:15px}
+#opHilfe .inhalt em{font-style:normal;font-weight:700}
+#opHilfe .inhalt p>b:first-child:last-child{display:block;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#ffb300;border-bottom:1px solid #2a3136;padding-bottom:3px;margin-top:8px}
 #opHilfe .inhalt p,#opHilfe .inhalt li,#opHilfe .inhalt div{font-family:system-ui,sans-serif;font-size:14px;color:#dfe7ea;letter-spacing:0;text-transform:none}#opHilfe .inhalt p{margin:0 0 9px}#opHilfe .inhalt b{color:#fff}#opHilfe kbd{display:inline-block;border:1px solid #ffb30088;color:#ffb300;border-radius:3px;padding:0 5px;font:700 12px ui-monospace,Menlo,monospace;background:#1a1f23}
 #opHilfe .tipp{border-left:3px solid #ffb300;background:#161b1e;padding:7px 10px;margin:8px 0;font-size:13px}
 #opHilfe svg{width:100%;height:auto;background:#090c0e;border:1px solid #2a3136}
@@ -212,9 +217,13 @@ export function baueOpUI(c) {
         svg(`<g font-size="13" font-weight="700">${[['T', 'Tablet'], ['H', W('Gradzahl', 'Bearing')], ['X', W('Rauch', 'Smoke')], ['Q E', W('Rollen / Drehen', 'Roll / turn')], ['␣', W('Rennen', 'Run')], ['V B N', 'Sniper']].map((r, i) => `<rect x="30" y="${24 + i * 40}" width="${r[0].length > 2 ? 78 : 46}" height="28" rx="4" fill="#1a1f23" stroke="#ffb300"/><text x="${r[0].length > 2 ? 69 : 53}" y="${43 + i * 40}" text-anchor="middle" fill="#ffb300">${r[0]}</text><text x="130" y="${43 + i * 40}" fill="#dfe7ea" font-weight="500">${r[1]}</text>`).join('')}</g>`, 270)],
     ];
   }
+  // Stichwörter in der Anleitung einfärben: Truppnamen in Truppfarbe, Gegenstände in ihrer Kartenfarbe
+  const STICH = [[/(Aufklärung|Späher|Recon|recon)/, FARBE[0]], [/(Funktrupps?|Funk(?![a-zäöü])|Signals|signals)/, FARBE[1]], [/(Sturmtrupps?|Sturm(?![a-zäöü])|Assault|assault squad|assault)/, FARBE[2]], [/(Beobachtungsposten|Posten|observation posts?|posts?(?![a-z]))/, '#6fc3ff'], [/(Antennenplatz|Antennenzeichen|Antenne|Gradzahl|Soll-Gradzahl|antenna site|antenna|bearing)/, '#ffb300'], [/(Draht|Lücke|wire|gap)/, '#ff9d5c'], [/(Minen|Mine|Sperrgebiet|rote[nr]? Bereiche?|mines?|no-go quarter|red areas?)/, '#ff6a50'], [/(Sniper|sniper)/, '#ff5a3c'], [/(Rauchgranaten|Rauch|smoke grenades|smoke)/, '#cfd4d6'], [/(Verstärkungswelle|Verstärkung|Welle|reinforcements?|wave)/, '#58d68d'], [/(Tablet|tablet)/, '#7fd6ff'], [/(still liegen|bleib still|still liegt|lie still|stay still|lying still)/, '#ffffff']];
+  const STICH_RE = new RegExp('(?<![A-Za-zÄÖÜäöüß])(?:' + STICH.map(x => x[0].source).join('|') + ')(?![a-zäöüß]{3,})', 'g');
+  const farbig = h => h.split(/(<[^>]+>)/).map(t => t.startsWith('<') ? t : t.replace(STICH_RE, (m, ...g) => { const i = g.findIndex(x => x != null); return i < 0 ? m : `<em style="color:${STICH[i][1]}">${m}</em>`; })).join('');
   function hilfeZeigen() {
     const L = seiten(), n = L.length; hilfeSeite = klemme(hilfeSeite, 0, n - 1); const s = L[hilfeSeite];
-    html(hilfe, `<div class="karte"><div class="kopf"><h3>${s[0]}</h3><span>${W('Anleitung Operation', 'Operation guide')} · ${hilfeSeite + 1}/${n}</span></div><div class="inhalt"><div>${s[1]}</div><div>${s[2]}</div></div><div class="fuss"><button data-a="zur" ${hilfeSeite ? '' : 'disabled'}>◀ ${W('Zurück', 'Back')}</button><div class="punkte">${L.map((_, i) => `<i data-s="${i}" class="${i === hilfeSeite ? 'an' : ''}"></i>`).join('')}</div><button data-a="zu">${W('Schließen', 'Close')}</button><button data-a="vor" class="haupt" ${hilfeSeite < n - 1 ? '' : 'disabled'}>${W('Weiter', 'Next')} ▶</button></div></div>`);
+    html(hilfe, `<div class="karte"><div class="kopf"><h3>${s[0]}</h3><span>${W('Anleitung Operation', 'Operation guide')} · ${hilfeSeite + 1}/${n}</span></div><div class="inhalt"><div>${farbig(s[1])}</div><div>${s[2]}</div></div><div class="fuss"><button data-a="zur" ${hilfeSeite ? '' : 'disabled'}>◀ ${W('Zurück', 'Back')}</button><div class="punkte">${L.map((_, i) => `<i data-s="${i}" class="${i === hilfeSeite ? 'an' : ''}"></i>`).join('')}</div><button data-a="zu">${W('Schließen', 'Close')}</button><button data-a="vor" class="haupt" ${hilfeSeite < n - 1 ? '' : 'disabled'}>${W('Weiter', 'Next')} ▶</button></div></div>`);
   }
   function hilfeUm(auf = !hilfeAuf) { hilfeAuf = auf; zeig(hilfe, auf); if (auf) { if (document.pointerLockElement) document.exitPointerLock(); hilfeZeigen(); } ton.klick(); }
   hilfe.addEventListener('click', e => { if (e.target === hilfe) { hilfeUm(false); return; } const b = e.target.closest('button'), i = e.target.closest('i'); if (i) { hilfeSeite = +i.dataset.s; hilfeZeigen(); ton.klick(); return; } if (!b || b.disabled) return; if (b.dataset.a === 'zu') hilfeUm(false); else { hilfeSeite += b.dataset.a === 'vor' ? 1 : -1; hilfeZeigen(); hilfe.querySelector('.inhalt').scrollTop = 0; ton.klick(); } });

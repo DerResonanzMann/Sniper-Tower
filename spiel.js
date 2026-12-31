@@ -1,14 +1,14 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.37.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.37.1';
-import { ton } from './ton.js?v=0.37.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.37.1';
-import { baueOpUI } from './opui.js?v=0.37.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.37.1';
-import { veredle } from './natur.js?v=0.37.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.37.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.37.2';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.37.2';
+import { ton } from './ton.js?v=0.37.2';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.37.2';
+import { baueOpUI } from './opui.js?v=0.37.2';
+import { baueOpGrafik } from './opgrafik.js?v=0.37.2';
+import { veredle } from './natur.js?v=0.37.2';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell } from './modelle.js?v=0.37.2';
 
-export const VERSION = '0.37.1';
+export const VERSION = '0.37.2';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
