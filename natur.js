@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.44.1';
-import { weissTextur } from './modelle.js?v=0.44.1';
+import { K, hoehe, rng } from './logik.js?v=0.45.0';
+import { weissTextur } from './modelle.js?v=0.45.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -115,10 +115,14 @@ export function sektorTeilen(szene) {
     if (topf.size < 2) { o.userData.geteilt = true; continue; }
     for (const idx of topf.values()) { const t = new THREE.InstancedMesh(g, o.material, idx.length); idx.forEach((i, n2) => { o.getMatrixAt(i, m4); t.setMatrixAt(n2, m4); if (o.instanceColor) { o.getColorAt(i, f); t.setColorAt(n2, f); } });
       t.castShadow = o.castShadow; t.receiveShadow = o.receiveShadow; t.renderOrder = o.renderOrder; t.customDepthMaterial = o.customDepthMaterial; t.customDistanceMaterial = o.customDistanceMaterial; t.userData.geteilt = true; t.matrixAutoUpdate = false; t.instanceMatrix.needsUpdate = true;
-      t.computeBoundingSphere(); t.boundingSphere.radius += 3; t.frustumCulled = true; o.add(t); teile++; }
-    o.userData.geteilt = true; o.count = 0; o.layers.disableAll(); /* die Hülle selbst zeichnet nichts mehr, bleibt aber Schalter für Sichtbarkeit und Material */ }
+      t.computeBoundingSphere(); t.boundingSphere.radius += 3; t.frustumCulled = true; o.add(t); teile++; (szene.userData.zellen || (szene.userData.zellen = [])).push([t, t.boundingSphere.center.x, t.boundingSphere.center.z, t.boundingSphere.radius]); }
+    o.userData.geteilt = true; o.userData.n0 = o.count; if (szene.userData.sekGanz) { for (const c of o.children) if (c.userData.geteilt) c.visible = false; } else { o.count = 0; o.layers.disableAll(); } /* die Hülle selbst zeichnet nichts mehr, bleibt aber Schalter für Sichtbarkeit und Material */ }
   return teile;
 }
+/* Übersicht von oben: Dort ist ohnehin alles im Bild, also wieder ganze Gruppen zeichnen (wenige Aufrufe) statt hunderter Zellen */
+export function sektorGanz(szene, ganz) { if (szene.userData.sekGanz === ganz) return; szene.userData.sekGanz = ganz; szene.traverse(o => { if (!o.isInstancedMesh || o.userData.n0 == null) return; if (ganz) { o.count = o.userData.n0; o.layers.set(0); } else { o.count = 0; o.layers.disableAll(); } for (const c of o.children) if (c.userData.geteilt) c.visible = !ganz; }); szene.userData.sekD = ganz ? 0 : -1; }
+/* Sichtweite am Boden: Zellen, die weiter weg sind als D (oder ganz im Dunst liegen), werden gar nicht gezeichnet. D = 0 schaltet das ab. */
+export function sektorWeite(szene, kx, kz, D) { const Z = szene.userData.zellen; if (!Z || szene.userData.sekGanz) return; if (!D && !szene.userData.sekD) return; szene.userData.sekD = D; for (const z of Z) z[0].visible = !D || Math.hypot(z[1] - kx, z[2] - kz) - z[3] < D; }
 export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const winter = karte === 'winter', steppe = karte === 'steppe', ruinen = karte === 'ruinen';
   // Pflanzen bewegen sich im Wind und zittern, wenn ein Schleicher sie streift

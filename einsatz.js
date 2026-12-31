@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.44.1';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.45.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -43,8 +43,7 @@ Object.assign(Partie.prototype, {
   },
   // Trupps verteilen: Menschen behalten ihre Wahl, Bots füllen die Lücken
   opTrupps() {
-    const A = this.schleicher(), n = A.length, soll = n < 4 ? [Math.floor(n / 2), 0, n - Math.floor(n / 2)] : [Math.max(1, Math.round(n * .34)), Math.max(1, Math.round(n * .25)), 0];
-    if (n >= 4) soll[2] = n - soll[0] - soll[1];
+    const A = this.schleicher(), n = A.length, gl = Math.floor(n / 3), rest = n - 3 * gl, soll = n < 4 ? [Math.floor(n / 2), 0, n - Math.floor(n / 2)] : [gl + (rest > 1 ? 1 : 0), gl, gl + (rest > 0 ? 1 : 0)]; /* gleich große Trupps: bei neun Angreifern drei je Trupp */
     const ist = [0, 0, 0];
     for (const p of A) if (p.trFest && p.tr != null) { if (n < 4 && p.tr === 1) p.tr = 0; ist[p.tr]++; }
     for (const p of A) if (!(p.trFest && p.tr != null)) { let best = 2, luecke = -1e9; for (const t of [2, 0, 1]) { const l = soll[t] - ist[t]; if (l > luecke) { luecke = l; best = t; } } p.tr = best; ist[best]++; }
@@ -69,7 +68,7 @@ Object.assign(Partie.prototype, {
   /* Landepunkte aus den festen Richtungen neu setzen (weicht nur dem Sperrgebiet des Snipers aus) */
   opLande() { const op = this.op; op.sp = [null, null, null]; for (const t of [0, 1, 2]) { op.sp[t] = this.opAbstand(t, op.sp0[t].r, op.sp0[t].a); this.opStellen(t); } },
   /* Trupp wechseln: nur bis der Hubschrauber abhebt (22 s vor dem Einsatz) */
-  opWechsel(p, n) { if (this.t <= 22 || n < 0 || n > 2) return; const neu = this.schleicher().length < 4 && n === 1 ? 0 : n, alt = p.tr; p.trFest = true; if (alt === neu) return; p.tr = neu; if (alt != null) this.opStellen(alt); this.opStellen(neu); },
+  opWechsel(p, n) { if (this.t <= 22 || n < 0 || n > 2) return; const neu = this.schleicher().length < 4 && n === 1 ? 0 : n, alt = p.tr; p.trFest = true; if (alt === neu) return; const A = this.schleicher(), tausch = A.find(q => q.bot && q.tr === neu && !q.trFest); p.tr = neu; if (tausch && alt != null) tausch.tr = alt; else if (alt != null && A.length >= 9 && A.filter(q => q.tr === alt).length < 3) { p.tr = alt; this.sende(p.id, { t: 'opVoll' }); return; } /* Trupps bleiben gleich groß: Ein Bot wechselt im Gegenzug; ohne Bot zum Tauschen bleibt man, wenn der alte Trupp sonst unter drei fiele */ if (alt != null) this.opStellen(alt); this.opStellen(neu); },
   opStellen(t) {
     const pt = this.op.sp[t]; if (!pt) return; let i = 0;
     for (const p of this.schleicher()) { if (p.tr !== t) continue; const w = i * 2.4, d = i ? 1.5 + .45 * Math.floor((i - 1) / 5) + (i % 2) * .3 : 0; p.x = pt.x + Math.cos(w) * d; p.z = pt.z + Math.sin(w) * d; p.rot = Math.atan2(-p.x, -p.z); p.spawn = true; bewege(this.w, p, 0, 0, K.GR[0]); i++; }

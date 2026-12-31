@@ -1,7 +1,7 @@
 // Koop-Modus „Spotter": Sniper und Spotter halten gemeinsam den Turm gegen Bot-Trupps (Ablauf wie Operation).
 // Der Sniper muss Höhe und Seite am Zielfernrohr einstellen; der Spotter markiert Ziele und liest Entfernung, Wind und Lösung ab.
-import { Partie, K, klemme, turmAuge, strahl } from './logik.js?v=0.44.1';
-import * as _e1 from './einsatz.js?v=0.44.1'; import * as _e2 from './einsatz2.js?v=0.44.1'; // erst danach die Haken setzen
+import { Partie, K, klemme, turmAuge, strahl } from './logik.js?v=0.45.0';
+import * as _e1 from './einsatz.js?v=0.45.0'; import * as _e2 from './einsatz2.js?v=0.45.0'; // erst danach die Haken setzen
 
 export const SPOT = { V: { l118a1: 360, m200: 430, mrad: 400, truvelo: 300, alligator: 280 }, V0: 340, MARKEN: 5, MARKE_T: 50, KLICK: 20 };
 /** Spiel-Ballistik: nötige Korrektur in Klicks (1 Klick = 1 mrad) für Entfernung D, Geschossgeschwindigkeit v und Querwind wq (m/s, + = von links nach rechts) */
@@ -19,7 +19,7 @@ Object.assign(Partie.prototype, {
   opStart() {
     for (const p of this.sp.values()) if (p.spot) { p.spot = false; p.zuschauer = false; }
     let spotter = null;
-    if (this.opt.mo === 2) { const menschen = [...this.sp.values()].filter(p => !p.bot && p.id !== this.sniper && !p.zuschauer); if (menschen.length) { spotter = menschen[0]; spotter.spot = true; spotter.zuschauer = true; spotter.lebt = false; } }
+    if (this.opt.mo === 2) { const menschen = [...this.sp.values()].filter(p => !p.bot && p.id !== this.sniper && !p.zuschauer); if (menschen.length) { spotter = menschen.find(q => q.wsp) || menschen[0]; spotter.spot = true; spotter.zuschauer = true; spotter.lebt = false; } }
     altStart.call(this);
     if (this.opt.mo === 2) { const op = this.op, wetter = this.wetter || 'klar', stark = /sturm|gewitter|unwetter/.test(wetter) ? 7 : /regen|schnee|nebel/.test(wetter) ? 3.5 : 2;
       op.sx = { sp: spotter ? spotter.id : null, auto: spotter ? 0 : 1, wind: { w: this.Z() * 6.2832, v: stark * (.6 + this.Z() * .6) }, v: SPOT.V0, eh: 0, ew: 0, mk: [], nr: 0, lz: null, autoT: 4 };

@@ -198,15 +198,17 @@ export class Partie {
   punkt(p, n) { p.punkte += n; p.runde += n; }
 
   start() {
-    const alle = [...this.sp.values()]; if (alle.length < 2) return false;
+    let alle = [...this.sp.values()]; if (alle.length < 2) return false;
     { const f = this.fuehrend(); if (f.length) { const k = f[Math.floor(this.Z() * f.length)]; if (k !== (this.karte || 'wald')) this.setzeKarte(k); } }
     { const ri = 3 + Math.max(0, Math.min(3, alle.length - 4)); if (ri !== K.GR.length || this.ringe !== ri) { this.ringe = setzeRinge(ri); this.w = baueWelt(this.w.seed, this.karte || 'wald'); } }
     alle.forEach(p => { p.zuschauer = false; });
+    { const zu = alle.filter(p => !p.bot && p.wzu), rest = alle.filter(p => !zu.includes(p)); if (zu.length && rest.length >= 2) { for (const p of zu) { p.zuschauer = true; p.lebt = false; p.ws = false; } alle = rest; } } /* wer nur zuschauen will, spielt nicht mit – solange mindestens zwei andere (auch Bots) spielen */
     if (this.opt && this.opt.mo) { this.w = baueWelt(1 + Math.floor(this.Z() * 9000), this.karte || 'wald'); } // Operation: jedes Mal ein anders gewachsenes Gelände
     // Allein gegen Bots darf man sich als Sniper festlegen. Mit mehreren Menschen entscheidet das Los: jedes gekaufte Sniper-Los zählt doppelt dazu.
     const menschen = alle.filter(p => !p.bot), wunsch = menschen.length === 1 && menschen[0].ws ? menschen : [];
     let kand = wunsch.length ? wunsch : alle.filter(p => p.id !== this.letzterSniper || p.lose > 0); if (!kand.length) kand = alle;
     { const wollen = menschen.filter(p => p.ws); if (menschen.length > 1 && wollen.length) { const ohne = wollen.filter(p => p.id !== this.letzterSniper); kand = ohne.length ? ohne : wollen; } } // mehrere Menschen: gelost wird unter denen, die Sniper sein wollen; wer es zuletzt war, setzt aus, solange ein anderer will
+    if (this.opt && this.opt.mo === 2 && menschen.length > 1) { const ohne = kand.filter(p => !p.bot && !p.wsp); if (ohne.length) kand = ohne; } /* wer Spotter sein will, wird nicht als Sniper gelost, solange ein anderer Mensch da ist */
     if (this.opt && this.opt.mo === 2) { const m2 = kand.filter(p => !p.bot); kand = m2.length ? m2 : alle.filter(p => !p.bot).length ? alle.filter(p => !p.bot) : kand; } // Koop „Spotter": Sniper ist immer ein Mensch
     let summe = 0; for (const p of kand) summe += 1 + 2 * (p.lose || 0); let wurf = this.Z() * summe, wahl = kand[kand.length - 1];
     for (const p of kand) { wurf -= 1 + 2 * (p.lose || 0); if (wurf < 0) { wahl = p; break; } }
@@ -496,7 +498,7 @@ export class Partie {
       t: 'bild', nr: this.nr, phase: this.phase, zeit: Math.max(0, this.t), runde: this.runde, sniper: this.sniper, sek: this.sek, sek2: this.sek2, sek3: this.sek3, sek4: this.sek4, opt: this.opt || this.optStd(), sr: this.phase === 'bewegen' && this.sperrR && !this.sperrDa ? this.sperrR : 0, st: Math.max(0, +(this.sperrT || 0).toFixed(1)), sz: this.sperrDa ? this.sperrR : this.sperrRadius(this.runde - 1 > 2 ? this.runde - 1 : 0), sn2: this.sperrRadius(this.runde + 1), rh: this.reh ? [+this.reh.x.toFixed(1), +this.reh.z.toFixed(1), +this.reh.rot.toFixed(2), this.reh.v || 0] : null, to: this.turmO || [0, 0], na: +(this.nass || 0).toFixed(2), li: (this.lichter || []).map(l => [+l.x.toFixed(1), +l.z.toFixed(1), l.g ? 1 : 0]), lf: this.tag === 'nacht' && (this.opAn && this.opAn() ? (this.lichter || []).length < (this.opt || this.optStd()).li : this.lichtRunde !== this.runde) && (this.opt || this.optStd()).li > 0 ? 1 : 0, schuesse: this.schuesse, ende: this.ende,
       sd: this.w.seed, ww: this.wahlWetter || 'zufall', wz: this.wahlZeit || 'zufall', ka: this.karte || 'wald', ri: this.ringe || 3, we: this.wetter || 'klar', tz: this.tag || 'tag', fin: this.finale ? 1 : 0, erster: this.erster, mi: (this.minen || []).map(m => [+m.x.toFixed(1), +m.z.toFixed(1)]), bw: +this.blickW.toFixed(2), bf: +this.blickF.toFixed(3), bn: +(this.blickN || 0).toFixed(3),
       sp: [...this.sp.values()].map(p => {
-        const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, ge: p.gesehen > 0 ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
+        const o = { id: p.id, n: p.name, b: p.bot ? 1 : 0, l: p.lebt ? 1 : 0, p: p.punkte, pr: p.runde, f: p.fertig ? 1 : 0, s: p.spawn ? 1 : 0, zs: p.zs, zu: p.zuschauer ? 1 : 0, a: p.auf ? 1 : 0, ge: p.gesehen > 0 ? 1 : 0, k: p.look, wk: p.wk || null, vk: p.stimme || '', ws: p.ws ? 1 : 0, wp: p.wsp ? 1 : 0, wz: p.wzu ? 1 : 0, lo: p.lose || 0, st: p.steine || 0 };
         if (p.id !== this.sniper && !blind && (this.phase !== 'spawn' || p.spawn)) { o.x = +p.x.toFixed(2); o.z = +p.z.toFixed(2); o.r = +p.rot.toFixed(2); o.h = p.h; }
         return o;
       }),

@@ -19,6 +19,13 @@ function sinus(t, dauer, f0, f1, vol, typ = 'sine') {
   o.connect(g).connect(aus); o.start(t); o.stop(t + dauer + .02);
 }
 export const ton = {
+  /* Hubschrauber: tiefes Wummern der Rotorblätter (Rauschen, im Takt der Blätter an- und abschwellend) plus Turbinenpfeifen; v = Lautstärke 0…1 */
+  heli(v) { if (!ac) return; let h = this._heli; if (!h) { if (!(v > .004)) return; const g = ac.createGain(); g.gain.value = 0; const n = ac.createBufferSource(); n.buffer = rauschPuffer(2); n.loop = true; const tp = ac.createBiquadFilter(); tp.type = 'lowpass'; tp.frequency.value = 380; const am = ac.createGain(); am.gain.value = .55;
+      const lfo = ac.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 11.5; const lg = ac.createGain(); lg.gain.value = .45; lfo.connect(lg); lg.connect(am.gain); n.connect(tp); tp.connect(am);
+      const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = 46; const og = ac.createGain(); og.gain.value = .5; o.connect(og); og.connect(am); am.connect(g);
+      const tu = ac.createOscillator(); tu.type = 'sawtooth'; tu.frequency.value = 1150; const tf = ac.createBiquadFilter(); tf.type = 'bandpass'; tf.frequency.value = 1300; tf.Q.value = 3; const tg = ac.createGain(); tg.gain.value = .035; tu.connect(tf); tf.connect(tg); tg.connect(g);
+      g.connect(aus); n.start(); lfo.start(); o.start(); tu.start(); h = this._heli = g; }
+    h.gain.setTargetAtTime(Math.max(0, Math.min(.6, +v || 0)), ac.currentTime, .3); },
   laut(v) { this._laut = Math.max(0, Math.min(1, +v || 0)); if (aus) aus.gain.value = this._laut; },
   an() {
     try {

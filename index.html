@@ -356,8 +356,9 @@ ul.liste li{border-color:var(--linie)}
 #lCodeZeile button{flex:0 0 auto !important;padding:5px 9px !important;font-size:11px !important;letter-spacing:.04em;clip-path:none}#lCodeZeile #lCodeKopie{margin-left:auto !important}#lCodeZeile b{flex:0 1 auto !important}
 #perfKn{zoom:var(--z,1);position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 122px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}#perfKn.an{border-color:#58d68d;color:#58d68d}
 @media (orientation:landscape) and (max-height:620px){#perfKn{top:auto !important;bottom:max(8px,env(safe-area-inset-bottom));right:auto !important;left:calc(max(10px,env(safe-area-inset-left)) + 118px)}}
-#perf{position:fixed;left:max(6px,env(safe-area-inset-left));top:44%;z-index:9;background:rgba(6,8,9,.78);border-left:3px solid #58d68d;padding:4px 7px;font:600 10px ui-monospace,Menlo,Consolas,monospace;color:#cfe3d6;line-height:1.45;pointer-events:none;max-width:70vw}#perf[hidden]{display:none}#perf b{color:#58d68d;font-size:12px}#perf i{color:#ffb300;font-style:normal}
-#perf button{pointer-events:auto;margin-top:3px;font:700 10px ui-monospace,Menlo,monospace;padding:5px 8px;background:#14181b;color:#58d68d;border:1px solid #58d68d;clip-path:none;box-shadow:none;min-width:0;width:auto;letter-spacing:.03em}
+#perf{position:fixed;right:max(4px,env(safe-area-inset-right));top:max(4px,env(safe-area-inset-top));z-index:30;background:rgba(6,8,9,.72);padding:2px 6px;font:600 9px ui-monospace,Menlo,Consolas,monospace;color:#b9c7cd;line-height:1.4;text-align:right;pointer-events:auto;max-width:62vw;cursor:pointer}#perf[hidden]{display:none}
+#perf b{font-size:10.5px}#perf b.gut{color:#58d68d}#perf b.mit{color:#ffb300}#perf b.rot{color:#ff5a4d}#perf i{color:#ffb300;font-style:normal}
+#perf button{margin-top:3px;font:700 9.5px ui-monospace,Menlo,monospace;padding:4px 7px;background:#14181b;color:#58d68d;border:1px solid #58d68d;clip-path:none;box-shadow:none;min-width:0;width:auto;letter-spacing:.03em}
 #perfBox{position:fixed;inset:0;z-index:60;background:rgba(4,6,7,.86);display:flex;align-items:center;justify-content:center;padding:14px}#perfBox[hidden]{display:none}#perfBox .karte{width:min(720px,100%);max-height:100%;overflow:auto}#perfBox h2{margin:0 0 8px;font-size:16px;letter-spacing:.14em}
 #perfBox pre{white-space:pre-wrap;word-break:break-word;font:500 11.5px ui-monospace,Menlo,Consolas,monospace;line-height:1.5;color:#dfe7ea;background:#07090a;border:1px solid #3a4349;padding:9px;margin:0;user-select:all;-webkit-user-select:all}#perfBox p{font-size:12px;color:var(--leise);margin:8px 0}
 #einstKn{zoom:var(--z,1);position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:5;padding:7px 11px;font-size:11.5px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
@@ -370,6 +371,13 @@ ul.liste li{border-color:var(--linie)}
 #einstBox .ez button{flex:1 1 0;padding:8px 8px;font-size:12px;min-width:0;width:auto;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;letter-spacing:.04em;white-space:nowrap}#einstBox .ez button.an{background:#ffb300;color:#0b0d0e;border-color:#ffb300}
 #einstBox input[type=range]{flex:1;min-width:120px;accent-color:#ffb300}#einstBox .ez b{font:700 12px ui-monospace,Menlo,monospace;color:#ffb300;min-width:52px;text-align:right}
 @media (pointer:coarse) and (max-width:940px){#einstBox .karte{zoom:.9}}
+#lListe small .sw.sp{background:#6fc3ff}
+#lListe small .sw.zu{background:#9aa7ad}#lRolle{flex-wrap:wrap}
+#hudBox{position:fixed;inset:0;z-index:80;background:rgba(4,6,7,.28);touch-action:none}#hudBox[hidden]{display:none}
+#hudBox .leiste{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;max-width:min(92vw,560px);background:#0b0d0ff2;border:1px solid #ffb300;padding:8px 10px;font:600 11px ui-monospace,Menlo,Consolas,monospace;color:#cfd8dc}
+#hudBox .leiste b{color:#ffb300;letter-spacing:.14em}#hudBox .leiste span{flex:1 1 100%;text-align:center;color:#9aa7ad;font-weight:500}#hudBox .leiste button{font:700 12px ui-monospace,Menlo,monospace;padding:7px 11px;min-width:40px;width:auto;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none}#hudBox .leiste button.ok{background:#ffb300;color:#0b0d0e;border-color:#ffb300}
+#hudBox .el{position:absolute;border:1.5px dashed #6fc3ff;background:#6fc3ff14;box-sizing:border-box;cursor:move}#hudBox .el.an{border:2px solid #ffb300;background:#ffb30022}
+#hudBox .lin{position:absolute;background:#ff4fd8;pointer-events:none}#hudBox .lin.v{top:0;bottom:0;width:1px}#hudBox .lin.w{left:0;right:0;height:1px}#hudBox .lin[hidden]{display:none}
 #lStartInfo.rot{color:#ff5a4d;font-weight:700;border-left:3px solid #e5372b;padding-left:9px}
 #lStart{font-size:20px;padding:16px 34px;min-width:min(320px,100%)}
 #lListe{max-height:46vh;overflow-y:auto}
@@ -510,7 +518,7 @@ ul.liste li{border-color:var(--linie)}
       </div>
       <div id="lRechts">
         <h4 class="lAbs" data-de="Deine Rolle" data-en="Your role"></h4>
-        <div class="reihe" id="lRolle"><button id="lSniper" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
+        <div class="reihe" id="lRolle"><button id="lSniper" class="zweit voll"></button><button id="lSpotter" class="zweit voll" hidden></button><button id="lZuschauer" class="zweit voll"></button><button id="lMine" class="zweit voll"></button></div>
         <p id="lRolleText"></p>
         <h4 class="lAbs" data-de="Spieler" data-en="Players"></h4>
         <ul class="liste" id="lListe"></ul>
@@ -569,6 +577,6 @@ ul.liste li{border-color:var(--linie)}
 <button id="einstKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.44.1"></script>
+<script type="module" src="./spiel.js?v=0.45.0"></script>
 </body>
 </html>
