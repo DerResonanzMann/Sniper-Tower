@@ -1,6 +1,6 @@
 // Sniper Tower – Modus „Operation", Teil 2: Unterstützung des Snipers (Mörser, Patrouillen, Helikopter), Pistole und Messer der Angreifer, Sturm auf den Turm
-import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.47.0';
-import { OP, imQuadrant } from './einsatz.js?v=0.47.0';
+import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.47.1';
+import { OP, imQuadrant } from './einsatz.js?v=0.47.1';
 
 export const OP2 = { MOERSER: 2, MOERSER_PAUSE: 40, STREUUNG: 13, PATROUILLEN: 2, SOLDATEN: 4, HELI_T: 90, HELI_R: 10, PISTOLE: 12, STURM_T: 10, LEICHE_R: 7 };
 const ab = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -52,7 +52,7 @@ Object.assign(Partie.prototype, {
         if (op.heN <= 0) return; if (this.opGestoert()) { this.sende(id, { t: 'opGestoert' }); return; }
         op.heN--; const a = this.Z() * 6.2832; op.he = { a, r: K.R + 40, rz: r, ring: i, t: OP2.HELI_T }; this.sende(null, { t: 'opHeli', ring: i }); break; }
       case 'pistole': { if (sn || !p.lebt || p.wund > 0 || !(p.pist > 0) || p.pistT > 0 || !Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(v => typeof v === 'number' && isFinite(v))) return;
-        const L = Math.hypot(m.d[0], m.d[1], m.d[2]); if (!(L > 0)) return; const d = [m.d[0] / L, m.d[1] / L, m.d[2] / L], o = [p.x, hoehe(p.x, p.z) + (p.h === 2 ? 1.4 : p.h === 1 ? .9 : .35), p.z];
+        const L = Math.hypot(m.d[0], m.d[1], m.d[2]); if (!(L > 0)) return; const d = [m.d[0] / L, m.d[1] / L, m.d[2] / L], o = [p.x, hoehe(p.x, p.z) + (p.h === 2 ? 1.4 : p.h === 3 ? 1.0 : p.h === 1 ? .9 : .35), p.z];
         p.pist--; p.pistT = .45; p.still = 0;
         let best = null, bt = 45, bp = null;
         for (const pat of op.pa) for (const s of pat.so) { if (!s.lebt) continue; const vx = s.x - o[0], vy = hoehe(s.x, s.z) + .95 - o[1], vz = s.z - o[2], t = vx * d[0] + vy * d[1] + vz * d[2]; if (t < .5 || t > bt) continue; const ex = vx - d[0] * t, ey = vy - d[1] * t, ez = vz - d[2] * t; if (Math.hypot(ex, ez) < .5 && Math.abs(ey) < 1) { best = s; bt = t; bp = pat; } }
@@ -134,7 +134,7 @@ Object.assign(Partie.prototype, {
       // Sehen
       let zl = s.ziel ? this.sp.get(s.ziel) : null; if (zl && (!zl.lebt || ab(zl, s) > 38)) { zl = null; s.ziel = null; }
       if (!zl) for (const p of A) { if (!p.lebt || p.luft > 0) continue; const d = ab(p, s);
-        let weit = p.h === 2 ? 17 : p.h === 1 ? 11 : p.wund > 0 ? 4.5 : p.still < 1 ? 8 : 3;
+        let weit = p.h === 2 ? 17 : p.h === 3 ? 13 : p.h === 1 ? 11 : p.wund > 0 ? 4.5 : p.still < 1 ? 8 : 3;
         if (buschBei(this.w, p.x, p.z)) weit *= .55; if (this.opImRauch(p.x, p.z) || op.ra.some(r => ab(r, p) < OP.RAUCH_R)) weit *= .3;
         weit *= nacht * (alarm ? 1.5 : 1) * (s.halt && pat.sack ? 1.2 : 1);
         // nach hinten sehen sie schlechter: wer sich von hinten nähert, kommt näher heran

@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.47.0';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.47.1';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot
@@ -131,9 +131,9 @@ Object.assign(Partie.prototype, {
     const op = this.op;
     if (p.wund > 0 || p.luft > 0) return;
     const traegt = p.tr === 1 && !(op.an && op.an.bau >= 1);
-    h = h === 2 && !traegt ? 2 : 0;
+    h = h === 2 && !traegt ? 2 : h === 3 ? 3 : 0; /* 3 = geduckt schleichen */
     let dx = x - p.x, dz = z - p.z; const d = Math.hypot(dx, dz), r0 = Math.hypot(p.x, p.z);
-    let max = h === 2 ? 1.6 : traegt ? .55 : .7;
+    let max = h === 2 ? 1.6 : traegt ? .55 : .7; if (h === 3) max = traegt ? .5 : .6;
     const imDraht = op.rs && Math.abs(r0 - op.rs) < 1.6;
     if (imDraht) max = .22;
     if (d > max) { dx *= max / d; dz *= max / d; }
@@ -149,12 +149,12 @@ Object.assign(Partie.prototype, {
     p.busch = bi;
     const weich = (this.karte && this.karte !== 'wald' && this.karte !== 'ruinen') || this.nass > .3;
     if (h === 2) { p.weg += weg; if (p.weg > 1.5) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 2, id: p.id }); } p.lauf += weg; if (p.lauf > 5) { p.lauf = 0; this.laermEreignis(p, 1); } }
-    else if (schnell) { p.weg += weg; if (p.weg > (weich ? .7 : 1.3)) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id: p.id }); } p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); } }
+    else if (schnell || h === 3) { p.weg += weg; if (p.weg > (weich ? .7 : 1.3)) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 1, id: p.id }); } p.lauf += weg; if (p.lauf > 7) { p.lauf = 0; this.laermEreignis(p, 1); } }
     else if (weich) { p.weg += weg; if (p.weg > .7) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 0, id: p.id }); } }
     else { p.weg += weg; if (p.weg > .9) { p.weg = 0; this.spuren.push({ x: p.x, z: p.z, s: 3, id: p.id }); } }
     if (this.spuren.length > 1800) this.spuren.splice(0, 300);
     // Wer im Blick des Snipers rennt, schnell kriecht oder durch ein überwachtes Gebiet zieht, wird markiert
-    if ((h === 2 || schnell || this.imGebiet(p.x, p.z)) && this.imBlick(p) && !this.opImRauch(p.x, p.z)) this.opSieht(p, 4, h === 2 ? 'steh' : schnell ? 'schnell' : 'gebiet');
+    if ((h === 2 || h === 3 || schnell || this.imGebiet(p.x, p.z)) && this.imBlick(p) && !this.opImRauch(p.x, p.z)) this.opSieht(p, 4, h === 2 ? 'steh' : schnell || h === 3 ? 'schnell' : 'gebiet');
   },
   opFeuer(pt, opfer, kopf) {
     const op = this.op; this.schuesse--;

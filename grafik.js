@@ -1,6 +1,6 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.47.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.47.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -491,7 +491,7 @@ void main(){ float tt = uZeit * 2.6 + aS * 9.0, zy = floor(tt), lb = fract(tt); 
       fragmentShader: 'varying float vA; void main(){ vec2 c = (gl_PointCoord - .5) * vec2(1.0, 2.4); float l = length(c), a = vA * smoothstep(.2, .36, l) * (1.0 - smoothstep(.4, .5, l)) * .75; if (a < .004) discard; gl_FragColor = vec4(.86, .9, .95, a); }' }));
     m.frustumCulled = false; m.renderOrder = 4; m.visible = false; szene.add(m); return m; })();
   const driftV = new THREE.Vector3();
-  function driftTick() { { const sr = { regen: .8, gewitter: 1 }[wetter] || 0; spritzer.visible = sr > 0; if (sr) { kamera.getWorldDirection(driftV); let x = kamera.position.x, z = kamera.position.z; const hk = kamera.position.y - hoehe(x, z); if (hk > 3 && driftV.y < -.04) { const t = Math.min(120, hk / -driftV.y); x += driftV.x * t; z += driftV.z * t; } else { x += driftV.x * 9; z += driftV.z * 9; } spritzU.value.set(x, z, sr * (tagZeit === 'nacht' ? .5 : 1), 0); } }
+  function driftTick() { { const hoch = kamera.position.y - hoehe(kamera.position.x, kamera.position.z) > 30, sr = hoch ? 0 : { regen: .8, gewitter: 1 }[wetter] || 0; /* aus großer Höhe (Übersicht) sieht man keine Tropfenringe: gar nicht erst zeichnen */ spritzer.visible = sr > 0; if (sr) { kamera.getWorldDirection(driftV); let x = kamera.position.x, z = kamera.position.z; const hk = kamera.position.y - hoehe(x, z); if (hk > 3 && driftV.y < -.04) { const t = Math.min(120, hk / -driftV.y); x += driftV.x * t; z += driftV.z * t; } else { x += driftV.x * 9; z += driftV.z * 9; } spritzU.value.set(x, z, sr * (tagZeit === 'nacht' ? .5 : 1), 0); } }
     const st = { schneesturm: 1, schneefall: .4, sturm: .9 }[wetter] || (KT === 'winter' ? .14 : 0); drift.visible = st > 0; if (!st) return; driftF.value.setHex(KT === 'steppe' ? 0xd8c08a : 0xffffff); if (tagZeit === 'nacht') driftF.value.multiplyScalar(.55);
     kamera.getWorldDirection(driftV); let x = kamera.position.x, z = kamera.position.z; const hk = kamera.position.y - hoehe(x, z); if (hk > 3 && driftV.y < -.04) { const t = Math.min(120, hk / -driftV.y); x += driftV.x * t; z += driftV.z * t; } else { x += driftV.x * 12; z += driftV.z * 12; }
     driftU.value.set(x, z, st, decke && decke.position.x < 9e4 ? DH : 0); }
@@ -573,7 +573,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
       const RA = K.R + 12, KA = Math.max(8, Math.round(30 / hz)), NK = Math.ceil(RA / (KA * hz));
       for (let ti = -NK; ti < NK; ti++) for (let tj = -NK; tj < NK; tj++) { const ze = [];
         for (let a = 0; a < KA; a++) for (let b = 0; b < KA; b++) { const ci = ti * KA + a, cj = tj * KA + b, r = Math.hypot((ci + .5) * hz, (cj + .5) * hz); if (r < RA && r > 2.5) ze.push(ci, cj); }
-        if (!ze.length) continue; const gk = new THREE.InstancedBufferGeometry(); for (const n of ['position', 'aT', 'aF', 'normal']) gk.setAttribute(n, g.attributes[n]); gk.setIndex(g.index); gk.setAttribute('aZelle', new THREE.InstancedBufferAttribute(new Float32Array(ze), 2)); gk.instanceCount = ze.length / 2;
+        if (!ze.length) continue; { /* Büschel mischen: dann lässt sich die Decke gleichmäßig ausdünnen, indem man nur den vorderen Teil zeichnet */ const RM = rng(ti * 131 + tj * 17 + 5); for (let q = ze.length / 2 - 1; q > 0; q--) { const w = Math.floor(RM() * (q + 1)), a0 = ze[q * 2], a1 = ze[q * 2 + 1]; ze[q * 2] = ze[w * 2]; ze[q * 2 + 1] = ze[w * 2 + 1]; ze[w * 2] = a0; ze[w * 2 + 1] = a1; } } const gk = new THREE.InstancedBufferGeometry(); for (const n of ['position', 'aT', 'aF', 'normal']) gk.setAttribute(n, g.attributes[n]); gk.setIndex(g.index); gk.setAttribute('aZelle', new THREE.InstancedBufferAttribute(new Float32Array(ze), 2)); gk.instanceCount = ze.length / 2;
         const mx = (ti + .5) * KA * hz, mz = (tj + .5) * KA * hz; gk.boundingSphere = new THREE.Sphere(new THREE.Vector3(mx, hoehe(mx, mz) + 1, mz), KA * hz * .72 + 4);
         const netz = new THREE.Mesh(gk, mat); netz.receiveShadow = true; netz.matrixAutoUpdate = false; szene.add(netz); halmListe.push([netz, mx, mz, KA * hz * .72 + 4]); halmKacheln++; halmAnzahl += ze.length / 2; } } } }
   grasM.visible = false; // die alten Kreuzbüschel sind durch die Halmschichten ersetzt
@@ -587,7 +587,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     if (halmFx != null && hk < 40) { x = halmFx + halmV.x * HR * .12; z = halmFz + halmV.z * HR * .12; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
     else if (hk > 8.9) { f.hu.value.set(1e5, 1e5, 1); halmLoch.value.z = 0; }
     else { x += halmV.x * HR * .3; z += halmV.z * HR * .3; f.hu.value.x = Math.round(x / f.hz); f.hu.value.y = Math.round(z / f.hz); f.hu.value.z = f.hr; halmLoch.value.set(f.hu.value.x * f.hz, f.hu.value.y * f.hz, 1); }
-    { const fw = Math.min(szene.fog.far, 420), kx = kamera.position.x, kz = kamera.position.z; for (const [n, tx, tz, tr] of halmListe) n.visible = Math.hypot(tx - kx, tz - kz) - tr < fw; } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
+    { const fw = Math.min(szene.fog.far, 420), kx = kamera.position.x, kz = kamera.position.z; const duenn = grob && hk > 30 ? .4 : 1; for (const [n, tx, tz, tr] of halmListe) { n.visible = Math.hypot(tx - kx, tz - kz) - tr < fw; if (n.visible) { const g = n.geometry, n0 = g.userData.n0 || (g.userData.n0 = g.instanceCount), ziel = Math.max(1, Math.round(n0 * duenn)); if (g.instanceCount !== ziel) g.instanceCount = ziel; } } } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
     if (decke) { halmDecke.value.x = decke.position.x; halmDecke.value.y = decke.position.z; }
   }
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden
@@ -681,7 +681,7 @@ export function baueFigur(seed, look) {
   if (deko.includes('aeste')) ruecken(7, (x, y) => ({ g: box, m: M4(x, y, -.2, (R() - .5) * .8, R() * 6, Math.PI / 2 + (R() - .5) * .8, .03, .55 + R() * .3, .03), c: fx(0x5b4a3a) }));
   const grp = new THREE.Group(), k = new THREE.Group(), rumpf = teil(rk, rf), aL = arm(), aR = arm(), bL = bein(), bR = bein();
   rumpf.position.y = .8; aL.position.set(-.32, .7, 0); aR.position.set(.32, .7, 0); rumpf.add(aL, aR); bL.position.set(-.13, .8, 0); bR.position.set(.13, .8, 0); k.add(rumpf, bL, bR); grp.add(k);
-  const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck);
+  const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck); fleck.visible = false; /* der dunkle Fleck unter der Figur ist weg: am iPhone erschien er hell mit bunten Punkten */
   let h0 = 0, tot = false, phi = seed * 1.7, erst = true;
   // Zielwerte: [k.rx, k.rz, k.y, k.z, rumpf.rx, aL.rx, aL.rz, aR.rx, aR.rz, bL.rx, bL.rz, bR.rx, bR.rz]
   const ist = new Float32Array(13), soll = new Float32Array(13);

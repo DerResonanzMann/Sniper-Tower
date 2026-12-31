@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.47.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.47.0';
-import { ton } from './ton.js?v=0.47.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.47.0';
-import { sauberOp2 } from './einsatz2.js?v=0.47.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.47.0';
-import { baueOpUI } from './opui.js?v=0.47.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.47.0';
-import { baueVerlauf } from './verlauf.js?v=0.47.0';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.47.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.47.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.47.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.47.1';
+import { ton } from './ton.js?v=0.47.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.47.1';
+import { sauberOp2 } from './einsatz2.js?v=0.47.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.47.1';
+import { baueOpUI } from './opui.js?v=0.47.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.47.1';
+import { baueVerlauf } from './verlauf.js?v=0.47.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.47.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.47.1';
 
-export const VERSION = '0.47.0';
+export const VERSION = '0.47.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -112,7 +112,7 @@ function hostEmpfang(id, m) {
     case 'opt': if (id === ich) { partie.setzeOpt(m.o); while (partie.sp.size > partie.opt.pl && [...partie.sp.values()].some(p => p.bot)) botMinus(); } break; // nur der Host; bei weniger Plätzen gehen zuerst Bots
     case 'rolle': partie.rolle(id, +m.d); break;
     case 'spawn': partie.setzeSpawn(id, +m.x, +m.z); break;
-    case 'pos': partie.pos(id, +m.x, +m.z, +m.r, m.h === 2 ? 2 : 0, !!m.s); break;
+    case 'pos': partie.pos(id, +m.x, +m.z, +m.r, m.h === 2 ? 2 : m.h === 3 ? 3 : 0, !!m.s); break;
     case 'blick': partie.setzeBlick(id, +m.w, +m.f, +m.ox, +m.oz, +m.n); break;
     case 'fertig': partie.setzeFertig(id); break;
     case 'schuss': if (Array.isArray(m.d) && m.d.length === 3 && m.d.every(v => typeof v === 'number' && isFinite(v))) partie.schuss(id, m.d, Array.isArray(m.k) ? m.k : null); break;
@@ -481,7 +481,7 @@ $('knoepfe').addEventListener('pointerdown', e => {
 let schuetzenModell = null, film = null, smKey = '', istHostAkt = false; const istHostJetzt = () => istHostAkt;
 // Schleicher sehen immer, wo der Turm steht: Marke über der Turmspitze, am Bildrand als Pfeil, mit Entfernung
 const turmMarke = document.createElement('div'); turmMarke.style.cssText = 'position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font:700 ' + (TOUCH ? 12 : Math.round(17 * Math.max(1, Math.min(innerWidth / 1500, innerHeight / 820, 2.4)))) + 'px ui-monospace,Menlo,monospace;letter-spacing:.08em;line-height:1.15;color:#ffd45a;background:rgba(0,0,0,.58);border:1px solid rgba(255,212,90,.55);border-radius:3px;padding:5px 10px 3px;text-shadow:0 0 3px #000;text-align:center;white-space:nowrap;display:none'; document.body.appendChild(turmMarke);
-const tmV = new THREE.Vector3();
+const tmV = new THREE.Vector3(); const figM4 = new THREE.Matrix4(), figFr = new THREE.Frustum(), figKu = new THREE.Sphere(new THREE.Vector3(), 4);
 function turmMarkeTick(modus) {
   const an = modus === 'schleicher' && Z && (Z.phase === 'bewegen' || Z.phase === 'sniper') && !film && S.schirm === 'spiel'; if (!an) { if (turmMarke.style.display !== 'none') turmMarke.style.display = 'none'; return; }
   const r = $('c').getBoundingClientRect(); tmV.set(0, hoehe(0, 0) + K.TURM + 4.2, 0).project(G.kamera); let x = tmV.x, y = tmV.y; const hinten = tmV.z > 1; if (hinten) { x = -x; y = -1; }
@@ -688,7 +688,7 @@ cv.addEventListener('mousedown', e => {
 addEventListener('mouseup', e => { if (e.button === 2 && Z && istSniper() && Z.phase === 'sniper') S.zoom = 0; });
 function blick(dx, dy, touch) { { const f = EINST.maus; dx *= f; dy *= f; }
   const s = kamModus() === 'frei' ? (touch ? .009 : .0045) : (touch ? .0055 : .0023) * G.kamera.fov / 55;
-  S.yaw -= dx * s; S.pitch = klemme(S.pitch - dy * s, -1.45, kamModus() === 'frei' ? 1.2 : .5); S.sx = (S.sx || 0) - dx * .0035; S.sy = (S.sy || 0) - dy * .0035;
+  S.yaw -= dx * s; S.pitch = klemme(S.pitch - dy * s, -1.45, kamModus() === 'frei' ? 1.2 : opui.zielt && opui.zielt() ? .95 : .5); S.sx = (S.sx || 0) - dx * .0035; S.sy = (S.sy || 0) - dy * .0035;
 }
 // Lageansicht auf dem Handy: ein Finger verschiebt, zwei Finger zoomen, drehen und verschieben gleichzeitig
 E.finger = new Map();
@@ -817,9 +817,10 @@ function kamera(dt, modus) {
     if (S.zoom === 0) { gewehr.visible = true; if (gewehr.userData.modell) gewehr.position.set(.21, -.235 + S.kick * .02, -.3 + S.kick * .09); else gewehr.position.set(.17, -.19 + S.kick * .02, -.5 + S.kick * .09); gewehr.rotation.set(.02 + S.kick * .09, .06, 0); gewehr.scale.setScalar(1); }
     if (S.ladeT != null) { const lt = (S.zeit - S.ladeT) / (LADEZEIT[profil.waffe.w] || 1.1); if (lt >= 1) { S.ladeT = null; S.geladen = true; knopfKey = ''; } else { const a = Math.sin(lt * Math.PI), ruck = Math.sin(Math.min(1, lt * 2) * Math.PI); gewehr.rotation.z = -a * .55; gewehr.rotation.x += a * .16; gewehr.position.z += ruck * .07; gewehr.position.y -= a * .03; } }
   } else {
-    const eigF = figuren.get(ich), luftY = opLauf() && eigF && eigF.luft > 0 ? seilH(eigF.luft) : 0, steht = S.h === 2, ty = hoehe(S.x, S.z) + luftY + (steht ? 1.6 : .55), dist = (steht ? 5.4 : 3.8) * S.kDist, cp = Math.cos(S.pitch);
+    const eigF = figuren.get(ich), luftY = opLauf() && eigF && eigF.luft > 0 ? seilH(eigF.luft) : 0, steht = S.h === 2, duckt = S.h === 3, ty = hoehe(S.x, S.z) + luftY + (steht ? 1.6 : duckt ? 1.1 : .55), dist = (steht ? 5.4 : duckt ? 4.6 : 3.8) * S.kDist, cp = Math.cos(S.pitch);
+    if (opLauf() && opui.zielt && opui.zielt()) { /* Pistole gezogen: Blick über die rechte Schulter, frei nach oben und unten – geschossen wird genau dorthin, wo das Fadenkreuz steht */ const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), sp = Math.sin(S.pitch), ay = hoehe(S.x, S.z) + luftY + (steht ? 1.5 : duckt ? 1.05 : .5), rueck = steht ? 1.9 : duckt ? 1.6 : 1.25; let px = S.x - fx * cp * rueck - fz * .42, pz = S.z - fz * cp * rueck + fx * .42, py = ay + .3 - sp * rueck; py = Math.max(py, hoehe(px, pz) + .28); k.position.set(px, py, pz); k.lookAt(px + fx * cp * 30, py + sp * 30, pz + fz * cp * 30); S.rot += wDiff(S.yaw, S.rot) * Math.min(1, dt * 12); } else {
     const cx = S.x - Math.sin(S.yaw) * cp * dist, cz = S.z - Math.cos(S.yaw) * cp * dist, cy = Math.max(ty - Math.sin(S.pitch) * dist, hoehe(cx, cz) + 1.25);
-    k.position.set(cx, cy, cz); k.lookAt(S.x, ty, S.z);
+    k.position.set(cx, cy, cz); k.lookAt(S.x, ty, S.z); }
   }
   { /* Spind und Waffentisch: Das Motiv gehört in die freie Fläche neben oder über der Karte, nicht hinter sie */
     const lad = modus === 'laden' && !S.visierProbe; let ox = 0, oy = 0;
@@ -1012,6 +1013,7 @@ function bild(jetzt) {
     S.bf += (Z.bf - S.bf) * Math.min(1, dt * 6);
     const opE = opLauf() && p === 'sniper', opFit = opE && me && me.l && !me.zu && !(me.wu > 0), opRenn = opFit && opui.sprint() && !(me.tr === 1 && !(Z.op.an && Z.op.an[2] >= 1));
     const flucht = !opE && p === 'sniper' && me && me.a && me.l, lauer = !opE && p === 'sniper' && me && me.l && !me.a && !me.zu;
+    if (S.duck && !opFit) { S.duck = false; if (S.h === 3) S.h = 0; }
     if ((p === 'bewegen' || flucht || lauer || opFit) && modus === 'schleicher' && !opui.tabOffen() && !opui.hilfeOffen()) {
       let mx = E.mx + pad[0] + (E.tasten.has('KeyD') ? 1 : 0) - (E.tasten.has('KeyA') ? 1 : 0), my = E.my + pad[1] + (E.tasten.has('KeyW') ? 1 : 0) - (E.tasten.has('KeyS') ? 1 : 0);
       const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
@@ -1019,13 +1021,13 @@ function bild(jetzt) {
       const schnell = !lauer && (S.schnell || E.tasten.has('ShiftLeft') || E.tasten.has('ShiftRight'));
       const eil = p === 'bewegen' && Z.sr > 0 && Math.hypot(S.x, S.z) > Z.sr - .5;
       if (l > .05) {
-        S.h = flucht || eil || opRenn ? 2 : 0;
-        const v = (flucht || eil || opRenn ? K.V_SPRINT : schnell ? K.V_SCHNELL : K.V_LANGSAM) * (opE && Z.op.rs && Math.abs(Math.hypot(S.x, S.z) - Z.op.rs) < 1.6 ? .3 : 1) * dt, fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), dx = (fx * my - fz * mx) * v, dz = (fz * my + fx * mx) * v, o = { x: S.x, z: S.z };
+        const duckt = opFit && S.duck && !opRenn; S.h = flucht || eil || opRenn ? 2 : duckt ? 3 : 0;
+        const v = (flucht || eil || opRenn ? K.V_SPRINT : duckt ? 2.5 : schnell ? K.V_SCHNELL : K.V_LANGSAM) * (opE && Z.op.rs && Math.abs(Math.hypot(S.x, S.z) - Z.op.rs) < 1.6 ? .3 : 1) * dt, fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), dx = (fx * my - fz * mx) * v, dz = (fz * my + fx * mx) * v, o = { x: S.x, z: S.z };
         if (bewege(welt, o, dx, dz, opE ? opMinR(Z.op.dr[1], Z.op.dr[2], S.x, S.z) : flucht ? zonenInnen(zone(Math.hypot(S.x, S.z))) : minRadius(Z.runde, me.zs)) && !flucht && !opE) S.grenze = 1.5;
         const weg = Math.hypot(o.x - S.x, o.z - S.z); S.x = o.x; S.z = o.z;
         S.rot += wDiff(Math.atan2(dx, dz), S.rot) * Math.min(1, dt * 8);
         S.schrittWeg += weg; if (S.schrittWeg > (flucht ? 1.7 : .8)) { S.schrittWeg = 0; ton.schritt(flucht || eil || opRenn ? 2 : schnell ? 1 : 0, aktKarte); }
-      } else if (flucht || S.h === 2) S.h = 0;
+      } else if (opFit && S.duck) S.h = 3; else if (flucht || S.h === 2 || S.h === 3) S.h = 0;
       S.sendeT -= dt; if (S.sendeT <= 0) { S.sendeT = .1; anHost({ t: 'pos', x: +S.x.toFixed(2), z: +S.z.toFixed(2), r: +S.rot.toFixed(2), h: S.h, s: schnell ? 1 : 0 }); }
     }
     if (sn && p === 'sniper') { S.blickT -= dt; if (S.blickT <= 0) { S.blickT = .2; anHost({ t: 'blick', w: Math.atan2(Math.cos(S.yaw), Math.sin(S.yaw)), f: +Math.atan(Math.tan(G.kamera.fov * Math.PI / 360) * G.kamera.aspect).toFixed(3), ox: +(S.tx || 0).toFixed(2), oz: +(S.tz || 0).toFixed(2), n: +S.pitch.toFixed(3) }); } }
@@ -1048,20 +1050,21 @@ function bild(jetzt) {
   // Figuren
   const druck = [], belegt = [];
   const anf = modus === 'ueber' && !!(opG.anflug && opG.anflug()), ueber = modus === 'ueber' && !anf, frei = modus === 'frei', darfSehen = !istSniper() || (Z && (Z.phase === 'ende' || Z.phase === 'lobby'));
+  /* Figuren außerhalb des Bildes oder ganz im Dunst weder zeichnen noch animieren (je Figur rund 18 000 Dreiecke und ein Skelett) */ figM4.multiplyMatrices(G.kamera.projectionMatrix, G.kamera.matrixWorldInverse); figFr.setFromProjectionMatrix(figM4); const figWeit = (G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 900) + 6, kpF = G.kamera.position;
   for (const [id, f] of figuren) {
     const eigen = id === ich && Z && f.lebt && (Z.phase === 'bewegen' || Z.phase === 'sniper');
     if (eigen) { f.x = S.x; f.z = S.z; f.rot = S.rot; f.h = S.h === 0 && f.th === 1 ? 1 : S.h; }
     else if (f.da) { const a = Math.min(1, dt * 10); f.x += (f.tx - f.x) * a; f.z += (f.tz - f.z) * a; f.rot += wDiff(f.trot, f.rot) * a; }
     const y = hoehe(f.x, f.z), sichtbar = !!f.da && modus !== 'laden', leiche = !f.lebt && S.zeit - (f.totT ?? -99) > 2.6;
     if (leiche && !f.marker && f.da) f.marker = G.setzeMarker(f.x, f.z);
-    f.fig.grp.visible = sichtbar && !leiche;
+    f.sicht = sichtbar && !leiche; figKu.center.set(f.x, y + 1 + seilH(f.luft), f.z); const imBild = id === ich || (figFr.intersectsSphere(figKu) && Math.hypot(f.x - kpF.x, f.z - kpF.z) < figWeit); f.fig.grp.visible = f.sicht && imBild;
     if (sichtbar && !leiche && f.h !== 2 && druck.length < 16) { const sx = Math.sin(f.rot) * .5, cz = Math.cos(f.rot) * .5; druck.push([f.x + sx, f.z + cz], [f.x - sx, f.z - cz]); } f.fig.grp.position.set(f.x, y + seilH(f.luft), f.z); if (f.luft > 0) f.luft = Math.max(0, f.luft - dt); f.fig.grp.rotation.y = f.rot; { const rt = f.rollT != null ? (S.zeit - f.rollT) / .55 : 2, wi = rt < 1 ? f.rollD * rt * Math.PI * 2 : 0; f.rollt = rt < 1; f.fig.grp.rotation.z = wi; if (rt < 1) f.fig.grp.position.y = y + .26 * (1 - Math.cos(wi)) + Math.sin(rt * Math.PI) * .05; } f.fig.haltung(f.luft > 0 ? 2 : f.h);
-    { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; schmutzTick(f, Math.min(vv, 8) * dt); if (sichtbar) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
+    { const vv = Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / Math.max(dt, .001); f.vs = (f.vs || 0) * .8 + Math.min(vv, 8) * .2; f.px = f.x; f.pz = f.z; schmutzTick(f, Math.min(vv, 8) * dt); if (sichtbar && imBild) f.fig.animiere(dt, f.rollt ? 0 : f.vs); }
     f.saeule.visible = sichtbar && (ueber || (frei && f.lebt)) && darfSehen; f.saeule.position.set(f.x, y + 8, f.z); f.saeule.material.opacity = f.lebt ? .75 : .25;
     f.tag.visible = sichtbar && (darfSehen || leiche || (f.ge && f.lebt)) && (ueber || id !== ich) && !anf;
     if (opLauf() && !istSniper() && Z.phase !== 'ende') { const q = Z.sp.find(o => o.id === id), mt = meinSp(), fremd = !!(q && mt && mt.tr >= 0 && q.tr !== mt.tr); f.opTr = q ? q.tr : -1; f.opFremd = fremd && f.tag.visible && f.lebt; if (fremd) f.tag.visible = false; } else f.opFremd = false; // Namen nur beim eigenen Trupp, bei den anderen ein Punkt in Truppfarbe
     { const nachtSicht = !!Z && Z.tz === 'nacht' && !istSniper() && Z.phase !== 'lobby' && Z.phase !== 'ende' && f.lebt && sichtbar && !leiche; if (nachtSicht && !f.glimm) { f.glimm = G.glimm(f.farbe || '#ffffff'); G.szene.add(f.glimm); } if (f.glimm) { f.glimm.visible = nachtSicht && id !== ich; f.glimm.position.set(f.x, y + .35, f.z); } if (id === ich) G.setzeEigenlicht(nachtSicht && modus === 'schleicher' ? [f.x, y, f.z] : null, f.farbe || '#ffffff'); }
-    f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : 1.5), f.z); const sk = ueber ? 4.5 * Math.max(.45, S.uZoom || 1) : frei ? 2.9 * (S.fZoom || 70) / 70 : .7; f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
+    f.tag.position.set(f.x, y + (ueber ? 19 : leiche ? 2.6 : frei ? 18.2 : f.h === 2 || f.h === 3 ? 2.15 : 1.05), f.z); const sk = ueber ? 4.5 * Math.max(.45, S.uZoom || 1) : frei ? 2.9 * (S.fZoom || 70) / 70 : klemme(Math.hypot(f.x - G.kamera.position.x, f.z - G.kamera.position.z) * .028, .16, .5); /* am Boden: Namen der Kameraden klein und mit der Entfernung wachsend, statt meterbreiter Tafeln */ f.tag.scale.set(6.4 * sk, 1.6 * sk, 1);
     if (f.tag.visible && (frei || ueber)) { // überlappen sich zwei Schilder, rückt eines nach oben
       fv.copy(f.tag.position).project(G.kamera); let sx = fv.x * innerWidth / 2, sy = fv.y * innerHeight / 2; fv2.copy(f.tag.position); fv2.y += 1.6 * sk; fv2.project(G.kamera); const hh = Math.max(6, Math.abs(fv2.y * innerHeight / 2 - sy));
       for (let n = 0; n < 5 && belegt.some(b => Math.abs(b[0] - sx) < hh * 2.5 && Math.abs(b[1] - sy) < hh * .85); n++) { f.tag.position.y += 1.6 * sk * .85; sy += hh * .85; } belegt.push([sx, sy]); }
@@ -1095,6 +1098,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.47.1', 'Ducken, freies Zielen, ruhigere Anzeigen', 'Crouch, free aim, calmer markers', ['Operation: geduckt schleichen (Knopf „Ducken" oder V) – schneller als kriechen, aber im Blick des Schützen wird man markiert.', 'Pistole ziehen (Knopf oder F): Blick über die Schulter, frei nach oben und unten zielen; geschossen wird aufs Fadenkreuz.', 'Truppmitglieder: dünne Eckwinkel statt dicker Rahmen, kleine Namen.', 'Kreuz auch an der eigenen Figur, wenn man am Boden liegt; liegt ein ganzer Trupp, bleibt es aus der Ferne groß.', 'Der Fleck unter der Figur ist weg.', 'Das helle Tuch neben den Landepunkten ist weg: dort liegen jetzt eine Kiste und ein Seilbündel.', 'Figuren außerhalb des Bildes oder im Dunst werden weder gezeichnet noch animiert.', 'Handy: Die Grasdecke wird aus großer Höhe gleichmäßig ausgedünnt; Tropfenringe gibt es nur in Bodennähe.'], ['Operation: crouch-walk (button or V), pistol aims freely over the shoulder (button or F), thin corner marks instead of thick squad frames, smaller names, cross on your own downed character, patch under the figure removed.', 'The pale cloth next to the landing points is gone: a crate and a rope coil lie there now.', 'Figures outside the picture or in the haze are neither drawn nor animated.', 'Phone: the grass cover is thinned evenly from high above; rain rings only near the ground.']],
   ['0.47.0', 'Bauapp-Bäume, heller Waldboden, HUD ohne Überlappen', 'Build-app trees, brighter forest floor, HUD without overlap', ['Wald, Steppe und Ruinen nutzen jetzt die Bäume und Sträucher aus der Bauapp; in der Ferne mit weniger Blattflächen.', 'Der Waldboden ist deutlich heller und hat Laub-, Erd- und Moosflecken statt einer schwarzen Fläche.', 'Das Gras bleibt da, wenn man von oben auf die eigene Figur schaut.', 'Der Ghillie-Anzug nimmt die Farben der Karte an.', 'HUD: Felder ordnen sich selbst, nichts überdeckt sich mehr; Sprechblasen weichen aus.', 'Im Spiel: Menü-Knopf mit Einstellungen, HUD anpassen und Lobby verlassen.', 'Handy: Kleinkram am Boden wird nur in der Nähe gezeichnet, die Übersicht kostet deutlich weniger.'], ['Forest, steppe and ruins now use the trees and shrubs from the build app; fewer leaf cards in the distance.', 'The forest floor is much brighter with litter, soil and moss patches.', 'Grass stays when you look down at your own character.', 'The ghillie suit takes on the colours of the map.', 'HUD: panels arrange themselves, nothing overlaps; speech bubbles keep clear.', 'In game: menu button with settings, HUD editor and leave lobby.', 'Phone: ground clutter is only drawn nearby, the overview costs far less.']],
   ['0.46.1', 'Fernstellung ausgebaut', 'Long-range position built', ['Am Hang steht jetzt eine richtige Stellung: Sandsackwall, Tarnnetz, Spektiv, Munitionskiste und Liegematte.', 'Die schwebenden Himmelsrichtungs-Buchstaben und Zonenringe sind aus der Fernsicht verschwunden.'], ['The hillside now has a proper position: sandbag wall, camo net, spotting scope, ammo crate and shooting mat.', 'The floating compass letters and zone rings are gone from the long-range view.']],
   ['0.46.0', 'Koop auf große Distanz, neuer Hubschrauber', 'Long-range co-op, new helicopter', ['Spotter (Koop): Sniper und Spotter liegen jetzt auf einem Hang rund 450 m vom Turm – Ziele auf 300 bis 600 m, Steppe als Karte.', 'Echte Geschossgeschwindigkeiten und Luftwiderstand: je nach Gewehr 4 bis 8 Klicks Höhe, Flugzeit bis über eine Sekunde, Wind zählt.', 'Zielfernrohr dort mit 3×, 11× und 27×.', 'Hubschrauber: geladenes Modell („Rescue Helicopter“ von blueskinrulez, CC-BY 4.0), olivgrün lackiert, mit drehendem Rotor.'], ['Spotter (co-op): sniper and spotter now lie on a hillside about 450 m from the tower – targets at 300 to 600 m, steppe map.', 'Real muzzle velocities and drag: 4 to 8 clicks of elevation depending on the rifle, flight time over a second, wind matters.', 'Scope there with 3×, 11× and 27×.', 'Helicopter: downloaded model (“Rescue Helicopter” by blueskinrulez, CC-BY 4.0), painted olive, with spinning rotor.']],
@@ -1142,11 +1146,13 @@ const spMenuBox = document.createElement('div'); spMenuBox.id = 'spMenuBox'; spM
 body.imSpiel #perf{right:calc(max(6px,env(safe-area-inset-right)) + 38px)}
 #spMenuBox{position:fixed;inset:0;z-index:44;background:rgba(4,6,7,.8);display:flex;align-items:center;justify-content:center;padding:14px}#spMenuBox[hidden]{display:none}
 #spMenuBox .karte{zoom:var(--z,1);width:min(340px,100%);display:flex;flex-direction:column;gap:9px}#spMenuBox h2{margin:0 0 4px;font-size:16px;letter-spacing:.16em}#spMenuBox button{width:100%}#spMenuBox button.rot{background:#3a1512;color:#ffb0a4;border:1px solid #e5372b}
+@media (orientation:landscape) and (max-height:520px){#opFunk div:nth-last-child(n+3){display:none}}
 @media (pointer:coarse) and (orientation:portrait){body.opAn #hinweis{left:max(8px,env(safe-area-inset-left));right:calc(42vw + 22px);transform:none;max-width:none;top:112px}#opAktion{left:max(8px,env(safe-area-inset-left)) !important;right:136px !important;transform:none !important;min-width:0 !important;max-width:none !important}}`; document.head.appendChild(st);
   let sicher = false; const zeichne = () => { spMenuBox.innerHTML = `<div class="karte box"><h2>${W('MENÜ', 'MENU')}</h2><button data-a="w">${W('Weiter spielen', 'Resume')}</button><button data-a="e" class="zweit">⚙ ${W('Einstellungen', 'Settings')}</button><button data-a="h" class="zweit">${W('HUD anpassen', 'Edit HUD')}</button><button data-a="x" class="rot">${sicher ? W('Wirklich verlassen? Nochmal tippen', 'Really leave? Tap again') : W('Lobby verlassen', 'Leave lobby')}</button></div>`; };
   k.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ton.klick(); sicher = false; zeichne(); spMenuBox.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); });
   spMenuBox.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) { if (e.target === spMenuBox) spMenuBox.hidden = true; return; } const a = b.dataset.a; ton.klick();
     if (a === 'w') spMenuBox.hidden = true; else if (a === 'e') { spMenuBox.hidden = true; einstZeig(); } else if (a === 'h') { spMenuBox.hidden = true; if (typeof hudStart === 'function') hudStart(); } else if (a === 'x') { if (!sicher) { sicher = true; zeichne(); } else { spMenuBox.hidden = true; lobbyVerlassen(); } } }); }
+{ const h1 = document.querySelector('#menue h1') || document.querySelector('h1'); if (h1) h1.dataset.v = VERSION; }
 const hudKey = () => 'st_hud_' + (innerWidth > innerHeight ? 'q' : 'h'), hudEdit = { an: false, wahl: null, zug: null };
 let hudDaten = {}; const hudLaden = () => { try { hudDaten = JSON.parse(speicher.get(hudKey()) || '{}') || {}; } catch (e) { hudDaten = {}; } hudAnwenden(); };
 function hudAnwenden() { for (const id of HUD_IDS) { const el = $(id); if (!el) continue; const d = hudDaten[id]; el.style.translate = d && (d.x || d.y) ? Math.round(d.x) + 'px ' + Math.round(d.y) + 'px' : ''; el.style.scale = d && d.s && d.s !== 1 ? String(d.s) : ''; } }

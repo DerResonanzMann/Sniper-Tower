@@ -6,7 +6,7 @@ export const K = {
   TURM: 8, AUGE: 1.5, SCHUSS: 5,
   P_TREFFER: 5, P_KOPF: 5, P_KNAPP: 5, T_SPERRE: 10, P_ZONE: 2, P_ERSTER: 5,
 };
-export const HOEHE = [0.4, 1.1, 1.8]; // 0 liegen, 2 stehen (nur aufgeklärt)
+export const HOEHE = [0.4, 1.1, 1.8, 1.2]; /* 3 = geduckt (nur Operation) */ // 0 liegen, 2 stehen (nur aufgeklärt)
 
 export function rng(seed) {
   let a = seed >>> 0;

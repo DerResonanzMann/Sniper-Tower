@@ -1,6 +1,6 @@
 // Sniper Tower – Oberfläche für den Modus „Operation": Aufgaben, Truppwahl, Tablet, Perks des Snipers
-import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.47.0';
-import { OP2, heliRinge } from './einsatz2.js?v=0.47.0';
+import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.47.1';
+import { OP2, heliRinge } from './einsatz2.js?v=0.47.1';
 
 export function baueOpUI(c) {
   const { S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, THREE } = c;
@@ -60,6 +60,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
 #opBoxen div{position:absolute;border:2px solid;border-radius:3px;box-sizing:border-box}
 #opBoxen div.lp{width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border-width:3px;border-style:dashed;animation:lpPuls 1.4s ease-in-out infinite}#opBoxen div.lp.ich{border-style:solid;box-shadow:0 0 0 4px #0b0d0eaa,0 0 18px currentColor}#opBoxen div.lp b{left:50%;transform:translateX(-50%);bottom:calc(100% + 4px);font-size:12px}#opBoxen div.lp i{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);font:700 10px ui-monospace,Menlo,monospace;font-style:normal;white-space:nowrap;background:#0b0d0edd;padding:1px 6px;letter-spacing:.06em;text-transform:uppercase}
 @keyframes lpPuls{50%{transform:scale(1.14)}}
+#opBoxen div.ek{border:0;opacity:.7;background:linear-gradient(currentColor,currentColor) 0 0/7px 1px no-repeat,linear-gradient(currentColor,currentColor) 0 0/1px 7px no-repeat,linear-gradient(currentColor,currentColor) 100% 0/7px 1px no-repeat,linear-gradient(currentColor,currentColor) 100% 0/1px 7px no-repeat,linear-gradient(currentColor,currentColor) 0 100%/7px 1px no-repeat,linear-gradient(currentColor,currentColor) 0 100%/1px 7px no-repeat,linear-gradient(currentColor,currentColor) 100% 100%/7px 1px no-repeat,linear-gradient(currentColor,currentColor) 100% 100%/1px 7px no-repeat}#opBoxen div.ek b{left:0;bottom:calc(100% + 1px);padding:0;background:none;font-size:8px;letter-spacing:.08em;text-shadow:0 0 3px #000,0 0 3px #000}
 #opBoxen div b{position:absolute;left:-2px;bottom:100%;padding:1px 7px 2px;font:700 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#0b0d0e;white-space:nowrap}
 #opHilfeKnopf{margin-top:6px;margin-bottom:4px;width:100%;font:700 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;background:#14181b;color:#ffb300;border:1px solid #ffb300;padding:9px 10px;cursor:pointer;clip-path:none;box-shadow:none}
 #opHilfe{position:fixed;inset:0;z-index:40;background:rgba(4,6,7,.86);display:flex;align-items:center;justify-content:center;padding:12px}
@@ -222,7 +223,8 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     else if (a === 'dr') anHost({ t: 'dreh', d: 1 });
     else if (a === 'sprint') { sprintAn = !sprintAn; ton.klick(); const me = c.meinSp(), op = c.Z().op; if (sprintAn && me && me.tr === 1 && !(op.an && op.an[2] >= 1)) hinweis(W('Der Funktrupp trägt die Antenne: Rennen geht erst, wenn sie steht.', 'The signals squad carries the antenna: running only works once it is built.'), 4); }
     else if (a === 'waerme') anHost({ t: 'waerme' });
-    else if (a === 'pistole') { if (TOUCH) ziehe('pistole'); else pistole(); }
+    else if (a === 'pistole') ziehe('pistole');
+    else if (a === 'duck') { S.duck = !S.duck; ton.klick(); }
     else if (a === 'feuer') { if (waffe === 'pistole') pistole(); else if (waffe === 'messer') messer(); }
     else if (a === 'messer') { if (TOUCH) ziehe('messer'); else messer(); }
     else if (a.startsWith('heli')) anHost({ t: 'heli', ring: +a.slice(4) });
@@ -231,7 +233,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     else if (a === 'dn') anHost({ t: 'serie', k: 'dn' });
   }
   function pistole() { const Z = c.Z(), me = c.meinSp(); if (!an() || c.istSniper() || Z.phase !== 'sniper' || !fit() || tabAuf || hilfeAuf) return false; if (!(me.pi > 0)) { ton.piep(240, .05); return false; }
-    const G = c.G(); G.kamera.getWorldDirection(v1); v2.copy(G.kamera.position).addScaledVector(v1, 45); const ey = hoehe(S.x, S.z) + (S.h === 2 ? 1.4 : .35);
+    const G = c.G(); G.kamera.getWorldDirection(v1); v2.copy(G.kamera.position).addScaledVector(v1, 60); const ey = hoehe(S.x, S.z) + (S.h === 2 ? 1.4 : S.h === 3 ? 1.0 : .35);
     anHost({ t: 'pistole', d: [v2.x - S.x, v2.y - ey, v2.z - S.z] }); return true; }
   /* Handy: Waffe erst in die Hand nehmen – dann erscheinen Fadenkreuz und ein großer Auslöser, die Kamera rückt näher. Noch einmal antippen steckt sie weg. */
   function ziehe(w) { const neuW = waffe === w ? '' : w; if (neuW && !waffe) kAlt = S.kDist || 1; if (neuW === 'pistole') S.kDist = Math.min(S.kDist || 1, .62); else if (!neuW || neuW === 'messer') S.kDist = kAlt || S.kDist; waffe = neuW; ton.klick(); }
@@ -244,7 +246,8 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     if (!an()) return false; const Z = c.Z(), sn = c.istSniper();
     switch (e.code) {
       case 'KeyT': case 'KeyM': tabUm(); return true;
-      case 'KeyF': if (!sn && Z.phase === 'sniper') { pistole(); return true; } return false;
+      case 'KeyF': if (!sn && Z.phase === 'sniper') { ziehe('pistole'); return true; } return false;
+      case 'KeyV': if (!sn && Z.phase === 'sniper' && fit()) { S.duck = !S.duck; ton.klick(); return true; } return false;
       case 'KeyC': if (!sn && Z.phase === 'sniper') { messer(); return true; } return false;
       case 'ArrowLeft': case 'ArrowRight': if (hackSpiel) { hackSpiel.wert = klemme(hackSpiel.wert + (e.code === 'ArrowRight' ? 1.2 : -1.2), 0, 100); return true; } return false;
       case 'Escape': if (tabAuf) { tabZu(); return true; } return false;
@@ -282,15 +285,14 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
   function truppBoxen() {
     const Z = c.Z(), G = c.G(), fig = c.figuren, gruppen = [[], [], []];
     // Rahmen um den Körper: die acht Ecken eines Quaders um die Figur auf den Bildschirm werfen
-    for (const q of Z.sp) { const f = fig.get(q.id); if (!f || !f.tag || !(f.tag.visible || f.opFremd) || !f.fig.grp.visible || !(q.tr >= 0) || q.id === Z.sniper) continue;
-      const hoch = f.h === 2 ? 1.9 : f.h === 1 ? 1.15 : .65, br = f.h === 0 ? 1.05 : .5, y0 = hoehe(f.x, f.z); let x0 = 1e9, y1 = 1e9, x1 = -1e9, y2 = -1e9, ok = true;
+    for (const q of Z.sp) { const f = fig.get(q.id); if (!f || !f.tag || !(f.tag.visible || f.opFremd) || !(f.sicht ?? f.fig.grp.visible) || !(q.tr >= 0) || q.id === Z.sniper) continue;
+      const hoch = f.h === 2 ? 1.9 : f.h === 3 ? 1.3 : f.h === 1 ? 1.15 : .65, br = f.h === 0 ? 1.05 : .5, y0 = hoehe(f.x, f.z); let x0 = 1e9, y1 = 1e9, x1 = -1e9, y2 = -1e9, ok = true;
       for (let i = 0; i < 8 && ok; i++) { v1.set(f.x + (i & 1 ? br : -br), y0 + (i & 2 ? hoch : 0), f.z + (i & 4 ? br : -br)).project(G.kamera); if (v1.z > 1 || v1.z < -1) { ok = false; break; } const sx = (v1.x + 1) / 2 * innerWidth, sy = (1 - v1.y) / 2 * innerHeight; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y1 = Math.min(y1, sy); y2 = Math.max(y2, sy); }
       if (!ok || x1 < -50 || x0 > innerWidth + 50 || y2 < -50 || y1 > innerHeight + 50 || x1 - x0 > innerWidth * .6) continue;
       const mx = (x0 + x1) / 2, my = (y1 + y2) / 2, w = Math.max(18, x1 - x0), h = Math.max(14, y2 - y1); gruppen[q.tr].push([mx - w / 2, my - h / 2, mx + w / 2, my + h / 2]); }
     const N = TRUPP(); let hh = ''; const lande = Z.phase === 'spawn' && Z.sniper !== c.ich() && Z.op && Z.op.ts; if (lande) for (const l of gruppen) l.length = 0; /* in der Vorbereitung zeigen große Landepunkte statt der Körperrahmen, wo man seinen Trupp wählt */
-    gruppen.forEach((l, t) => { let neuRunde = true;
-      while (neuRunde) { neuRunde = false; for (let i = 0; i < l.length && !neuRunde; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j], g = Math.max(14, Math.min(60, (a[3] - a[1]) * .5)); if (a[0] - g < b[2] && a[2] + g > b[0] && a[1] - g < b[3] && a[3] + g > b[1]) { l[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; l.splice(j, 1); neuRunde = true; break; } } }
-      for (const r of l) hh += `<div style="left:${r[0].toFixed(0)}px;top:${r[1].toFixed(0)}px;width:${(r[2] - r[0]).toFixed(0)}px;height:${(r[3] - r[1]).toFixed(0)}px;border-color:${FARBE[t]}"><b style="background:${FARBE[t]}">${N[t]}</b></div>`; });
+    /* dünne Eckwinkel je Figur, kein Zusammenfassen mehr: das Verschmelzen ließ die Rahmen ständig springen. Das Truppkürzel steht nur am eigenen Trupp nicht (den kennt man). */
+    { const meT = (Z.sp.find(q => q.id === c.ich()) || {}).tr; gruppen.forEach((l, t) => { for (const r of l) hh += `<div class="ek" style="left:${r[0].toFixed(0)}px;top:${r[1].toFixed(0)}px;width:${(r[2] - r[0]).toFixed(0)}px;height:${(r[3] - r[1]).toFixed(0)}px;color:${FARBE[t]}">${t === meT ? '' : `<b style="color:${FARBE[t]}">${N[t].slice(0, 4)}</b>`}</div>`; }); }
     if (lande) { const me = Z.sp.find(q => q.id === c.ich()), nur2 = angreifer().length < 4, flug = Z.zeit <= 22; Z.op.ts.forEach((q, t) => { if (!q || (nur2 && t === 1)) return; v1.set(q[0], hoehe(q[0], q[1]) + 1, q[1]).project(G.kamera); if (v1.z > 1 || v1.z < -1) return; const sx = (v1.x + 1) / 2 * innerWidth, sy = (1 - v1.y) / 2 * innerHeight, ich = me && me.tr === t, n = angreifer().filter(p => p.tr === t).length; if (flug && !ich) return;
         hh += `<div class="lp${ich ? ' ich' : ''}" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px;border-color:${FARBE[t]};color:${FARBE[t]}"><b style="background:${FARBE[t]}">${N[t]} · ${n}</b><i>${ich ? W('✓ dein Trupp', '✓ your squad') : flug ? '' : W('antippen', 'tap')}</i></div>`; }); }
     html(boxen, hh);
@@ -418,7 +420,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     if (p !== letztePhase) { letztePhase = p; start0 = S.zeit; }
     document.body.classList.add('opAn'); if (TOUCH) { const lr = $('links').getBoundingClientRect(); let y = (lr.height > 0 ? lr.bottom : 2) + 4; const uz = S.uiZ || 1; if (abz.offsetHeight) { abz.style.top = y / uz + 'px'; y += (abz.offsetHeight + 3) * uz; } panel.style.top = y / uz + 'px'; } document.body.classList.toggle('opDesk', !TOUCH && (p === 'sniper' || p === 'spawn'));
     { const zeigAbz = !sn && me && !me.zu && me.tr >= 0; zeig(abz, !!zeigAbz); if (zeigAbz) { html(abz, `<small>${W('DEIN TRUPP', 'YOUR SQUAD')}</small>${TRUPP()[me.tr]}`); abz.style.background = FARBE[me.tr]; } }
-    { const G = c.G(); let hb = ''; for (let i = blasen.length - 1; i >= 0; i--) { const b = blasen[i]; if (S.zeit - b.t > 4.5) { blasen.splice(i, 1); continue; } const f = c.figuren.get(b.id); if (!f || !f.fig.grp.visible) continue; v1.set(f.x, hoehe(f.x, f.z) + (f.h === 2 ? 2.3 : 1.3), f.z).project(G.kamera); if (v1.z > 1 || v1.z < -1 || Math.abs(v1.x) > 1.1 || Math.abs(v1.y) > 1.1) continue; { /* Blase nicht über HUD-Felder legen */ const bx = (v1.x + 1) / 2 * innerWidth, by = (1 - v1.y) / 2 * innerHeight - 8; if ((window.__hudR || []).some(r => bx + 95 > r[0] && bx - 95 < r[2] && by > r[1] && by - 46 < r[3])) continue; } hb += `<div style="left:${((v1.x + 1) / 2 * innerWidth).toFixed(0)}px;top:${((1 - v1.y) / 2 * innerHeight - 8).toFixed(0)}px;border-color:${b.farbe};opacity:${Math.min(1, (4.5 - (S.zeit - b.t)) * 2).toFixed(2)}"><b style="color:${b.farbe}">${b.von}</b>${b.text}</div>`; } html(blasenEl, hb); zeig(blasenEl, !!hb && !tabAuf && !hilfeAuf); }
+    { const G = c.G(); let hb = ''; for (let i = blasen.length - 1; i >= 0; i--) { const b = blasen[i]; if (S.zeit - b.t > 4.5) { blasen.splice(i, 1); continue; } const f = c.figuren.get(b.id); if (!f || !(f.sicht ?? f.fig.grp.visible)) continue; v1.set(f.x, hoehe(f.x, f.z) + (f.h === 2 ? 2.3 : 1.3), f.z).project(G.kamera); if (v1.z > 1 || v1.z < -1 || Math.abs(v1.x) > 1.1 || Math.abs(v1.y) > 1.1) continue; { /* Blase nicht über HUD-Felder legen */ const bx = (v1.x + 1) / 2 * innerWidth, by = (1 - v1.y) / 2 * innerHeight - 8; if ((window.__hudR || []).some(r => bx + 95 > r[0] && bx - 95 < r[2] && by > r[1] && by - 46 < r[3])) continue; } hb += `<div style="left:${((v1.x + 1) / 2 * innerWidth).toFixed(0)}px;top:${((1 - v1.y) / 2 * innerHeight - 8).toFixed(0)}px;border-color:${b.farbe};opacity:${Math.min(1, (4.5 - (S.zeit - b.t)) * 2).toFixed(2)}"><b style="color:${b.farbe}">${b.von}</b>${b.text}</div>`; } html(blasenEl, hb); zeig(blasenEl, !!hb && !tabAuf && !hilfeAuf); }
     // Truppwahl in der Vorbereitung
     const tw = p === 'spawn' && !sn && me && !me.zu; zeig(trupp, !!tw);
     if (tw) { const flug = Z.zeit <= 22; html(trupp, flug ? '' : `<p class="tip">${W('▲ Landepunkt antippen = Trupp wählen', '▲ Tap a landing point = choose squad')}</p><button data-b="1" class="${op.bi ? 'an' : ''}" style="border-left:5px solid ${FARBE[me.tr >= 0 ? me.tr : 2]}">${op.bi ? W('Bereit ✓', 'Ready ✓') : W('Bereit · Abflug', 'Ready · take off')}<span>${op.bi ? W('Wartet auf die anderen', 'Waiting for the others') + (op.bm > 1 ? ' (' + op.bn + '/' + op.bm + ')' : '') + W(' – antippen zum Ändern', ' – tap to change') : W('Landepunkt auf der Karte antippen = Trupp wählen', 'Tap a landing point on the map = choose squad')}</span></button>`); }
@@ -488,7 +490,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     const k = (a, text, tastenName, klasse = '', aus = false) => `<button data-a="${a}" class="${klasse}" ${aus ? 'disabled' : ''}>${text}${tastenName && !TOUCH ? `<small>${tastenName}</small>` : ''}</button>`;
     if (p === 'sniper' && sn) h = k('tablet', W('Lagekarte', 'Command map'), 'T', tabAuf ? 'an' : '') + (op.pk.includes('waerme') ? k('waerme', W('Wärmebild', 'Thermal') + ' · ' + op.wa, 'V', op.zg > 0 ? 'an' : '', op.wa <= 0 || !!op.st) : '') + k('le', W('Leuchtkugel', 'Flare') + ' · ' + op.le, 'B', '', op.le <= 0) + k('dn', W('Drohne', 'Drone') + ' · ' + op.dn, 'N', op.zg > 0 ? 'an' : '', op.dn <= 0 || !!op.st);
     else if (!sn && (p === 'sniper' || p === 'spawn')) { h = (TOUCH ? '' : k('tablet', 'Tablet', 'T', tabAuf ? 'an' : '')) + (p === 'spawn' ? k('hilfe', W('Anleitung', 'Guide'), 'F1') : '');
-      if (p === 'sniper' && lebt) { for (let t = 0; t < 3; t++) if (op.tu && op.tu[t] && t !== me.tr && op.mn > 0 && !(op.md || []).some(q => q[4] === t)) h += k('medic' + t, W('Sanitäter → ', 'Medics → ') + TRUPP()[t], '', 'an'); if ((op.so || []).some(q => q[3]) || TOUCH) h += k('pistole', W('Pistole', 'Pistol') + ' · ' + (me.pi | 0), TOUCH ? '' : W('Klick', 'click'), waffe === 'pistole' ? 'an' : '') + k('messer', W('Messer', 'Knife'), 'C', waffe === 'messer' ? 'an' : ''); if (TOUCH && waffe) h += k('feuer', waffe === 'pistole' ? W('● Feuer', '● Fire') : W('● Stechen', '● Stab'), '', 'feuer'); if (TOUCH) h += k('sprint', W('Rennen', 'Run'), '', sprintAn ? 'an' : ''); if (me.ra > 0) h += k('rauch', W('Rauch', 'Smoke') + ' · ' + me.ra, 'X'); if (dreht()) h += k('dl', '◀ ' + W('Drehen', 'Turn'), 'Q') + k('dr', W('Drehen', 'Turn') + ' ▶', 'E'); if (kann(0) && op.gr >= 0 && !op.gb && op.an && !op.an[4]) h += k('grad', W('Gradzahl durchgeben', 'Send bearing'), 'H'); } }
+      if (p === 'sniper' && lebt) { for (let t = 0; t < 3; t++) if (op.tu && op.tu[t] && t !== me.tr && op.mn > 0 && !(op.md || []).some(q => q[4] === t)) h += k('medic' + t, W('Sanitäter → ', 'Medics → ') + TRUPP()[t], '', 'an'); h += k('duck', S.duck ? W('Hinlegen', 'Go prone') : W('Ducken', 'Crouch'), 'V', S.duck ? 'an' : ''); h += k('pistole', W('Pistole', 'Pistol') + ' · ' + (me.pi | 0), 'F', waffe === 'pistole' ? 'an' : '') + k('messer', W('Messer', 'Knife'), 'C', waffe === 'messer' ? 'an' : ''); if (TOUCH && waffe) h += k('feuer', waffe === 'pistole' ? W('● Feuer', '● Fire') : W('● Stechen', '● Stab'), '', 'feuer'); if (TOUCH) h += k('sprint', W('Rennen', 'Run'), '', sprintAn ? 'an' : ''); if (me.ra > 0) h += k('rauch', W('Rauch', 'Smoke') + ' · ' + me.ra, 'X'); if (dreht()) h += k('dl', '◀ ' + W('Drehen', 'Turn'), 'Q') + k('dr', W('Drehen', 'Turn') + ' ▶', 'E'); if (kann(0) && op.gr >= 0 && !op.gb && op.an && !op.an[4]) h += k('grad', W('Gradzahl durchgeben', 'Send bearing'), 'H'); } }
     html(leiste, h); zeig(leiste, !!h && !tabAuf);
     // gedrückt gehaltenes Q/E dreht weiter
     if (dreht() && (E.tasten.has('KeyQ') || E.tasten.has('KeyE'))) { drehT -= dt; if (drehT <= 0) { drehT = .09; anHost({ t: 'dreh', d: E.tasten.has('KeyE') ? 1 : -1 }); } }
@@ -562,5 +564,5 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     }
     return false;
   }
-  return { tabUm, tick, texte, taste, nachricht, kompass, miniKarte, pistole, hilfeOffen: () => hilfeAuf, dreht, sprint: () => an() && (E.tasten.has('Space') || sprintAn), tabOffen: () => tabAuf, an };
+  return { tabUm, tick, texte, taste, nachricht, kompass, miniKarte, pistole: () => waffe === 'pistole' ? pistole() : false, zielt: () => waffe === 'pistole', hilfeOffen: () => hilfeAuf, dreht, sprint: () => an() && (E.tasten.has('Space') || sprintAn), tabOffen: () => tabAuf, an };
 }

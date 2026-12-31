@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.47.0';
-import { rng } from './logik.js?v=0.47.0';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.47.1';
+import { rng } from './logik.js?v=0.47.1';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -265,7 +265,7 @@ export function baueSkinFigur(seed, look) {
       if (fest.length) { const gf = verschmelze(fest); geos.push(gf); b.add(new THREE.Mesh(gf, new THREE.MeshLambertMaterial({ vertexColors: true }))); } }
   }
   grp.add(fig);
-  const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck);
+  const fleck = new THREE.Mesh(new THREE.CircleGeometry(1, 16), fleckMat); fleck.rotation.x = -Math.PI / 2; fleck.position.y = .04; fleck.scale.set(.55, 1.15, 1); grp.add(fleck); fleck.visible = false; /* der dunkle Fleck unter der Figur ist weg: am iPhone erschien er hell mit bunten Punkten */
   if (look && look.f === 'schnee') fleck.visible = false; // im Schnee keine dunkle Platte unter der Figur
   const ring = new THREE.Mesh(new THREE.RingGeometry(.75, .95, 24), rotRing); ring.rotation.x = -Math.PI / 2; ring.position.y = .5; ring.renderOrder = 9; ring.visible = false; grp.add(ring);
   const mixer = new THREE.AnimationMixer(fig), akt = {};
@@ -273,7 +273,7 @@ export function baueSkinFigur(seed, look) {
   akt.ruhe.timeScale = .4; // ruhiges Atmen
   akt.tod.setLoop(THREE.LoopOnce, 1); akt.tod.clampWhenFinished = true;
   mixer.setTime(R() * 3);
-  const gew = { ruhe: 1, vor: 0, tod: 0, stehen: 0 }; let h0 = 0, tot = false, warTot = false, phi = 0, arbeit = false, aw = 0, at = R() * 6;
+  const gew = { ruhe: 1, vor: 0, tod: 0, stehen: 0 }; let h0 = 0, tot = false, warTot = false, phi = 0, arbeit = false, aw = 0, at = R() * 6, duck = false, dw = 0;
   const uArmL = kn('LeftForeArm'), uArmR = kn('RightForeArm'), ruecken = kn('Spine1');
   const beinL = kn('LeftUpLeg'), beinR = kn('RightUpLeg'), knieL = kn('LeftLeg'), knieR = kn('RightLeg'), armL = kn('LeftArm'), armR = kn('RightArm'), huefte = kn('Hips');
   function animiere(dt, v) {
@@ -284,19 +284,24 @@ export function baueSkinFigur(seed, look) {
     akt.vor.timeScale = geht ? Math.max(.6, v / .75) : 1;
     mixer.update(dt);
     if (h0 === 2 && !tot && geht) { // Sprint: Beine und Arme schwingen über der Standpose
-      phi += v * dt * 2.1; const s = Math.sin(phi), w = gew.stehen;
-      beinL.rotation.x += -s * .95 * w; beinR.rotation.x += s * .95 * w; knieL.rotation.x += Math.max(0, -s) * 1.1 * w + .15 * w; knieR.rotation.x += Math.max(0, s) * 1.1 * w + .15 * w;
-      armL.rotation.x += s * .8 * w; armR.rotation.x += -s * .8 * w; huefte.rotation.x += .18 * w;
+      phi += v * dt * (2.1 + 1.3 * dw); const s = Math.sin(phi), w = gew.stehen, am = 1 - .45 * dw; /* geduckt: kürzere, schnellere Schritte, die Arme bleiben ruhig */
+      beinL.rotation.x += -s * .95 * w * am; beinR.rotation.x += s * .95 * w * am; knieL.rotation.x += Math.max(0, -s) * 1.1 * w * am + .15 * w; knieR.rotation.x += Math.max(0, s) * 1.1 * w * am + .15 * w;
+      armL.rotation.x += s * .8 * w * (1 - .8 * dw); armR.rotation.x += -s * .8 * w * (1 - .8 * dw); huefte.rotation.x += .18 * w * (1 - dw);
     }
+    dw += ((duck && !tot ? 1 : 0) - dw) * Math.min(1, dt * 6);
+    if (dw > .01) { /* geduckt schleichen: Knie gebeugt, Oberkörper vorgeneigt, Arme vor dem Körper, die Figur sinkt tiefer */
+      const DK = (typeof window !== 'undefined' && window.__duck) || [-.78, 1.35, .42, .3];
+      beinL.rotation.x += DK[0] * dw; beinR.rotation.x += DK[0] * dw; knieL.rotation.x += DK[1] * dw; knieR.rotation.x += DK[1] * dw; huefte.rotation.x += DK[2] * dw; if (ruecken) ruecken.rotation.x += .2 * dw;
+      armL.rotation.x += -.35 * dw; armR.rotation.x += -.35 * dw; if (uArmL) uArmL.rotation.x += -.3 * dw; if (uArmR) uArmR.rotation.x += -.3 * dw; }
     if (aw > .01) { // kniend arbeiten: Beine angewinkelt, Oberkörper vor, die Hände schrauben und stecken zusammen
       const NK = (typeof window !== 'undefined' && window.__knie) || [-1.05, 2.0, .34, .74], s1 = Math.sin(at * 7.5), s2 = Math.sin(at * 5.1 + 1.3);
       beinL.rotation.x += NK[0] * aw; beinR.rotation.x += (NK[0] + .5) * aw; knieL.rotation.x += NK[1] * aw; knieR.rotation.x += (NK[1] + .25) * aw; huefte.rotation.x += NK[2] * aw; if (ruecken) ruecken.rotation.x += .22 * aw;
       armR.rotation.x += (.35 + s1 * .28) * aw; armL.rotation.x += (.25 + s2 * .22) * aw; if (uArmR) uArmR.rotation.x += (-.2 + s1 * .3) * aw; if (uArmL) uArmL.rotation.z += s2 * .25 * aw;
-      fig.position.y = -NK[3] * aw + Math.abs(s1) * .012 * aw; } else fig.position.y = 0;
+      fig.position.y = -NK[3] * aw + Math.abs(s1) * .012 * aw; } else fig.position.y = -((typeof window !== 'undefined' && window.__duck) || [0, 0, 0, .3])[3] * dw;
     const lg = (h0 === 0 && !arbeit) || tot; fleck.scale.set(lg ? .85 : .45, lg ? 1.45 : .45, 1); ring.position.y = lg ? .5 : 1.9; ring.rotation.z += dt * 2;
   }
   animiere(0, 0);
-  return { grp, knochen: kn, animiere, haltung(h) { h0 = h === 2 ? 2 : 0; arbeit = h === 1; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };
+  return { grp, knochen: kn, animiere, haltung(h) { h0 = h === 2 || h === 3 ? 2 : 0; arbeit = h === 1; duck = h === 3; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };
 }
 
 // Der Schütze im Turm: Soldat in Zielhaltung mit seinem Gewehr
