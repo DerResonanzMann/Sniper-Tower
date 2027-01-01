@@ -4,9 +4,9 @@
 
 **Play in your browser: https://derresonanzmann.github.io/Sniper-Tower/**
 
-A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 8 players via invite link.
+A 3D hide-and-seek stealth game. One player is the shooter in a watchtower. Everyone else crawls through the forest in ghillie suits and tries to reach the tower without being seen. Play solo against bots or online with up to 24 players via invite link.
 
-Version 0.35.1 (prototype)
+Version 0.57.0
 
 ![The sniper's view from the tower](bilder/sniper.jpg)
 
@@ -104,10 +104,22 @@ German and English, switchable in the menu.
 Plain JavaScript modules, no build step.
 
 - `index.html`, `spiel.js`: page, UI, input, network
-- `grafik.js`: Three.js scene, all models and textures are generated in code
+- `grafik.js`: Three.js scene, ground shader, grass, light and weather
+- `spurfeld.js`: crawl trails as one GPU texture (depth, flattened grass, direction), shared by ground and grass
+- `ghillie.js`: suit shader that samples the terrain colour around the wearer, and the fibre layer
+- `requisiten.js`: modelled gear (bolt cutter, radio, mast, crates, mines, sandbags and so on), one mesh and one material each
+- `natur.js`, `basis.js`, `opgrafik.js`: plants, village, airfield, Operation vehicles and gear
+- `qualitaet.js`: graphics profiles and the resolution controller (no dependencies, tested in Node with `node test/regler.mjs`)
+- `ktx.js`: loads compressed KTX2 textures on phones and falls back to WebP
 - `logik.js`: rules, world and bots (runs in Node too)
 - `ton.js`: sounds, synthesised with Web Audio
-- `lib/`: [three.js](https://threejs.org) (MIT) and [PeerJS](https://peerjs.com) (MIT)
+- `lib/`: [three.js](https://threejs.org) (MIT) (including its KTX2 loader and the Basis Universal transcoder, Apache 2.0), [ktx-parse](https://github.com/donmccurdy/KTX-Parse) (MIT), [zstddec](https://github.com/donmccurdy/zstddec) (MIT) and [PeerJS](https://peerjs.com) (MIT)
+
+### Graphics profiles
+
+Automatic, Performance, Balanced, Quality and Ultra change texture size, shadow size, resolution range, detail distance and post-processing. They never change the number of grass blades, bushes, trees, smoke or the camouflage values, so a low profile gives no advantage.
+
+Automatic measures frame times in one-second windows and adapts the resolution. It lowers it after two bad windows and raises it only after six good ones. It can be switched off under Settings → Advanced.
 
 Run locally with any static server, for example `python3 -m http.server`. `node test/sim.mjs` simulates full matches with bots.
 

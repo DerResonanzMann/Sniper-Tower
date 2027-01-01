@@ -20,6 +20,6 @@ export const handyEnde = () => { const t = aktuell(true).tex; return t === '0' |
 export const k1Ende = () => handyEnde() === '_g' ? '_g' : '_k1'; /* Gebäude und Technik gibt es nur in einer komprimierten Stufe */
 export async function ktxBild(name, wdh) { const t = await hol(lader, pfad(name)); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; if (wdh) t.repeat.set(wdh[0], wdh[1]); return t; }
 /* Bild komprimiert laden, wenn das Gerät es kann, sonst mit der übergebenen Ersatzfunktion (auch bei Ladefehlern) */
-export const ktxOder = (name, ersatz, wdh) => lader && aktuell(true).tex !== '0' ? ktxBild(name, wdh).catch(e => { console.warn('Textur komprimiert nicht geladen', name, e); return ersatz(); }) : ersatz();
+export const ktxOder = (name, ersatz, wdh) => lader ? ktxBild(name, wdh).catch(e => { console.warn('Textur komprimiert nicht geladen', name, e); return ersatz(); }) : ersatz();
 /* GLTFLoader, der KTX2 lesen kann, sobald es bereit ist */
 export function ktxFuer(gl) { if (lader) gl.setKTX2Loader(lader); return gl; }

@@ -34,7 +34,7 @@ export function baueNachbild(G, tag) {
       float ph = pow(max(dot(v, uSonneR), 0.0), 7.0); c = mix(c, uDunst * .85 + uSonneF * (.05 + .7 * ph), clamp(nb, 0.0, .6));
       vec4 l = texture2D(tLicht, vUv); c += l.rgb * .55 + uSonneF * l.a * .42;
       /* Farbkorrektur: Schatten leicht kühl, Lichter warm, etwas mehr Kontrast und Sättigung, sanfte Randabdunklung */
-      float y = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(y), c, 1.12); c *= mix(vec3(.95, 1.0, 1.07), vec3(1.05, 1.0, .94), smoothstep(.02, .55, y)); c = max(c, 0.0); c = pow(c / .18, vec3(1.2)) * .18;
+      float y = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(y), c, 1.2); c *= mix(vec3(.95, 1.0, 1.07), vec3(1.05, 1.0, .94), smoothstep(.02, .55, y)); c = max(c, 0.0); c = pow(c / .18, vec3(1.34)) * .18;
       vec2 r = (vUv - .5) * vec2(mix(1.0, uSeite, .5), 1.0); c *= 1.0 - .34 * smoothstep(.35, .95, length(r));
       gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
