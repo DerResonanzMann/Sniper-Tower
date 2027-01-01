@@ -1,7 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W, basisR } from './logik.js?v=0.55.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W, basisR } from './logik.js?v=0.55.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -604,6 +604,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
       if (key !== H.key) { H.key = key; const A = H.az.array, q = H.ze, ox = f.hu.value.x * H.hz - kamera.position.x, oz = f.hu.value.y * H.hz - kamera.position.z, nx = hl > .001 ? halmV.x / hl : 0, nz = hl > .001 ? halmV.z / hl : 1, ch = Math.cos(Math.min(3.1, halb)); let n = 0; for (let i = 0; i < q.length; i += 2) { const dx = ox + q[i] * H.hz, dz = oz + q[i + 1] * H.hz, d = Math.sqrt(dx * dx + dz * dz); if (alle || d < 2.5 || dx * nx + dz * nz > d * ch) { A[n++] = q[i]; A[n++] = q[i + 1]; } } H.g.instanceCount = n / 2; H.az.clearUpdateRanges(); H.az.addUpdateRange(0, n); H.az.needsUpdate = true; } }
     if (halmFein) halmFein.netz.visible = f.hu.value.x < 9e4;
     { const fw = Math.min(szene.fog.far, grob ? 110 : 420), kx = kamera.position.x, kz = kamera.position.z; const duenn = grob && hk > 30 ? 0 : 1, /* Handy, Übersicht aus großer Höhe: die Graskacheln ganz weglassen (hunderte Zeichenaufrufe); der Boden trägt die Grasfarbe */ e1 = grob ? 32 : 70, e2 = grob ? 65 : 150; /* ferne Kacheln zeigen weniger Büschel: dort sieht man die einzelnen ohnehin nicht, sie kosten aber Millionen Dreiecke */ for (const [n, tx, tz, tr] of halmListe) { const hd = Math.hypot(tx - kx, tz - kz) - tr; n.visible = hd < fw && duenn > 0; if (n.visible) { const g = n.geometry, n0 = g.userData.n0 || (g.userData.n0 = g.instanceCount), ziel = Math.max(1, Math.round(n0 * duenn * (hd < e1 ? 1 : hd < e2 ? .4 : .15))); if (grob && hd > e1 && n0 < 12) { n.visible = false; continue; } /* Handy: ferne Kacheln mit nur einer Handvoll Büscheln lohnen keinen eigenen Zeichenaufruf */ if (g.instanceCount !== ziel) g.instanceCount = ziel; } } } // Kacheln, die ganz im Dunst liegen, gar nicht erst zeichnen
+    if (decke) decke.visible = hk < 30; /* die eingedrückte Spurenschicht liegt nur um den Spieler: aus der Übersicht unsichtbar */
     if (decke) { halmDecke.value.x = decke.position.x; halmDecke.value.y = decke.position.z; }
   }
   // ---- leichter Bodennebel: weiche, flache Schwaden knapp über dem Boden

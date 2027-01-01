@@ -1,20 +1,20 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.55.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.55.0';
-import { ton } from './ton.js?v=0.55.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.55.0';
-import { sauberOp2 } from './einsatz2.js?v=0.55.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.55.0';
-import { baueOpUI } from './opui.js?v=0.55.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.55.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.55.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.55.1';
+import { ton } from './ton.js?v=0.55.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.55.1';
+import { sauberOp2 } from './einsatz2.js?v=0.55.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.55.1';
+import { baueOpUI } from './opui.js?v=0.55.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.55.1';
 import { baueBasis } from './basis.js';
 import { baueNachbild } from './nachbild.js';
 import { bauePfuetzen } from './pfuetzen.js';
-import { baueVerlauf } from './verlauf.js?v=0.55.0';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt } from './natur.js?v=0.55.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.55.0';
+import { baueVerlauf } from './verlauf.js?v=0.55.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln } from './natur.js?v=0.55.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.55.1';
 
-export const VERSION = '0.55.0';
+export const VERSION = '0.55.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -1103,7 +1103,7 @@ function bild(jetzt) {
   { const nbS = nachAn() && !TOUCH; if (S.pfS !== G.szene || S.pfW !== welt) { if (S.pf) S.pf.weg(); S.pfS = G.szene; S.pfW = welt; S.pf = welt ? bauePfuetzen(G, welt, aktKarte, TOUCH) : null; }
     if (nbS) { G.renderer.info.autoReset = false; G.renderer.info.reset(); } else G.renderer.info.autoReset = true;
     if (S.pf) S.pf.vor(G.kamera, { nass: Z && Z.phase !== 'lobby' ? Z.na || 0 : 0, regen: Z && (Z.we === 'regen' || Z.we === 'gewitter'), spiegel: nbS && modus !== 'ueber', aus: modus === 'ueber' || S.schirm !== 'spiel' });
-    verdeckerBild(G.szene, G.kamera); const bt = G.szene.userData.bauten; if (bt) for (const b of bt) b[0].visible = !verdeckt(G.szene, G.kamera, b[1], b[0].position.y + 3, b[2], b[3], b[4]); }
+    verdeckerBild(G.szene, G.kamera); const bt = G.szene.userData.bauten; if (bt) { let hn = 1e9; if (TOUCH) for (const b of bt) hn = Math.min(hn, G.kamera.position.distanceTo(b[0].position)); const ht = TOUCH && hausTafeln(G.szene, modus === 'ueber' && hn * Math.tan(G.kamera.fov * Math.PI / 360) / .5 / (G.kamera.zoom || 1) > 420); for (const b of bt) { b[0].visible = !ht && !verdeckt(G.szene, G.kamera, b[1], b[0].position.y + 3, b[2], b[3], b[4]); } } }
   sektorPacken(G.szene, G.kamera, G.renderer); if (S.pf) S.pf.spiegel(G.renderer);
   if ($('blind').hidden) { const nbAn = nachAn() && !TOUCH; if (nbAn && (!S.nb || S.nbG !== G.renderer)) { if (S.nb) S.nb.weg(); S.nb = baueNachbild(G); S.nbG = G.renderer; } S.nbWelt = G; if (!nbAn && S.nb) { S.nb.weg(); S.nb = null; }
     if (nbAn) S.nb.zeichne(G.szene, G.kamera, { G, boden: hoehe(G.kamera.position.x, G.kamera.position.z), dichte: ({ nebel: .035, regen: .014, gewitter: .014, sturm: .01, schneefall: .011, schneesturm: .02 }[Z && Z.we] || .0065) * (modus === 'ueber' ? .25 : modus === 'sniper' ? .5 : 1) * (Z && Z.tz === 'daemmerung' ? 1.8 : 1) }); else G.renderer.render(G.szene, G.kamera);
@@ -1125,6 +1125,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.55.1', 'Handy-Übersicht noch leichter', 'Even lighter phone overview', ['Übersicht am Handy: Bäume, Büsche und Felsen werden mit einem einzigen Aufruf gezeichnet, ferne Häuser ebenso, Zonenringe nur noch einmal statt doppelt.', 'Behoben: In der Übersicht waren viele Bäume auf einer Seite schwarz.', 'Flugplatz: Figuren außerhalb des Zielfernrohrs werden nicht mehr gezeichnet.'], ['Phone overview: trees, bushes and rocks are drawn in a single call, distant houses too, zone rings are drawn once instead of twice.', 'Fixed: many trees were black on one side in the overview.', 'Airfield: figures outside the scope are no longer drawn.']],
   ['0.55.0', 'Spiegelnde Pfützen, Verdeckungs-Auslese, Flugplatz fertig', 'Reflecting puddles, occlusion culling, airfield finished', ['Pfützen auf kahlen Stellen und Wegen; am PC spiegeln sich Himmel und Bäume darin, bei Regen werden es mehr und Tropfen ziehen Ringe.', 'Was vollständig hinter einem Haus liegt, wird nicht mehr gezeichnet.', 'Flugplatz: Wachen laufen um Gebäude herum, Flugzeuge und Hubschrauber halten Kugeln auf, ein Zaun umgibt den Platz, kein Gras mehr auf der Startbahn.', 'Die Turm-Anzeige lässt sich im HUD-Editor verschieben und vergrößern.', 'Handy: Die Figuren auf dem Flugplatz haben nur noch ein Drittel der Dreiecke.'], ['Puddles on bare ground and paths; on PC they reflect sky and trees, in rain there are more of them and drops make rings.', 'Anything completely hidden behind a house is no longer drawn.', 'Airfield: guards walk around buildings, aircraft stop bullets, a fence surrounds the field, no more grass on the runway.', 'The tower marker can be moved and resized in the HUD editor.', 'Phone: airfield figures use a third of the triangles.']],
   ['0.54.0', 'Große Leistungsrunde und neue Grafikstufe am PC', 'Big performance pass and new PC graphics stage', ['Am Boden deutlich weniger Arbeit je Bild: Pflanzen werden gebündelt gezeichnet, Gras nur noch im Blickfeld, Hubschrauber und Ausrüstung aus einem Stück.', 'Ferne Figuren haben leichte Fernstufen.', 'PC: Umgebungsverdeckung, Bodendunst mit Sonnenlicht, Lichtstrahlen, Glühen und Farbkorrektur. Abschaltbar unter Einstellungen → Effekte.', 'Schattenbereiche sind auf allen Geräten etwas heller.'], ['Much less work per frame on the ground: plants are drawn in batches, grass only inside the view, helicopters and gear in one piece.', 'Distant figures use lighter detail levels.', 'PC: ambient occlusion, sunlit ground haze, light shafts, glow and colour grading. Can be switched off in Settings → Effects.', 'Shadowed areas are slightly brighter on all devices.']],
   ['0.53.3', 'Handy-Übersicht: weniger Zeichenaufrufe', 'Phone overview: fewer draw calls', ['In der Übersicht am Handy entfallen Pfähle, Pflöcke, Steinchen und Zweige, die von oben ohnehin nicht zu sehen sind: rund ein Viertel weniger Zeichenaufrufe und ein Drittel weniger Dreiecke.'], ['In the phone overview, stakes, pegs, pebbles and twigs that cannot be seen from above are skipped: about a quarter fewer draw calls and a third fewer triangles.']],

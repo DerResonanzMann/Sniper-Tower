@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.55.0';
-import { weissTextur } from './modelle.js?v=0.55.0';
+import { K, hoehe, rng } from './logik.js?v=0.55.1';
+import { weissTextur } from './modelle.js?v=0.55.1';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -99,12 +99,12 @@ async function ladeBau(mobil) { const scharf = scharfWahl(mobil), vk = vierK(mob
   auf.push((async () => { const sf = mobil ? '_g' : '_m', a = mitFern(await bauTeil('p_strauch_1' + sf, mobil, 'radius'), 'p_strauch_1' + sf), b = mitFern(await bauTeil('p_strauch_2' + sf, mobil, 'radius'), 'p_strauch_2' + sf); if (!mobil) { /* PC: volle Sträucher nur rund um die Kamera */ const na = await bauTeil('p_strauch_1' + (vk ? '_4k' : ''), mobil, 'radius'), nb = await bauTeil('p_strauch_2' + (vk ? '_4k' : ''), mobil, 'radius'); a.geo.userData.nah = { geo: na.geo, mat: na.mat }; b.geo.userData.nah = { geo: nb.geo, mat: nb.mat }; stoffe[na.name] = na.mat; stoffe[nb.name] = nb.mat; } P.bush_l = [a]; P.bush_2 = [b]; stoffe[a.name] = a.mat; stoffe[b.name] = b.mat; })());
   await Promise.all(auf); P._stoff = name => stoffe[name]; P._bau = true; return P;
 }
-async function dorfHaeuser(N, welt, mobil) {
+async function dorfHaeuser(N, welt, mobil, G) {
   const { DORF } = await import('./dorfdaten.js'), szene = N.szene, typen = [...new Set(welt.haeuser.map(h => h.typ))];
   await Promise.all(typen.map(async typ => { const D = DORF[typ]; let g; try { const sf = scharfWahl(mobil), endung = mobil ? (sf ? '' : '_g') : (sf ? '_h' : ''); g = await glb('./modelle/dorf/' + D.d + endung + '.glb').catch(() => glb('./modelle/dorf/' + D.d + '.glb')); } catch (e) { console.warn('Haus fehlt', D.d, e); return; }
     g.scene.updateMatrixWorld(true); const netze = []; g.scene.traverse(o => { if (o.isMesh) netze.push(o); });
-    for (const o of netze) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.translate(-(D.mx || 0), 0, -(D.mz || 0)); geo.computeBoundingSphere(); const mat = bauStoff(o.material, mobil);
-      for (const h of welt.haeuser) { if (h.typ !== typ) continue; const m = new THREE.Mesh(geo, mat); m.position.set(h.x, hoehe(h.x, h.z) - .3, h.z); m.rotation.y = h.rot * Math.PI / 2; m.castShadow = true; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; szene.add(m); (szene.userData.bauten || (szene.userData.bauten = [])).push([m, h.x, h.z, geo.boundingSphere.radius, welt.haeuser.indexOf(h)]); } } }));
+    for (const o of netze) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.translate(-(D.mx || 0), 0, -(D.mz || 0)); geo.computeBoundingSphere(); const mat = bauStoff(o.material, mobil); const tf = mobil && G && o === netze.reduce((a, b) => b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a) ? tafelTeil(G, { geo, mat }) : null;
+      for (const h of welt.haeuser) { if (h.typ !== typ) continue; const m = new THREE.Mesh(geo, mat); m.position.set(h.x, hoehe(h.x, h.z) - .3, h.z); m.rotation.y = h.rot * Math.PI / 2; m.castShadow = true; m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; szene.add(m); (szene.userData.bauten || (szene.userData.bauten = [])).push([m, h.x, h.z, geo.boundingSphere.radius, welt.haeuser.indexOf(h)]); if (tf) (szene.userData.hausTafeln || (szene.userData.hausTafeln = [])).push({ n: 1, mat: m.matrix.toArray(), farbe: null, tf }); } } }));
   // Verfall rund ums Dorf: tote Bäume, Totholz, Stümpfe und Felsen aus der Bauapp
   const dummy = new THREE.Object3D(), R = rng(welt.seed * 13 + 5), frei = (x, z) => !welt.mauern.some(m => x > m.x0 - 1 && x < m.x1 + 1 && z > m.z0 - 1 && z < m.z1 + 1);
   const streue = async (datei, zahl, gr0, gr1, norm) => { let t; try { t = await bauTeil(datei + (mobil ? '_g' : vierK(mobil) ? '_4k' : ''), mobil, norm); } catch (e) { return; } const orte = []; let v = 0; while (orte.length < zahl && v++ < zahl * 20) { const h = welt.haeuser[Math.floor(R() * welt.haeuser.length)], a = R() * 6.2832, d = 6 + R() * 16, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (Math.hypot(x, z) > 9 && frei(x, z)) orte.push([x, z]); }
@@ -114,7 +114,7 @@ async function dorfHaeuser(N, welt, mobil) {
 /* Sichtfeld: Große Instanz-Gruppen (Bäume, Büsche, Felsen) werden in Kreissektoren um den Turm geteilt. Jeder Sektor hat eine eigene Hüllkugel,
    sodass nur gezeichnet wird, was die Kamera gerade sieht – durchs Zielfernrohr sind das zwei oder drei von zwölf Sektoren. */
 export function sektorTeilen(szene) {
-  const liste = []; szene.traverse(o => { if (o.isInstancedMesh && !o.userData.geteilt && o.count >= 8 && o.visible && o.geometry && !o.geometry.isInstancedBufferGeometry) liste.push(o); });
+  const liste = []; szene.traverse(o => { if (o.material && o.material.transparent && o.material.side === THREE.DoubleSide && o.material.isMeshBasicMaterial) o.material.forceSinglePass = true; /* flache Ringe und Flächen: ein Durchgang genügt, three.js zeichnet sie sonst doppelt */ if (o.isInstancedMesh && !o.userData.geteilt && o.count >= 8 && o.visible && o.geometry && !o.geometry.isInstancedBufferGeometry) liste.push(o); });
   const m4 = new THREE.Matrix4(), f = new THREE.Color(); let teile = 0;
   /* Zellen: Ringe um den Turm, außen mehr Sektoren als innen. Der Sniper sitzt in der Mitte – reine Tortenstücke würden alle bis zu ihm reichen und nie wegfallen. */
   const GROB = [[70, 5], [1e9, 9]], handy = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches, FEIN = handy ? [[42, 5], [90, 9], [145, 13], [1e9, 16]] : [[55, 5], [120, 9], [1e9, 12]]; /* PC: weniger, größere Zellen – dort bremsen viele Zeichenaufrufe mehr als Dreiecke */
@@ -141,28 +141,35 @@ export function sektorWeite(szene, kx, kz, D, Dk = 0) { const Z = szene.userData
 const HANDY = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
 const HALB = new WeakMap();
 /* Bildtafeln für die Übersicht am Handy: Jede Baumart wird einmal von der Seite und von oben in eine kleine Textur gezeichnet. In der Übersicht steht dann je Baum ein Kreuz aus zwei Tafeln plus eine waagerechte – 6 Dreiecke statt mehrerer hundert. */
-const TAFEL = new WeakMap();
+const TAFEL = new WeakMap(); const TATLAS = { rt: null, n: 0, mat: null, geo: null };
 function tafelTeil(G, t) { let e = TAFEL.get(t.geo); if (e !== undefined) return e; e = null;
   try { const g = t.geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, H = b.max.y, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, W = Math.max(b.max.x - b.min.x, b.max.z - b.min.z), r = G.renderer;
-    const rt = new THREE.WebGLRenderTarget(256, 128, { depthBuffer: true }); rt.texture.generateMipmaps = false; rt.texture.minFilter = THREE.LinearFilter;
+    if (!TATLAS.rt) { TATLAS.rt = new THREE.WebGLRenderTarget(2048, 1024, { depthBuffer: true, type: THREE.HalfFloatType }); TATLAS.rt.texture.generateMipmaps = false; TATLAS.rt.texture.minFilter = THREE.LinearFilter; } const rt = TATLAS.rt, nr = TATLAS.n, tx = (nr % 8) * 256, ty = Math.floor(nr / 8) * 128; if (nr >= 64) { TAFEL.set(t.geo, null); return null; } TATLAS.n++; /* alle Tafeln liegen in einer gemeinsamen Textur, damit die ganze Übersicht mit einem Aufruf auskommt */
     const sz = new THREE.Scene(), roh = new THREE.MeshBasicMaterial({ map: t.mat.map, alphaTest: t.mat.alphaTest || .4, side: THREE.DoubleSide, vertexColors: !!t.mat.vertexColors, fog: false }); sz.add(new THREE.Mesh(g, roh));
     const alt = r.getRenderTarget(), farbe = new THREE.Color(); r.getClearColor(farbe); const alpha = r.getClearAlpha(), ac = r.autoClear;
-    r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.autoClear = false; rt.scissorTest = true;
-    const k1 = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, .1, 200); k1.position.set(cx, 0, cz + 60); k1.lookAt(cx, 0, cz); rt.viewport.set(0, 0, 128, 128); rt.scissor.set(0, 0, 128, 128); r.setRenderTarget(rt); r.render(sz, k1);
-    const k2 = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, .1, 200); k2.up.set(0, 0, -1); k2.position.set(cx, H + 40, cz); k2.lookAt(cx, 0, cz); rt.viewport.set(128, 0, 128, 128); rt.scissor.set(128, 0, 128, 128); r.setRenderTarget(rt); r.render(sz, k2);
+    rt.scissorTest = true; rt.viewport.set(tx, ty, 256, 128); rt.scissor.set(tx, ty, 256, 128); r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.autoClear = false;
+    const k1 = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, .1, 200); k1.position.set(cx, 0, cz + 60); k1.lookAt(cx, 0, cz); rt.viewport.set(tx, ty, 128, 128); rt.scissor.set(tx, ty, 128, 128); r.setRenderTarget(rt); r.render(sz, k1);
+    const k2 = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, .1, 200); k2.up.set(0, 0, -1); k2.position.set(cx, H + 40, cz); k2.lookAt(cx, 0, cz); rt.viewport.set(tx + 128, ty, 128, 128); rt.scissor.set(tx + 128, ty, 128, 128); r.setRenderTarget(rt); r.render(sz, k2);
     r.setRenderTarget(alt); r.setClearColor(farbe, alpha); r.autoClear = ac; roh.dispose();
-    const w = W / 2, y = H * .58, pos = [cx - w, 0, cz, cx + w, 0, cz, cx + w, H, cz, cx - w, H, cz, cx, 0, cz + w, cx, 0, cz - w, cx, H, cz - w, cx, H, cz + w, cx - w, y, cz + w, cx + w, y, cz + w, cx + w, y, cz - w, cx - w, y, cz - w];
-    const uv = [0, 0, .5, 0, .5, 1, 0, 1, 0, 0, .5, 0, .5, 1, 0, 1, .5, 0, 1, 0, 1, 1, .5, 1], nor = []; for (let i = 0; i < 12; i++) nor.push(0, 1, 0);
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]); geo.computeBoundingSphere();
-    e = { geo, mat: new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: .42, side: THREE.DoubleSide }) }; } catch (err) { console.warn('Bildtafel nicht erzeugt', err); }
+    e = { k: [nr % 8, Math.floor(nr / 8)], m: new THREE.Matrix4().makeScale(W, H, W).setPosition(cx, 0, cz) }; } catch (err) { console.warn('Bildtafel nicht erzeugt', err); }
   TAFEL.set(t.geo, e); return e; }
+/* alle Bildtafeln als EIN Instanz-Netz; wird neu gebaut, wenn Pflanzen dazukommen */
+function tafelNetz(szene, was = 'tafeln') { const L = szene.userData[was], sN = was + 'N', sM = was + 'Netz'; if (!L || !L.length || szene.userData[sN] === L.length) return szene.userData[sM] || null; if (szene.userData[sM]) { szene.remove(szene.userData[sM]); szene.userData[sM].geometry.dispose(); szene.userData[sM].dispose(); } szene.userData[sN] = L.length;
+  let n = 0; for (const q of L) n += q.n; const pos = [-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0, 0, 0, .5, 0, 0, -.5, 0, 1, -.5, 0, 1, .5, -.5, .58, .5, .5, .58, .5, .5, .58, -.5, -.5, .58, -.5], uv = [0, 0, .5, 0, .5, 1, 0, 1, 0, 0, .5, 0, .5, 1, 0, 1, .5, 0, 1, 0, 1, 1, .5, 1], nor = []; for (let i = 0; i < 12; i++) nor.push(0, 1, 0);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]); const ka = new Float32Array(n * 2);
+  if (!TATLAS.mat) { TATLAS.mat = new THREE.MeshLambertMaterial({ map: TATLAS.rt.texture, alphaTest: .42, side: THREE.DoubleSide }); TATLAS.mat.onBeforeCompile = sh => { sh.vertexShader = 'attribute vec2 aKachel;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = (uv * .984 + .008 + aKachel) / 8.0;'); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); /* Rückseiten wie Vorderseiten beleuchten, sonst sind halbe Bäume schwarz */ }; TATLAS.mat.customProgramCacheKey = () => 'tafelatlas'; }
+  const im = new THREE.InstancedMesh(geo, TATLAS.mat, n), A = new THREE.Matrix4(), c = new THREE.Color(1, 1, 1); let i = 0; for (const q of L) for (let j = 0; j < q.n; j++, i++) { A.fromArray(q.mat, j * 16).multiply(q.tf.m); im.setMatrixAt(i, A); if (q.farbe) c.fromArray(q.farbe, j * 3); else c.setRGB(1, 1, 1); im.setColorAt(i, c); ka[i * 2] = q.tf.k[0]; ka[i * 2 + 1] = q.tf.k[1]; }
+  geo.setAttribute('aKachel', new THREE.InstancedBufferAttribute(ka, 2)); im.frustumCulled = false; im.matrixAutoUpdate = false; im.userData.geteilt = true; im.visible = false; szene.add(im); szene.userData[sM] = im; return im; }
+/* Häuser aus großer Entfernung (Handy-Übersicht): Bildtafeln statt zwölf Modellen mit je rund 9.000 Dreiecken */
+export function hausTafeln(szene, an) { const t = tafelNetz(szene, 'hausTafeln'); if (t) t.visible = an; return !!t && an; }
+function tafelDazu(G, szene, mesh, t) { const tf = tafelTeil(G, t); if (!tf) return; (szene.userData.tafeln || (szene.userData.tafeln = [])).push({ n: mesh.count, mat: mesh.instanceMatrix.array.slice(), farbe: mesh.instanceColor ? mesh.instanceColor.array.slice() : null, tf }); mesh.userData.tafel = true; szene.userData.detNeu = 1; }
 function halbGeo(g) { if (g.userData && g.userData.fern) return g.userData.fern; let h = HALB.get(g); if (h !== undefined) return h; h = null; const ix = g.index, n = g.attributes.position.count;
   if (ix && ix.count >= 240 && ix.count / 3 * 2 === n && !(g.groups && g.groups.length > 1)) { const a = ix.array, neu = new a.constructor(Math.ceil(a.length / 12) * 6); let k = 0; for (let i = 0; i + 5 < a.length; i += 12) for (let j = 0; j < 6; j++) neu[k++] = a[i + j];
     h = new THREE.BufferGeometry(); for (const nm in g.attributes) h.setAttribute(nm, g.attributes[nm]); h.setIndex(new THREE.BufferAttribute(neu.subarray(0, k), 1)); h.boundingSphere = g.boundingSphere; h.boundingBox = g.boundingBox; }
   HALB.set(g, h); return h; }
 /* Detail: D < 0 = alles halb und Kleinkram sowie verdeckte Stämme aus (Übersicht am Handy), D = 0 = alles voll, sonst Zellen jenseits von D halb. */
 export function sektorDetail(szene, kx, kz, D, Dn = 0) { const u = szene.userData, Z = u.zellen; if (!Z) return; const fern = D < 0, neu = !!u.detNeu, stufe = fern ? 2 : u.sekGanz && D > 0 && HANDY ? 1 : 0; if (!D && !u.detD && !neu && !u.detStufe) return; u.detD = D; u.detNeu = 0;
-  if (u.detStufe !== stufe || neu) { u.detStufe = stufe; u.detFern = fern; szene.traverse(o => { if (!o.isInstancedMesh) return; const tf = HANDY && o.userData.tafel; if (tf) { tf.visible = stufe === 2; if (o.userData.n0 == null) o.visible = stufe !== 2; } if (o.userData.n0 == null) return; const g0 = o.userData.g0, ziel = (stufe === 2 ? (HANDY && g0.userData.weit2) || g0.userData.weit || halbGeo(g0) : stufe === 1 ? halbGeo(g0) : null) || g0; if (o.geometry !== ziel) o.geometry = ziel; const aus = fern && (o.userData.klein || !!tf || (o.userData.baum === 1 && o.userData.laubDa)); if (!!o.userData.detAus !== aus) { o.userData.detAus = aus; o.visible = !aus; } }); }
+  if (u.detStufe !== stufe || neu) { u.detStufe = stufe; u.detFern = fern; if (HANDY) { const tn = tafelNetz(szene); if (tn) tn.visible = stufe === 2; } szene.traverse(o => { if (!o.isInstancedMesh) return; const tf = HANDY && o.userData.tafel; if ((tf || (HANDY && o.userData.kleinFest)) && o.userData.n0 == null) o.visible = stufe !== 2; if (o.userData.n0 == null) return; const g0 = o.userData.g0, ziel = (stufe === 2 ? (HANDY && g0.userData.weit2) || g0.userData.weit || halbGeo(g0) : stufe === 1 ? halbGeo(g0) : null) || g0; if (o.geometry !== ziel) o.geometry = ziel; const aus = fern && (o.userData.klein || (HANDY && o.userData.kleinFest) || !!tf || (o.userData.baum === 1 && o.userData.laubDa)); if (!!o.userData.detAus !== aus) { o.userData.detAus = aus; o.visible = !aus; } }); }
   if (u.sekGanz) return; /* ganze Gruppen: die Zellen werden gerade nicht gezeichnet */
   for (const z of Z) { const t = z[0], g0 = t.userData.g0, d = Math.hypot(z[1] - kx, z[2] - kz) - z[3], halb = fern || (D > 0 && d > D), nh = !halb && Dn > 0 && g0.userData.nah && d < Dn ? g0.userData.nah : null, ziel = nh ? nh.geo : (halb ? ((fern || (HANDY && d > D * 1.7)) && (HANDY && g0.userData.weit2 || g0.userData.weit)) || halbGeo(g0) : null) || g0, mz = nh ? nh.mat : t.userData.m0; if (t.geometry !== ziel) t.geometry = ziel; if (mz && t.material !== mz) t.material = mz; } }
 /* Bündeln: Die sichtbaren Zellen einer Pflanzenart werden je Detailstufe zu EINEM Zeichenaufruf zusammenkopiert (nahe zuerst). Gleiches Bild, aber statt rund 150 Aufrufen nur noch einer je Art und Stufe.
@@ -192,7 +199,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const N = G._n; if (!N) return false; verdecker(N.szene, welt);
   const dorf = karte === 'dorf' && welt.haeuser && welt.haeuser.length > 0, bau = !winter ? await ladeBau(mobil).catch(e => { console.warn('Bauapp-Pflanzen nicht geladen', e); return null; }) : null;
   const ef = bau || await ladeEf(N, winter).catch(e => { console.warn('Emberfolk-Pflanzen nicht geladen', e); return null; });
-  if (dorf) dorfHaeuser(N, welt, mobil).catch(e => console.warn('Dorf nicht geladen', e));
+  if (dorf) dorfHaeuser(N, welt, mobil, G).catch(e => console.warn('Dorf nicht geladen', e));
   const dummy = new THREE.Object3D(), farbe = new THREE.Color(), szene = N.szene;
   let [himmelT, bodenD, bodenN, rindeD, tanneT, kieferT, fernT, grasT, busch, fels1, fels2, farn, stumpf1, stumpf2, stamm, aeste, kraut] = await Promise.all([
     bild('./tex/himmel.jpg'), bild('./tex/boden_d.webp', true, [2, 2]), mobil ? null : bild('./tex/boden_n.webp', false, [2, 2]), bild('./tex/rinde_d.webp', true, [2, 5]),
@@ -242,7 +249,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
         liste.forEach(([b, i], n) => { const RB = rng(i * 7 + 3), s = b.h / 6.8 * (laub ? .86 : 1), br = s * (.82 + RB() * .3); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set((RB() - .5) * .04, RB() * 6.28, (RB() - .5) * .04); dummy.scale.set(br, s, br); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix);
           const hell = .6 + RB() * .22, warm = laub ? RB() : 0; farbe.setRGB(hell * (steppe ? 1.2 : 1 + warm * .18), hell, hell * (steppe ? .8 : 1 - warm * .25)); mesh.setColorAt(n, farbe); });
         mesh.userData.baum = t.blatt ? 2 : 1; mesh.userData.laubDa = !!(ef[name] || []).some(q => q.blatt && !(winter && laub)); mesh.castShadow = innen; mesh.receiveShadow = false; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 2; mesh.matrixAutoUpdate = false; (innen && t.blatt ? N.kronen : szene).add(mesh);
-        if (mobil && ef._bau) { const tf = tafelTeil(G, t); if (tf) { const im = new THREE.InstancedMesh(tf.geo, tf.mat, liste.length); im.instanceMatrix.array.set(mesh.instanceMatrix.array); if (mesh.instanceColor) im.instanceColor = mesh.instanceColor.clone(); im.frustumCulled = false; im.matrixAutoUpdate = false; im.userData.geteilt = true; im.visible = false; szene.add(im); mesh.userData.tafel = im; } } } }
+        if (mobil && ef._bau) tafelDazu(G, szene, mesh, t); } }
   } else
   for (const [key, liste] of gruppen) {
     const innen = key[0] === 'i', kie = key[1] === 'k', geo = (innen ? (kie ? geoK : geoT) : (kie ? geoKA : geoTA))[+key[2]], mesh = new THREE.InstancedMesh(geo, innen ? (kie ? mKI : mTI) : (kie ? mKA : mTA), liste.length);
@@ -261,7 +268,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
       for (const t of (ef._bau ? ef[vi === 1 ? 'bush_2' : vi === 2 ? 'bush_l' : 'fir0_g'] : ef[jung ? 'fir' + vi + '_g' : 'bush_l']) || []) { if (ef._bau && vi > 0) t._strauch = true; const m = new THREE.InstancedMesh(!t._strauch && (mobil ? t.geo.userData.weit : t.geo.userData.fern) || t.geo, ef._stoff(t.name, 0, true), l.length); // Büsche zittern und weichen aus, wenn jemand hindurchkriecht
         l.forEach((b, n) => { const RB = rng(Math.round(b.x * 31 + b.z * 17) + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .04, b.z); dummy.rotation.set(0, b.k * 40, 0); if (jung && !t._strauch) dummy.scale.setScalar(.25 + b.r * .11 + (b.h - 1) * .05); else if (t._strauch) dummy.scale.setScalar(b.r * 1.05); else dummy.scale.set(b.r * 1.15, b.h * .8, b.r * 1.15); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); const hell = .68 + RB() * .2; farbe.setRGB(hell, hell, hell); m.setColorAt(n, farbe); });
         m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.matrixAutoUpdate = false; szene.add(m);
-        if (mobil && ef._bau) { const tf = tafelTeil(G, { geo: m.geometry, mat: m.material }); if (tf) { const im = new THREE.InstancedMesh(tf.geo, tf.mat, l.length); im.instanceMatrix.array.set(m.instanceMatrix.array); if (m.instanceColor) im.instanceColor = m.instanceColor.clone(); im.frustumCulled = false; im.matrixAutoUpdate = false; im.userData.geteilt = true; im.visible = false; szene.add(im); m.userData.tafel = im; } } } }
+        if (mobil && ef._bau) tafelDazu(G, szene, m, { geo: m.geometry, mat: m.material }); } }
   } else
   { const mB = lebendig(mTA.clone(), true), geoB = [kroneGeo('busch', 301), kroneGeo('busch', 302), kroneGeo('busch', 303)];
     geoB.forEach((g, vi) => { const l = welt.buesche.filter((b, i) => i % 3 === vi), m = new THREE.InstancedMesh(g, mB, l.length); l.forEach((b, n) => { const RB = rng(b.i * 5 + 1); dummy.position.set(b.x, hoehe(b.x, b.z) - .05, b.z); dummy.rotation.set(0, b.k * 40, 0); dummy.scale.set(b.r * 1.12, b.h * 1.2, b.r * 1.12); dummy.updateMatrix(); m.setMatrixAt(n, dummy.matrix); farbe.setRGB(.8 + RB() * .25, .95 + RB() * .2, .75 + RB() * .2).multiplyScalar(1.1); if (winter) farbe.setRGB(1, 1.02, 1.05).multiplyScalar(1 + RB() * .15); else if (steppe) farbe.setRGB(farbe.r * 1.3, farbe.g * 1.05, farbe.b * .75); m.setColorAt(n, farbe); }); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; szene.add(m); }); }
@@ -271,7 +278,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   // ---- Felsen mit Moos
   N.felsen.visible = false;
   const fels = [...fels1, ...fels2]; fels.forEach(t => { t.mat.roughness = 1; t.mat.metalness = 0; if (mobil) t.mat.normalMap = null; if (winter) { t.mat.map = weissTextur(t.mat.map, .7); t.mat.needsUpdate = true; } });
-  fels.forEach((t, vi) => instanzen(t, welt.felsen.filter((f, i) => i % fels.length === vi), f => { dummy.position.set(f.x, hoehe(f.x, f.z) - f.r * .18, f.z); dummy.rotation.set(0, f.k * 30, 0); dummy.scale.setScalar(f.r * 1.2); }));
+  fels.forEach((t, vi) => { const m = instanzen(t, welt.felsen.filter((f, i) => i % fels.length === vi), f => { dummy.position.set(f.x, hoehe(f.x, f.z) - f.r * .18, f.z); dummy.rotation.set(0, f.k * 30, 0); dummy.scale.setScalar(f.r * 1.2); }); if (m && mobil && ef && ef._bau) tafelDazu(G, szene, m, t); });
 
   // ---- Farn, Kräuter, Stümpfe, liegende Stämme, Äste (nur Kulisse, überall gleich)
   N.farn.visible = false;
@@ -305,7 +312,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   { // Bruchholz und Steine in Gruppen: von Kieseln bis zu kniehohen Brocken, dazwischen Stöcke
     const zentren = streu(mobil ? 70 : 190, 8, K.R + 20), steine = [], stoecke = [];
     for (const c of zentren) { const n = 2 + Math.floor(c.s * 7), gross = c.k > .8; for (let i = 0; i < n; i++) { const a = R() * 6.2832, d = R() * R() * (gross ? 2.6 : 1.6), o = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, k: R(), s: R() }; if (R() < (steppe || ruinen ? .8 : .5)) { o.g = i === 0 && gross ? .3 + R() * .16 : R() < .25 ? .13 + R() * .12 : .035 + R() * .07; steine.push(o); } else stoecke.push(o); } }
-    fels.forEach((t, vi) => instanzen(t, steine.filter((o, i) => i % fels.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - o.g * .35, o.z); dummy.rotation.set(o.k * 3, o.s * 40, o.k * 2); dummy.scale.set(o.g * (.8 + o.s * .5), o.g * (.55 + o.k * .4), o.g); }, false));
+    fels.forEach((t, vi) => { const m = instanzen(t, steine.filter((o, i) => i % fels.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) - o.g * .35, o.z); dummy.rotation.set(o.k * 3, o.s * 40, o.k * 2); dummy.scale.set(o.g * (.8 + o.s * .5), o.g * (.55 + o.k * .4), o.g); }, false); if (m) m.userData.kleinFest = true; });
     if (!steppe) aeste.forEach((t, vi) => instanzen(t, stoecke.filter((o, i) => i % aeste.length === vi), o => { dummy.position.set(o.x, hoehe(o.x, o.z) + .01, o.z); dummy.rotation.set(0, o.k * 40, 0); dummy.scale.setScalar(.35 + o.s * .8); }, false)); }
 
   // ---- Gras: Foto-Büschel statt gemalter Halme; die Farbflecken der Karte bleiben als leichte Tönung

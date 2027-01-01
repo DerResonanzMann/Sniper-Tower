@@ -26,6 +26,7 @@ function belag(art, lu, lv) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+const sf = new THREE.Frustum(), sm = new THREE.Matrix4(), sk = new THREE.Sphere(), sv = new THREE.Vector3();
 export function baueBasis({ G, welt, mobil }) {
   let fuer = null, grp = null, npc = [], figV = null, laedt = false, nr = 0;
   const suffix = mobil ? '_g' : '';
@@ -51,11 +52,11 @@ export function baueBasis({ G, welt, mobil }) {
     if (fuer !== g || fuer.szene !== g.szene) { fuer = g; bau(g, w); }
     const zp = Z && Z.sx && Z.sx.zp && Z.phase !== 'lobby' ? Z.sx.zp : null;
     if (!figV || !grp) return;
-    const n = zp ? zp.n : [];
+    const n = zp ? zp.n : []; g.kamera.updateMatrixWorld(); sf.setFromProjectionMatrix(sm.multiplyMatrices(g.kamera.projectionMatrix, g.kamera.matrixWorldInverse));
     while (npc.length > n.length) { const f = npc.pop(); grp.remove(f.o); f.mixer.stopAllAction(); }
     for (let i = 0; i < n.length; i++) {
       const q = n[i]; let f = npc[i]; if (!f) f = npc[i] = figur(q[4]);
-      const st = q[3]; f.o.visible = st !== 3;
+      const st = q[3], imBild = sf.intersectsSphere(sk.set(sv.set(q[0], hoehe(q[0], q[1]) + 1, q[1]), 2.2)); f.o.visible = st !== 3 && imBild;
       if (f.neu || st === 3) { f.o.position.set(q[0], hoehe(q[0], q[1]), q[1]); f.o.rotation.y = q[2]; f.neu = false; }
       else if (st !== 4) { const k = Math.min(1, dt * 6); f.o.position.x += (q[0] - f.o.position.x) * k; f.o.position.z += (q[1] - f.o.position.z) * k; let d = q[2] - f.o.rotation.y; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; f.o.rotation.y += d * Math.min(1, dt * 5); }
       const ziel = st === 4 ? 'Umfallen' : st === 2 ? 'Rennen' : st === 1 ? 'Gehen' : f.rede && f.akt.Reden ? 'Reden' : 'Stehen';
@@ -63,7 +64,7 @@ export function baueBasis({ G, welt, mobil }) {
       f.st = st; const t = Math.min(1, dt * (st === 4 ? 14 : 6));
       for (const k in f.akt) { const a = f.gew[k] || 0, b = a + ((k === ziel ? 1 : 0) - a) * t; f.gew[k] = b; f.akt[k].setEffectiveWeight(b); }
       if (st === 4 && !f.akt.Umfallen) { f.fall = Math.min(1, f.fall + dt * 2.5); f.o.rotation.x = -Math.PI / 2 * f.fall; }
-      if (st !== 3) f.mixer.update(dt);
+      if (st !== 3 && (imBild || st === 4)) f.mixer.update(dt); /* außerhalb des Blickfelds weder zeichnen noch bewegen */
     }
   }
   return { tick };
