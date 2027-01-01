@@ -473,6 +473,7 @@ body #blind #opPerks{margin:6px 0 0;max-width:none;width:100%;grid-template-colu
 #kzKn button{padding:8px 16px;font-size:15px}
 }
 @media (pointer:coarse){#oben,#links,#hinweis,#unten,.karte{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}} /* Handy: kein Weichzeichnen hinter den Anzeigen – das kostet dort jedes Bild Zeit */
+body.pOH>*:not(#c):not(#perf){visibility:hidden !important} /* Messlauf: alle Anzeigen kurz weg */
 </style>
 </head>
 <body>
@@ -592,6 +593,6 @@ body #blind #opPerks{margin:6px 0 0;max-width:none;width:100%;grid-template-colu
 <button id="einstKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.53.0"></script>
+<script type="module" src="./spiel.js?v=0.53.1"></script>
 </body>
 </html>

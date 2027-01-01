@@ -1,8 +1,8 @@
 // Koop-Modus „Spotter": Sniper und Spotter liegen auf einem Hang und schauen auf einen Feldflugplatz. Auftrag „Zielperson": den Offizier ausschalten.
 // Der Sniper muss Höhe und Seite am Zielfernrohr einstellen; der Spotter markiert Ziele und liest Entfernung, Wind und Lösung ab.
-import { Partie, K, klemme, turmAuge, strahl, basisOrt, basisDreh } from './logik.js?v=0.53.0';
+import { Partie, K, klemme, turmAuge, strahl, basisOrt, basisDreh } from './logik.js?v=0.53.1';
 import { ZP } from './basisdaten.js';
-import * as _e1 from './einsatz.js?v=0.53.0'; import * as _e2 from './einsatz2.js?v=0.53.0'; // erst danach die Haken setzen
+import * as _e1 from './einsatz.js?v=0.53.1'; import * as _e2 from './einsatz2.js?v=0.53.1'; // erst danach die Haken setzen
 
 export const SPOT = { V: { l118a1: 360, m200: 430, mrad: 400, truvelo: 300, alligator: 280 }, VF: { l118a1: 850, m200: 930, mrad: 900, truvelo: 720, alligator: 1000 }, VF0: 850, V0: 340, MARKEN: 5, MARKE_T: 50, KLICK: 20 };
 /** Spiel-Ballistik: nötige Korrektur in Klicks (1 Klick = 1 mrad) für Entfernung D, Geschossgeschwindigkeit v und Querwind wq (m/s, + = von links nach rechts) */
