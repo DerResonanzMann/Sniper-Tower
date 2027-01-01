@@ -452,7 +452,8 @@ ul.liste li{border-color:var(--linie)}
 #lobby .karte button.zweit{font-size:13px;padding:9px 8px}
 #lobby #lText{margin:0 0 4px;font-size:12px}
 #eVerlaufCv{display:block;width:min(52vh,100%);height:auto;margin:0 auto;border-radius:50%}
-@media (min-width:1000px){#ende .karte{max-width:1040px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;align-items:start}#ende .karte>*{grid-column:2}#ende .karte>h2,#ende .karte>#eText{grid-column:1/-1}#ende #eVerlauf{grid-column:1;grid-row:3/span 5}}
+/* Endbildschirm am PC: mit Einsatzverlauf zweispaltig, sonst eine breite Spalte */
+@media (min-width:1000px){#ende .karte{width:600px;max-width:92vw}#ende .karte:has(#eVerlauf:not([hidden])){width:1040px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;align-items:start}#ende .karte:has(#eVerlauf:not([hidden]))>*{grid-column:2}#ende .karte:has(#eVerlauf:not([hidden]))>h2,#ende .karte:has(#eVerlauf:not([hidden]))>#eText{grid-column:1/-1}#ende .karte:has(#eVerlauf:not([hidden])) #eVerlauf{grid-column:1;grid-row:3/span 5}}
 /* Großer Bildschirm: Karte groß links, Titel, Zeit, Werkzeuge, Erklärung und Perks als Spalte rechts – statt alles klein in der Mitte */
 @media (min-width:1100px) and (min-height:640px){
 #blind{display:grid;grid-template-columns:auto minmax(400px,600px);grid-auto-rows:min-content;column-gap:56px;row-gap:14px;align-content:center;justify-content:center;align-items:start;justify-items:start;text-align:left;padding:28px 48px}

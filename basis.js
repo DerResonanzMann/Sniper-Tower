@@ -4,9 +4,10 @@ import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
 import { hoehe, basisOrt, basisDreh } from './logik.js?v=0.57.0';
 import { FLAECHEN, ZAUN } from './basisdaten.js?v=0.57.0';
+import { ktxWarten, ktxFuer, k1Ende } from './ktx.js?v=0.57.0';
 
 const lader = new GLTFLoader(), cache = new Map();
-const lade = pfad => { let p = cache.get(pfad); if (!p) { p = new Promise(ok => lader.load(pfad, g => ok(g), undefined, () => ok(null))); cache.set(pfad, p); } return p; };
+const lade = pfad => { let p = cache.get(pfad); if (!p) { p = ktxWarten().then(() => new Promise(ok => { const u = pfad.replace('_@', k1Ende()); ktxFuer(lader).load(u, ok, undefined, e => { console.warn('Anlage nicht geladen', u, e); ok(null); }); })); cache.set(pfad, p); } return p; };
 
 /* Beläge: Startbahn mit Mittelstrichen und Schwellen, Betonplatten mit Fugen, Fahrweg aus Schotter – als gemalte Texturen auf flachen Flächen */
 function belag(art, lu, lv) {
@@ -32,7 +33,7 @@ const feinT = new Map(); function feinBelag(m, art, lu, lv) { const n = art === 
 const sf = new THREE.Frustum(), sm = new THREE.Matrix4(), sk = new THREE.Sphere(), sv = new THREE.Vector3();
 export function baueBasis({ G, welt, mobil }) {
   let fuer = null, grp = null, npc = [], figV = null, laedt = false, nr = 0;
-  const suffix = mobil ? '_g' : '';
+  const suffix = mobil ? '_@' : ''; /* _@: Stufe steht erst fest, wenn klar ist, ob das Gerät komprimierte Texturen kann */
   const pfad = d => d === 'lkw' ? './modelle/bau/lkw' + suffix + '.glb' : './modelle/basis/' + d + suffix + '.glb';
   async function bau(g, w) {
     const meine = ++nr, gr = new THREE.Group(); gr.name = 'basis'; g.szene.add(gr); grp = gr; npc = []; figV = null;

@@ -2,15 +2,20 @@
 import { OP } from './einsatz.js?v=0.57.0';
 import { OP2 } from './einsatz2.js?v=0.57.0';
 import { GLTFLoader } from './lib/GLTFLoader.js';
+import * as RQ from './requisiten.js?v=0.57.0';
+import { ktxWarten, ktxFuer, k1Ende } from './ktx.js?v=0.57.0';
 import { baueSoldatModell } from './modelle.js?v=0.57.0';
 import { Box3, Vector3 } from './lib/three.module.js';
 const kasten = new Box3(), vGr = new Vector3();
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
 /* Lastwagen der Verstärkung und Sanitätswagen: aus der Bauapp gebacken (PC 2K, Handy leichter) */
-const FZ_VORLAGE = {}; { const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; for (const n of ['lkw', 'sanka']) try { new GLTFLoader().load(new URL('./modelle/bau/' + n + (grobL ? '_g' : '') + '.glb', import.meta.url).href, g => { FZ_VORLAGE[n] = g; }, undefined, () => { }); } catch (e) { } }
+const FZ_VORLAGE = {}; { const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; for (const n of ['lkw', 'sanka']) ktxWarten().then(() => ktxFuer(new GLTFLoader()).load(new URL('./modelle/bau/' + n + (grobL ? k1Ende() : '') + '.glb', import.meta.url).href, g => { FZ_VORLAGE[n] = g; }, undefined, e => console.warn('Fahrzeug nicht geladen', n, e))); }
 const FZ_GROB = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; let fernT = 0;
 let heliVorlage = null; try { new GLTFLoader().load(new URL('./modelle/heli/heli.gltf', import.meta.url).href, g => { heliVorlage = g; }, undefined, () => { }); } catch (e) { }
 
+/* Requisiten nur einmal formen: weitere Aufrufe bekommen eine Kopie mit denselben Eckpunkten */
+const rqLager = new Map();
+function rq(name, ...a) { const k = name + a.join(); let q = rqLager.get(k); if (!q) rqLager.set(k, q = RQ[name](...a)); return q.isBufferGeometry ? q : q.clone(true); }
 export function baueOpGrafik(c) {
   const { THREE, K, hoehe } = c;
   let szene = null, grp = null, teile = null, key = '', zeit = 0;
@@ -26,18 +31,6 @@ export function baueOpGrafik(c) {
   const ring = (r, farbe, breite = .18) => { const m = new THREE.Mesh(new THREE.RingGeometry(r - breite, r, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: .7, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = 3; return m; };
   const kreisLinie = (r, y, von = 0, bis = 6.2832, n = 120, farbe = 0x2a2d2f) => { const p = []; for (let i = 0; i <= n; i++) { const a = von + (bis - von) * i / n, x = Math.cos(a) * r, z = Math.sin(a) * r; p.push(x, hoehe(x, z) + y, z); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return new THREE.Line(g, new THREE.LineBasicMaterial({ color: farbe })); };
 
-  // Tragbare Teile: Funk 0 Mastrohre, 1 Richtantenne, 2 Funkkasten; Aufklärung 0 Dreibein, 1 Fernrohr mit Netzrolle; Sturm 0 Bolzenschneider, 1 Minensuchstab
-  function baueTeil(tr, nr) {
-    const g = new THREE.Group(), OLIV = mat(0x4a5638), ROT = mat(0xb03024);
-    if (tr === 1 && nr === 0) { for (const x of [-.07, 0, .07]) g.add(stab(x, 0, -.55, x, x ? 0 : .06, .55, .035, METALL)); g.add(stab(-.1, .01, -.2, .1, .01, -.2, .012, TUCH), stab(-.1, .01, .25, .1, .01, .25, .012, TUCH)); }
-    else if (tr === 1 && nr === 1) { g.add(stab(0, 0, -.5, 0, 0, .5, .022, METALL)); for (let i = 0; i < 5; i++) { const z = -.42 + i * .2, l = .3 - i * .035; g.add(stab(-l, 0, z, l, 0, z, .012, METALL)); } }
-    else if (tr === 1) { const k = new THREE.Mesh(new THREE.BoxGeometry(.34, .16, .3), OLIV); g.add(k, stab(.12, .08, -.1, .12, .08, .75, .008, DUNKEL)); const kn = new THREE.Mesh(new THREE.BoxGeometry(.1, .04, .06), DUNKEL); kn.position.set(-.08, .1, .05); g.add(kn); }
-    else if (tr === 0 && nr === 0) { for (const x of [-.04, 0, .04]) g.add(stab(x, x ? 0 : .04, -.5, x, x ? 0 : .04, .5, .022, HOLZ)); g.add(stab(-.07, .01, 0, .07, .01, 0, .014, TUCH)); }
-    else if (tr === 0) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .46, 10).rotateZ(Math.PI / 2), TUCH); r.position.z = -.12; const fr = new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, .34, 8).rotateX(Math.PI / 2), DUNKEL); fr.position.set(0, .06, .22); g.add(r, fr); }
-    else if (nr === 0) { g.add(stab(-.05, 0, -.45, -.01, 0, .2, .018, ROT), stab(.05, 0, -.45, .01, 0, .2, .018, ROT)); const k = new THREE.Mesh(new THREE.BoxGeometry(.09, .04, .16), METALL); k.position.z = .28; g.add(k); }
-    else { g.add(stab(0, 0, -.6, 0, 0, .6, .012, METALL)); const gr = new THREE.Mesh(new THREE.BoxGeometry(.05, .05, .16), DUNKEL); gr.position.z = -.55; g.add(gr); for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(.12, .08), new THREE.MeshBasicMaterial({ color: 0xff3a22, side: THREE.DoubleSide })); f.position.set(.06, .03 + i * .01, .1 + i * .13); g.add(f); } }
-    return g;
-  }
   // ---------------------------------------------------------------- Fahrzeuge, Soldaten, Helikopter
   const kreuzTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fillStyle = '#d02a1c'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#fff'; x.fillRect(26, 12, 12, 40); x.fillRect(12, 26, 40, 12); return new THREE.CanvasTexture(cv); })();
   /* Geländewagen der Verstärkung / Sanitätswagen: Rahmen, Kotflügel, Fahrerhaus mit Scheiben, Pritsche mit Plane über Spriegeln, Stoßstange, Reserverad, Profilreifen mit Felgen */
@@ -139,10 +132,11 @@ export function baueOpGrafik(c) {
     const fleck = new THREE.Mesh(new THREE.CircleGeometry(OP2.HELI_R, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: .2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); fleck.renderOrder = 4; g.userData.fleck = fleck;
     return g;
   }
-  const sack = (() => { const geo = new THREE.SphereGeometry(.3, 8, 6); geo.scale(1.15, .5, .7); return geo; })();
-  function baueSandsaecke() { const g = new THREE.Group(), m = mat(0x9b8a63); for (let lage = 0; lage < 3; lage++) for (let i = 0; i < 7 - lage; i++) { const a = (i - (6 - lage) / 2) * .19, s = new THREE.Mesh(sack, m); s.position.set(Math.sin(a) * 3.4, .16 + lage * .28, Math.cos(a) * 3.4 - 3.4 + 2.6); s.rotation.y = a + (lage % 2) * .08; g.add(s); } return g; }
-  const schirmGeo = new THREE.SphereGeometry(2.3, 14, 6, 0, 6.3, 0, 1.15);
-  function baueSchirm() { const g = new THREE.Group(), k = new THREE.Mesh(schirmGeo, new THREE.MeshLambertMaterial({ color: 0x4e5a3c, side: THREE.DoubleSide })); k.position.y = 4.4; g.add(k); for (let i = 0; i < 6; i++) { const a = i * 1.047; g.add(stab(Math.cos(a) * 2.05, 5.35, Math.sin(a) * 2.05, 0, 1.7, 0, .008, DUNKEL)); } return g; }
+  let sackGeo = null;
+  function baueSandsaecke() { const g = new THREE.Group(), m = new THREE.InstancedMesh(sackGeo || (sackGeo = rq('sandsackGeo')), RQ.requisitStoff(), 18), o = new THREE.Object3D(), fb = new THREE.Color(); let n = 0; m.castShadow = m.receiveShadow = true;
+    for (let lage = 0; lage < 3; lage++) for (let i = 0; i < 7 - lage; i++) { const a = (i - (6 - lage) / 2) * .19, u = Math.sin(i * 12.9 + lage * 78.2); o.position.set(Math.sin(a) * 3.4, .12 + lage * .215, Math.cos(a) * 3.4 - 3.4 + 2.6 + u * .025); o.rotation.set(u * .06, a + (lage % 2) * .08 + (u > .2 ? Math.PI : 0) + u * .06, u * .05); o.scale.set(1.04, 1.05 + u * .08, 1.05); o.updateMatrix(); m.setMatrixAt(n, o.matrix); m.setColorAt(n++, fb.setScalar(.92 + u * .1)); } g.add(m); return g; }
+  /* Fallschirm: zwölf gewölbte Bahnen mit eingezogenen Nähten, Scheitelöffnung und welligem Saum */ const schirmGeo = (() => { const g = new THREE.SphereGeometry(2.3, 72, 12, 0, 6.2832, .07, 1.2), p = g.attributes.position, v = new THREE.Vector3(), c = []; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), b = Math.abs(Math.sin(a * 6)), t = Math.acos(v.y / 2.3) / 1.27, k = 1 + (b - .7) * .13 * t; p.setXYZ(i, v.x * k, v.y - (1 - b) * .16 * t * t, v.z * k); const h = (b < .16 ? .62 : 1) * (Math.floor((a + 3.1416) / .5236) & 1 ? 1 : .86); c.push(h, h, h); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; })();
+  function baueSchirm() { const g = new THREE.Group(), k = new THREE.Mesh(schirmGeo, new THREE.MeshLambertMaterial({ color: 0x5a6645, vertexColors: true, side: THREE.DoubleSide })); k.position.y = 4.4; k.castShadow = true; g.add(k); { const p = []; for (let i = 0; i < 12; i++) { const a = i * .5236; p.push(Math.cos(a) * 2.02, 4.95, Math.sin(a) * 2.02, (i & 1 ? .16 : -.16), 1.75, 0); } const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x23251c }))); } return g; }
   const liste2 = { fz: [], so: [], md: [], sa: [], kr: [], mk: [] }; let heli = null;
   function tick2(Z, sn, dt, G) {
     const op = Z.op, ein = (arr, n, bau) => { while (arr.length < n) { const o = bau(arr.length); szene.add(o); arr.push(o); } arr.forEach((o, i) => { o.visible = i < n; }); };
@@ -182,34 +176,34 @@ export function baueOpGrafik(c) {
     teile = { po: [], rauch: new Map(), me: [], mk: [], mi: [] };
     // Beobachtungsposten: Dreibein mit Tarnnetz, Kreis am Boden (nur für die Angreifer sichtbar)
     op.po.forEach(q => { const g = new THREE.Group(), y = hoehe(q[0], q[1]); g.position.set(q[0], y, q[1]);
-      const beine = []; for (let i = 0; i < 3; i++) { const a = i * 2.094, b = stab(Math.cos(a) * .55, 0, Math.sin(a) * .55, 0, 1.15, 0, .025, HOLZ); g.add(b); beine.push(b); }
-      const netz = new THREE.Mesh(new THREE.ConeGeometry(.75, .5, 6, 1, true), TUCH); netz.position.y = 1.05; g.add(netz);
-      const fern = new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, .32, 8).rotateZ(Math.PI / 2), DUNKEL); fern.position.y = 1.2; g.add(fern);
-      const pflock = stab(0, 0, 0, 0, .45, 0, .02, HOLZ); g.add(pflock);
+      const beine = []; for (let i = 0; i < 3; i++) { const a = i * 2.094, b = rq('bein'); b.rotation.y = -a; g.add(b); beine.push(b); }
+      const netz = rq('netzHaube'); g.add(netz);
+      const fern = rq('beobachter'); fern.rotation.y = Math.atan2(-q[1], q[0]) + Math.PI; g.add(fern);
+      const pflock = new THREE.Mesh(rq('pfahlGeo', .57, .022, 41), RQ.requisitStoff()); g.add(pflock);
       const kreis = ring(4, 0x6fc3ff), fort = ring(3.7, 0xffb300, .35); kreis.position.y = .06; fort.position.y = .08; g.add(kreis, fort);
       g.visible = !sn; grp.add(g); teile.po.push({ g, kreis, fort, beine, netz, fern, pflock }); });
     // Draht um den Turm: Pfähle und zwei Drähte
-    const dr = new THREE.Group();
-    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832, x = Math.cos(a) * OP.RW, z = Math.sin(a) * OP.RW; if (op.dr[1] && Math.abs(Math.atan2(Math.sin(a - op.dr[2]), Math.cos(a - op.dr[2]))) < .3) continue; const y = hoehe(x, z); dr.add(stab(x, y, z, x, y + 1, z, .035, HOLZ)); }
+    const dr = new THREE.Group(), pfl = new THREE.InstancedMesh(rq('pfahlGeo'), RQ.requisitStoff(), 24), pm = new THREE.Matrix4(); let pn = 0; pfl.castShadow = pfl.receiveShadow = true; pfl.frustumCulled = false; dr.add(pfl);
+    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832, x = Math.cos(a) * OP.RW, z = Math.sin(a) * OP.RW; if (op.dr[1] && Math.abs(Math.atan2(Math.sin(a - op.dr[2]), Math.cos(a - op.dr[2]))) < .3) continue; const y = hoehe(x, z); pfl.setMatrixAt(pn++, pm.makeRotationY(i * 2.4).setPosition(x, y, z)); } pfl.count = pn;
     for (const h of [.35, .65, .95]) dr.add(op.dr[1] ? kreisLinie(OP.RW, h, op.dr[2] + .3, op.dr[2] - .3 + 6.2832) : kreisLinie(OP.RW, h));
     grp.add(dr);
     // Stacheldraht-Ring: Rollen aus Schlaufen
     if (op.rs > 0) { const p = [], n = 900; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, k = i * .9, rr = op.rs + Math.cos(k) * .45, x = Math.cos(a) * rr, z = Math.sin(a) * rr; p.push(x, hoehe(x, z) + .45 + Math.sin(k) * .4, z); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); grp.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x5a5f62 }))); }
     // Antenne: Mast auf Dreibein mit drehbarer Richtantenne
     const an = new THREE.Group(), mast = new THREE.Group(), kopf = new THREE.Group();
-    const aBeine = []; for (let i = 0; i < 3; i++) { const a = i * 2.094, b = stab(Math.cos(a) * .7, 0, Math.sin(a) * .7, 0, 1.1, 0, .03, METALL); mast.add(b); aBeine.push(b); }
-    const rohr = new THREE.Group(); rohr.add(stab(0, 0, 0, 0, 3.2, 0, .04, METALL)); mast.add(rohr);
-    kopf.add(stab(0, 0, -.9, 0, 0, .9, .025, METALL)); for (let i = 0; i < 5; i++) { const z = -.8 + i * .4, l = .55 - i * .07; kopf.add(stab(-l, 0, z, l, 0, z, .015, METALL)); }
+    const aBeine = []; for (let i = 0; i < 3; i++) { const a = i * 2.094, b = rq('mastBein'); b.rotation.y = -a; mast.add(b); aBeine.push(b); }
+    const rohr = new THREE.Group(); rohr.add(rq('mastRohr')); mast.add(rohr);
+    kopf.add(rq('mastKopf'));
     const lampe = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 })); lampe.position.y = .16; kopf.add(lampe);
     kopf.position.y = 3.15; mast.add(kopf);
-    const platz = ring(3.2, 0xffb300), kiste = new THREE.Mesh(new THREE.BoxGeometry(.55, .3, .38), mat(0x3d4a34)); kiste.position.set(.9, .15, .2); platz.position.y = .06;
+    const platz = ring(3.2, 0xffb300), kiste = rq('kiste', .58, .32, .4, 'oliv', 5); kiste.position.set(1.05, .0, .35); kiste.rotation.y = .5; platz.position.y = .06;
     an.add(mast, platz, kiste); an.visible = false; grp.add(an);
     teile.an = { g: an, mast, kopf, lampe, platz, aBeine, rohr, kiste };
     // Gelände für den Einsatz: Panzerigel vor dem Draht, Abwurfkisten mit Fallschirmtuch an den Landeplätzen, Warnschilder am Sperrgebiet
-    { const rz = (n => { let a = (Z.sd || 7) * 9301 + n * 49297; return () => { a = (a * 9301 + 49297) % 233280; return a / 233280; }; })(3), rost = mat(0x4a3a2e);
-      for (let i = 0; i < 14; i++) { const a = rz() * 6.2832, r = OP.RW + 2.5 + rz() * 7, x = Math.cos(a) * r, z = Math.sin(a) * r, ig = new THREE.Group(); ig.position.set(x, hoehe(x, z) + .45, z); ig.rotation.set(rz() * 3, rz() * 3, rz() * 3); for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) ig.add(stab(-d[0] * .8, -d[1] * .8, -d[2] * .8, d[0] * .8, d[1] * .8, d[2] * .8, .05, rost)); grp.add(ig); }
-      (op.ts || []).forEach((q, t) => { if (!q) return; for (let i = 0; i < 2; i++) { const x = q[0] + (rz() - .5) * 9, z = q[1] + (rz() - .5) * 9, k = new THREE.Mesh(new THREE.BoxGeometry(.9, .6, .6), mat(0x3f4a30)); k.position.set(x, hoehe(x, z) + .3, z); k.rotation.y = rz() * 3; /* kein Fallschirmtuch mehr (man seilt sich ab): Kiste mit Deckelleisten und einem Seilbündel daneben */ const l1 = new THREE.Mesh(new THREE.BoxGeometry(.94, .05, .1), mat(0x2f3824)), l2 = l1.clone(); l1.position.set(0, .31, .18); l2.position.set(0, .31, -.18); k.add(l1, l2); const seilB = new THREE.Mesh(new THREE.TorusGeometry(.22, .05, 5, 10).rotateX(Math.PI / 2), mat(0x3a3326)); seilB.position.set(x + .8, hoehe(x + .8, z + .3) + .06, z + .3); grp.add(k, seilB); } });
-      if (op.sq >= 0) { const c0 = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][op.sq]; for (const s of [-1, 1]) for (let r = 30; r < K.R - 4; r += 24) { const a = c0 + s * (Math.PI / 4 + .02), x = Math.cos(a) * r, z = Math.sin(a) * r, y = hoehe(x, z), sch = new THREE.Group(); sch.position.set(x, y, z); sch.rotation.y = -a; sch.add(stab(0, 0, 0, 0, 1.3, 0, .03, HOLZ)); const t = new THREE.Mesh(new THREE.PlaneGeometry(.6, .42), new THREE.MeshBasicMaterial({ color: 0xd9a21a, side: THREE.DoubleSide })); t.position.y = 1.15; const tot = new THREE.Mesh(new THREE.PlaneGeometry(.2, .2), new THREE.MeshBasicMaterial({ color: 0x14110d, side: THREE.DoubleSide })); tot.position.set(0, 1.15, .01); sch.add(t, tot); grp.add(sch); } } }
+    { const rz = (n => { let a = (Z.sd || 7) * 9301 + n * 49297; return () => { a = (a * 9301 + 49297) % 233280; return a / 233280; }; })(3);
+      const igel = new THREE.InstancedMesh(rq('panzerigel').geometry, RQ.requisitStoff(), 14), im = new THREE.Matrix4(), iq = new THREE.Quaternion(), ie = new THREE.Euler(), i1 = new THREE.Vector3(1, 1, 1); igel.castShadow = igel.receiveShadow = true; igel.frustumCulled = false; for (let i = 0; i < 14; i++) { const a = rz() * 6.2832, r = OP.RW + 2.5 + rz() * 7, x = Math.cos(a) * r, z = Math.sin(a) * r; ie.set(.62 + (rz() - .5) * .12, rz() * 6.2832, .62 + (rz() - .5) * .12, 'YXZ'); igel.setMatrixAt(i, im.compose(new THREE.Vector3(x, hoehe(x, z) + .5, z), iq.setFromEuler(ie), i1)); } grp.add(igel);
+      (op.ts || []).forEach((q, t) => { if (!q) return; for (let i = 0; i < 2; i++) { const x = q[0] + (rz() - .5) * 9, z = q[1] + (rz() - .5) * 9, k = rq('kiste', .95, .55, .6, i ? 'holz' : 'oliv', 6 + i); k.position.set(x, hoehe(x, z) - .02, z); k.rotation.y = rz() * 3; const seilB = rq('seilrolle'); seilB.position.set(x + .85, hoehe(x + .85, z + .35) - .01, z + .35); grp.add(k, seilB); } });
+      if (op.sq >= 0) { const c0 = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][op.sq]; for (const s of [-1, 1]) for (let r = 30; r < K.R - 4; r += 24) { const a = c0 + s * (Math.PI / 4 + .02), x = Math.cos(a) * r, z = Math.sin(a) * r, y = hoehe(x, z), sch = new THREE.Group(); sch.position.set(x, y, z); sch.rotation.y = -a; { const w = rq('warnschild'); w.rotation.y = Math.PI / 2; sch.add(w); } grp.add(sch); } } }
     // Leuchtkugel
     const licht = new THREE.PointLight(0xfff0c8, 0, 90, 1.2), kugel = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xfff2d0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); kugel.scale.setScalar(5); licht.visible = kugel.visible = false; grp.add(licht, kugel); teile.lz = { licht, kugel, y: 0 };
   }
@@ -239,22 +233,21 @@ export function baueOpGrafik(c) {
     // Melder, Markierungen, aufgedeckte Minen: neu aufbauen, wenn sich die Liste ändert
     const lk = JSON.stringify([op.me, op.mk, sn ? [] : Z.mi, Z.phase === 'spawn' ? op.ts : 0]);
     if (lk !== teile.lk) { teile.lk = lk; for (const m of [...teile.me, ...teile.mk, ...teile.mi]) grp.remove(m); teile.me = []; teile.mk = []; teile.mi = [];
-      for (const q of op.me) { const g = new THREE.Group(), y = hoehe(q[0], q[1]); g.position.set(q[0], y, q[1]); g.add(stab(0, 0, 0, 0, .5, 0, .02, METALL)); const b = new THREE.Mesh(new THREE.BoxGeometry(.14, .1, .1), DUNKEL); b.position.y = .52; const led = new THREE.Mesh(new THREE.SphereGeometry(.03, 6, 4), new THREE.MeshBasicMaterial({ color: 0x40c8ff })); led.position.set(0, .58, 0); g.add(b, led); if (!sn) { const kr = ring(OP.MELDER_R, 0x40c8ff, .12); kr.position.y = .07; g.add(kr); } grp.add(g); teile.me.push(g); }
+      for (const q of op.me) { const g = new THREE.Group(), y = hoehe(q[0], q[1]); g.position.set(q[0], y, q[1]); const b = rq('melder'); b.rotation.y = Math.atan2(q[0], q[1]); const led = new THREE.Mesh(new THREE.SphereGeometry(.03, 6, 4), new THREE.MeshBasicMaterial({ color: 0x40c8ff })); led.position.set(0, .57, 0); led.scale.setScalar(.6); g.add(b, led); if (!sn) { const kr = ring(OP.MELDER_R, 0x40c8ff, .12); kr.position.y = .07; g.add(kr); } grp.add(g); teile.me.push(g); }
       if (!sn && Z.phase === 'spawn') (op.ts || []).forEach((q, t) => { if (!q) return; const kr = ring(3.4, new THREE.Color(c.FARBE[t]).getHex(), .5); kr.position.set(q[0], hoehe(q[0], q[1]) + .12, q[1]); kr.material.depthTest = false; grp.add(kr); teile.mk.push(kr); }); // Startpunkte der Trupps in der Vorbereitung
       if (!sn) { const FARBE = { mine: 0xffb300, blick: 0xff5a3c, weg: 0x7fe08a, sammel: 0x6fc3ff };
         for (const q of op.mk) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: FARBE[q[0]] || 0xffffff, transparent: true, opacity: .9, depthWrite: false, depthTest: false, fog: false })); s.position.set(q[1], hoehe(q[1], q[2]) + 1.6, q[2]); s.scale.setScalar(1.1); s.renderOrder = 8; grp.add(s); teile.mk.push(s); }
-        for (const q of Z.mi || []) { const g = new THREE.Group(); g.position.set(q[0], hoehe(q[0], q[1]), q[1]); g.add(stab(0, 0, 0, 0, .7, 0, .012, METALL)); const f = new THREE.Mesh(new THREE.PlaneGeometry(.26, .18), new THREE.MeshBasicMaterial({ color: 0xff3a22, side: THREE.DoubleSide })); f.position.set(.13, .6, 0); const kr = ring(1.05, 0xff3a22, .1); kr.position.y = .05; g.add(f, kr); grp.add(g); teile.mi.push(g); } } }
+        for (const q of Z.mi || []) { const g = new THREE.Group(); g.position.set(q[0], hoehe(q[0], q[1]), q[1]); const f = rq('flagge'); f.rotation.y = q[0]; const kr = ring(1.05, 0xff3a22, .1); kr.position.y = .05; g.add(f, kr); grp.add(g); teile.mi.push(g); } } }
     // Leuchtkugel sinkt langsam herab
     const lz = teile.lz; if (op.lz) { if (!lz.licht.visible) lz.y = 26; lz.y = Math.max(9, lz.y - dt * 1.6); lz.licht.visible = lz.kugel.visible = true; const y = hoehe(op.lz[0], op.lz[1]) + lz.y; lz.licht.position.set(op.lz[0], y, op.lz[1]); lz.kugel.position.copy(lz.licht.position); lz.licht.intensity = 260 * (.9 + .1 * Math.sin(zeit * 30)); } else lz.licht.visible = lz.kugel.visible = false;
     { const me = Z.sp.find(p => p.id === ichId); meinTr = me && me.tr >= 0 ? me.tr : -1; }
     { /* Fernstellung auf dem Hang: Erdmulde, Sandsackwall zum Tal, Tarnnetz auf Stangen, Spektiv auf Dreibein, Munitionskiste und Liegematte */
-      const f = K.FERN; if (f && teile && !teile.fern) { const g = new THREE.Group(), erde = mat(0x5a4a33), netz = [0x3f5a2a, 0x556b2f, 0x6b6a3a, 0x2f4429].map(c2 => mat(c2, { side: THREE.DoubleSide }));
+      const f = K.FERN; if (f && teile && !teile.fern) { const g = new THREE.Group(), erde = mat(0x5a4a33);
         const mulde = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20).rotateX(-Math.PI / 2), erde); mulde.position.y = .06; g.add(mulde);
         const wall = baueSandsaecke(); wall.scale.setScalar(.62); wall.position.set(0, 0, .35); g.add(wall);
-        for (const [x, z] of [[-2.3, 1.4], [2.3, 1.4], [-2.3, -2.2], [2.3, -2.2]]) g.add(stab(x, 0, z, x * .96, z > 0 ? 1.75 : 2.3, z * .96, .035, HOLZ));
-        let s = 5; const zf = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 30; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.9 + zf() * .9, .7 + zf() * .8), netz[i % 4]), x = (zf() - .5) * 4.4, z = -2.1 + zf() * 3.4; p.position.set(x, 2.28 - (z + 2.2) * .155 + (zf() - .5) * .06, z); p.rotation.set(-Math.PI / 2 + .155 + (zf() - .5) * .2, 0, zf() * 3); g.add(p); }
-        const matte = new THREE.Mesh(new THREE.BoxGeometry(.75, .04, 1.9), mat(0x3d4630)); matte.position.set(-.55, .09, -.5); const kiste = new THREE.Mesh(new THREE.BoxGeometry(.6, .32, .34), mat(0x4d5a3a)); kiste.position.set(1.25, .22, -.9); kiste.rotation.y = .4; g.add(matte, kiste);
-        g.add(stab(.55, 0, .25, .7, .62, .05, .014, DUNKEL), stab(.95, 0, .2, .7, .62, .05, .014, DUNKEL), stab(.7, 0, -.3, .7, .62, .05, .014, DUNKEL)); const spektiv = stab(.7, .66, -.18, .7, .72, .36, .045, mat(0x20261c)); g.add(spektiv);
+        for (const [x, z] of [[-2.3, 1.4], [2.3, 1.4], [-2.3, -2.2], [2.3, -2.2]]) { const st = new THREE.Mesh(rq('pfahlGeo', z > 0 ? 1.9 : 2.45, .035, 43), RQ.requisitStoff()); st.position.set(x, 0, z); st.castShadow = true; g.add(st); }
+        g.add(rq('netzDach'));
+        const matte = rq('isomatte'); matte.position.set(-.55, .07, -.5); const kiste = rq('kiste', .62, .34, .36, 'oliv', 9); kiste.position.set(1.3, .06, -.9); kiste.rotation.y = .4; const spektiv = rq('spektivStativ'); spektiv.position.set(.7, .06, .05); g.add(matte, kiste, spektiv);
         g.position.set(f[0], f[1] - 1.3, f[2]); g.rotation.y = Math.atan2(-f[0], -f[2]); grp.add(g); teile.fern = g; }
       if (teile && teile.fern) teile.fern.visible = !!f; }
     tick2(Z, sn, dt, G);
@@ -268,7 +261,7 @@ export function baueOpGrafik(c) {
     // Jeder trägt sichtbar ein Teil für die Aufgabe seines Trupps auf dem Rücken
     if (figuren) { const zaehler = [0, 0, 0];
       for (const q of Z.sp) { const f = figuren.get(q.id); if (!f || !(q.tr >= 0) || q.id === Z.sniper) continue; const nr = zaehler[q.tr]++, art = q.tr + ':' + (q.tr === 1 ? nr % 3 : nr % 2);
-        if (f.opTeilArt !== art || (f.opTeil && f.opTeil.parent !== f.fig.grp)) { if (f.opTeil && f.opTeil.parent) f.opTeil.parent.remove(f.opTeil); if (!teilFertig.has(art)) teilFertig.set(art, buendle(baueTeil(q.tr, q.tr === 1 ? nr % 3 : nr % 2))); f.opTeil = teilFertig.get(art).clone(true); f.opTeilArt = art; f.fig.grp.add(f.opTeil); }
+        if (f.opTeilArt !== art || (f.opTeil && f.opTeil.parent !== f.fig.grp)) { if (f.opTeil && f.opTeil.parent) f.opTeil.parent.remove(f.opTeil); if (!teilFertig.has(art)) teilFertig.set(art, rq('trageTeil', q.tr, q.tr === 1 ? nr % 3 : nr % 2)); f.opTeil = teilFertig.get(art).clone(true); f.opTeilArt = art; f.fig.grp.add(f.opTeil); }
         const t = f.opTeil, weg = (q.tr === 1 && an && an[2] > ((nr % 3) + 1) / 3 - .02) || (q.tr === 2 && nr % 2 === 0 && op.dr[1]) || !q.l;
         t.visible = !weg; if (!weg) { const steht = f.h === 2, kniet = f.h === 1; t.position.set(kniet ? .32 : 0, steht ? 1.28 : kniet ? .5 : .43, steht ? -.2 : kniet ? -.1 : -.12); t.rotation.set(steht ? Math.PI / 2 - .25 : kniet ? .5 : 0, 0, kniet ? .3 : 0); } } }
     // Mitglieder anderer Trupps: statt des Namens ein Punkt in Truppfarbe über dem Kopf

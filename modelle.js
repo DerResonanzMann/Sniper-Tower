@@ -6,6 +6,7 @@ import { clone as klone } from './lib/SkeletonUtils.js';
 import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.57.0';
 import { rng } from './logik.js?v=0.57.0';
 import { aktuell } from './qualitaet.js?v=0.57.0';
+import { ghillieStoff, neuerAnker, ankerTick, faserNetz } from './ghillie.js?v=0.57.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -240,11 +241,12 @@ function fernStufen(g, name) { let e = FSTUFE.get(g); if (e) return e; if (!figF
 export function baueSkinFigur(seed, look) {
   const R = rng(seed + 99), P = ANZUG_FARBEN[look && look.f] || ANZUG_FARBEN.wald, deko = (look && look.d) || [];
   const f = () => new THREE.Color(P[Math.floor(R() * P.length)]).multiplyScalar(.8 + R() * .35), fx = hex => new THREE.Color(hex).multiplyScalar(.8 + R() * .35);
-  const grp = new THREE.Group(), fig = klone(M.ghillie), geos = [], mats = [], haut = []; let stufeAkt = 0;
+  const grp = new THREE.Group(), fig = klone(M.ghillie), geos = [], mats = [], haut = [], anker = neuerAnker(); let stufeAkt = 0;
   // Uniform in der Anzugfarbe einfärben
   const ton = new THREE.Color(P[0]).lerp(new THREE.Color(P[P.length - 1]), .5); const hl = Math.max(ton.r, ton.g, ton.b); ton.multiplyScalar(.95 / hl);
   ton.lerp(new THREE.Color(0xffffff), .25); // der Stoff hat ein eigenes Tarnmuster, die Farbwahl tönt es
-  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .9); m.color.setRGB(1.02, 1.04, 1.08); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; m.userData.c0 = m.color.clone(); m.userData.schnee = !!(look && look.f === 'schnee'); toene(m); mats.push(m); o.frustumCulled = false; if (o.isSkinnedMesh) haut.push([o, o.geometry, o.material.name]); } });
+  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .9); m.color.setRGB(1.02, 1.04, 1.08); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; m.userData.c0 = m.color.clone(); m.userData.schnee = !!(look && look.f === 'schnee'); toene(m); ghillieStoff(m, anker, 'stoff', m.map ? .17 * Math.max(.3, (m.color.r + m.color.g + m.color.b) / 3) : Math.max(.03, .3 * m.color.r + .55 * m.color.g + .15 * m.color.b)); mats.push(m); o.frustumCulled = false; if (o.isSkinnedMesh) haut.push([o, o.geometry, o.material.name]); } });
+  const grund = haut.find(h => h[0].material.map) || haut[0], schnee = !!(look && look.f === 'schnee'), fasern = grund ? faserNetz(grund[0], anker, schnee ? new THREE.Color(3.2, 3.4, 3.8) : new THREE.Color(1, 1, 1).lerp(new THREE.Color(ton.r, ton.g, ton.b), .5)) : null; if (fasern) mats.push(fasern.material); if (schnee) anker.staerke.value = .5;
   const kn = n => fig.getObjectByName('mixamorig' + n);
   for (const [name, meter, rad, anz] of KNOCHEN) {
     const b = kn(name); if (!b) continue;
@@ -289,7 +291,7 @@ export function baueSkinFigur(seed, look) {
     if (tot && !warTot) { akt.tod.reset(); akt.tod.play(); } warTot = tot;
     for (const k in gew) { gew[k] += ((k === ziel ? 1 : 0) - gew[k]) * t; akt[k].setEffectiveWeight(gew[k]); }
     akt.vor.timeScale = geht ? Math.max(.6, v / .75) : 1;
-    mixer.update(dt);
+    mixer.update(dt); ankerTick(anker, grp, dt);
     /* Aufrecht soll der Kopf als Kopf zu erkennen sein: Hals etwas länger, Kopf mit Kapuze etwas größer – sonst verschwindet er zwischen den Schultern des Anzugs. */
     if (kopfK) { const kf = gew.stehen * (tot ? 0 : 1); kopfK.scale.setScalar(1 + .24 * kf); if (kopfP0) kopfK.position.copy(kopfP0).multiplyScalar(1 + .55 * kf); }
     /* Stehen, Rennen und geduckt Schleichen: Die Gelenke werden um die Querachse der Figur gedreht (nicht um zufällige Knochenachsen) – positive Winkel schwingen nach vorn. */
@@ -310,8 +312,8 @@ export function baueSkinFigur(seed, look) {
     const lg = (h0 === 0 && !arbeit) || tot; fleck.scale.set(lg ? .85 : .45, lg ? 1.45 : .45, 1); ring.position.y = lg ? .5 : 1.9; ring.rotation.z += dt * 2;
   }
   animiere(0, 0);
-  const stufe = n => { if (n === stufeAkt) return; for (const h of haut) { const e = fernStufen(h[1], h[2]); if (!e) return; h[0].geometry = e[n]; } stufeAkt = n; };
-  return { grp, stufe, knochen: kn, animiere, haltung(h) { h0 = h === 2 || h === 3 ? 2 : 0; arbeit = h === 1; duck = h === 3; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };
+  const stufe = n => { if (n === stufeAkt) return; for (const h of haut) { const e = fernStufen(h[1], h[2]); if (!e) return; h[0].geometry = e[n]; } if (fasern) fasern.visible = n === 0; stufeAkt = n; };
+  return { grp, stufe, tarnung(v) { anker.staerke.value = v; }, knochen: kn, animiere, haltung(h) { h0 = h === 2 || h === 3 ? 2 : 0; arbeit = h === 1; duck = h === 3; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };
 }
 
 // Der Schütze im Turm: Soldat in Zielhaltung mit seinem Gewehr

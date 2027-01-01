@@ -11,6 +11,9 @@ import { baueBasis } from './basis.js?v=0.57.0';
 import { baueNachbild } from './nachbild.js?v=0.57.0';
 import { bauePfuetzen } from './pfuetzen.js?v=0.57.0';
 import { baueVerlauf } from './verlauf.js?v=0.57.0';
+import { ktxStart } from './ktx.js?v=0.57.0';
+import { mine, magazin, patrone, messer } from './requisiten.js?v=0.57.0';
+import { setzeGelaende, zeitGhillie } from './ghillie.js?v=0.57.0';
 import { PROFILE, aktuell, profilName, baueRegler } from './qualitaet.js?v=0.57.0';
 import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.57.0';
 import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.57.0';
@@ -504,15 +507,14 @@ const fv = new THREE.Vector3(), fv2 = new THREE.Vector3(), fv3 = new THREE.Vecto
 function filmStart(typ) {
   filmEnde(); const N = G._n, sm = schuetzenModell, sch = N.schuetze; sch.userData.film = true; sch.rotation.set(0, 0, 0); sch.visible = true; G.turmSichtbar(true); sm.grp.visible = true;
   film = { typ, t: 0, sm, teile: [], ton: {} };
-  const dunkel = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: .6 }), messing = new THREE.MeshStandardMaterial({ color: 0xd9a53a, metalness: .8, roughness: .3 });
   if (typ === 'sniper') {
-    film.mag = new THREE.Mesh(new THREE.BoxGeometry(.035, .1, .07), dunkel); film.pat = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .06, 8), messing); film.pat.visible = false; sm.grp.add(film.mag, film.pat); film.teile.push(film.mag, film.pat);
+    film.mag = magazin(); film.pat = patrone(); film.pat.visible = false; sm.grp.add(film.mag, film.pat); film.teile.push(film.mag, film.pat);
     sm.tick(0); sm.einhand(true);
     banner(W('AUFTRAG ERFÜLLT', 'MISSION COMPLETE'), W('Alle Schleicher gefunden', 'All sneakers found'));
   } else {
     const erster = Z.sp.find(p => p.id === Z.erster) || Z.sp.find(p => p.l && p.id !== Z.sniper) || {};
     film.fig = neueFigur(77, erster.k); film.fig.haltung(2); film.fig.animiere(1, 0); film.fig.grp.position.set(.2, 0, -1.9); sm.grp.parent.add(film.fig.grp); film.teile.push(film.fig.grp);
-    const hand = film.fig.knochen && film.fig.knochen('RightHand'); film.messer = new THREE.Mesh(new THREE.BoxGeometry(.022, .22, .04), new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: .9, roughness: .25 })); film.messer.position.set(0, .13, .02); if (hand) hand.add(film.messer);
+    const hand = film.fig.knochen && film.fig.knochen('RightHand'); film.messer = messer(); film.messer.position.set(0, .13, .02); if (hand) hand.add(film.messer);
     banner(W('TURM GENOMMEN', 'TOWER TAKEN'), erster.n || '');
   }
   for (const f of figuren.values()) { if (f.tag) f.tag.visible = false; }
@@ -555,7 +557,10 @@ function filmTick(dt) {
 // Andere Karte: Welt und Szene neu aufbauen (Wald, Steppe, Winterwald)
 /* Figur samt Namensschild, Skelett-Textur und Zusatzpunkten vollständig aus dem Grafikspeicher nehmen */
 function figurWeg(f) { const L = [f.fig.grp, f.tag, f.saeule, f.glimm, f.opPunkt, f.opWund].filter(Boolean), sk = new Set(); for (const o of L) { G.szene.remove(o); o.traverse(x => { if (x.skeleton) sk.add(x.skeleton); if (x.isSprite && x.material) { if (x.material.map && !x.material.map.userData.geteilt) x.material.map.dispose(); x.material.dispose(); } }); } f.fig.weg(); for (const s of sk) s.dispose(); }
+/* Sobald der Boden seine endgültige Textur hat: Geländefarbe für die Ghillies aufnehmen */
+async function gelaendeNach(g, warten) { const r = await warten; if (g === G) { g.gelaendeKarte(); setzeGelaende(g.gelaende); /* alle Shader vorab übersetzen, damit beim ersten Blick auf Haus, Spur oder Turm nichts stockt */ if (g.renderer.extensions.has('KHR_parallel_shader_compile')) g.renderer.compileAsync(g.szene, g.kamera).catch(e => console.warn('Shader-Vorbereitung', e)); } return r; }
 function baueNeu(k, ringe = 3, seed = 7) {
+  setzeGelaende(null);
   eingabenLos(); profilNeu(); for (const f of figuren.values()) figurWeg(f);
   aktKarte = k; aktRinge = ringe; aktSeed = seed; if (K.GR.length !== ringe) setzeRinge(ringe); welt = baueWelt(seed, k); const alt = G;
   G = baueSzene($('c'), welt, k, alt.renderer);
@@ -565,13 +570,13 @@ function baueNeu(k, ringe = 3, seed = 7) {
     merke(alt.szene.background); for (const t of weg) t.dispose(); }
   figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = ''; steine.length = 0; wurfHilfe = null; S.wetter = null; S.tagZeit = null;
   G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu();
-  veredle(G, welt, TOUCH, k).catch(e => console.warn('Natur-Assets nicht geladen', e)); umweltTon(G.szene, k);
+  gelaendeNach(G, veredle(G, welt, TOUCH, k)).catch(e => console.warn('Natur-Assets nicht geladen', e)); umweltTon(G.szene, k);
   if (M.bereit) { const sm = schuetzenModell = baueSchuetzenModell({ w: 'l118a1', t: 'schwarz' }); G.ersetzeSchuetze(sm.grp, sm.tick); smKey = ''; }
 }
 // Minen liegen als kleine, erdfarbene Scheiben im Gras: sichtbar, aber leicht zu übersehen
-const minenNetze = []; let minenKey = '';
+const minenNetze = []; let minenKey = '', minenVorlage = null;
 function minenZeigen() { const l = (Z && Z.mi) || [], key = l.join(';'); if (key === minenKey) return; minenKey = key; for (const m of minenNetze) { G.szene.remove(m); } minenNetze.length = 0;
-  for (const [x, z] of l) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.2, .23, .07, 12), new THREE.MeshLambertMaterial({ color: 0x4a4630 })); m.position.set(x, hoehe(x, z) + .05, z); G.szene.add(m); minenNetze.push(m); } }
+  for (const [x, z] of l) { const m = (minenVorlage || (minenVorlage = mine())).clone(); m.position.set(x, hoehe(x, z) + .01, z); m.rotation.y = x * 3; G.szene.add(m); minenNetze.push(m); } }
 // Geräuschquellen der letzten Kriechphase kurz im Gelände zeigen (ungefähre Stelle)
 const schall = [];
 function schallZeigen(liste = S.laerm) { for (const v of liste) { if (v.r == null || v.r < K.GR[0]) continue; /* ab der zweiten Zone gibt es keine Ringe mehr, nur noch den Ton */ const x = Math.cos(v.w) * v.r, z = Math.sin(v.w) * v.r, m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 40), new THREE.MeshBasicMaterial({ color: v.s === 2 ? 0xffb030 : 0xe8d890, transparent: true, opacity: .9, depthTest: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(x, hoehe(x, z) + .6, z); m.renderOrder = 8; m.userData = { t: 0, g: v.s === 2 ? 5 : 8 }; G.szene.add(m); schall.push(m); } }
@@ -815,7 +820,7 @@ function kamera(dt, modus) {
   if (modus === 'laden') {
     if (S.laden === 'anzug') {
       const px = 0, pz = 0, py = K.TURM + .08, hy = S.liegend ? .3 : .95, d = S.liegend ? 3.3 : 3.6;
-      vorschau.grp.visible = true; vorschau.haltung(window.__vh ?? (S.liegend ? 0 : 2)); vorschau.animiere(window.__vdt ?? dt, window.__vv ?? (S.liegend ? .9 : 0)); /* __vh/__vv/__vdt: Haltung und Tempo für Testbilder */
+      vorschau.grp.visible = true; if (vorschau.tarnung) vorschau.tarnung(.18); /* im Spind zählt die gewählte Farbe */ vorschau.haltung(window.__vh ?? (S.liegend ? 0 : 2)); vorschau.animiere(window.__vdt ?? dt, window.__vv ?? (S.liegend ? .9 : 0)); /* __vh/__vv/__vdt: Haltung und Tempo für Testbilder */
       vorschau.grp.rotation.y = S.liegend ? .8 : 0; k.position.set(px + Math.cos(S.uYaw) * d, py + hy + (S.liegend ? 1.7 : .5), pz + Math.sin(S.uYaw) * d); k.lookAt(px, py + hy, pz); fov = 45;
     } else {
       const sc = G._n.schuetze, sm = schuetzenModell; sc.position.x = sc.position.z = 0;
@@ -1158,14 +1163,14 @@ function bild(jetzt) {
   { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && !opLauf() && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
   G.turmSichtbar(true);
   { const zpA = !!(Z && Z.sx && Z.sx.zp); /* Auftrag Zielperson: keine Zonenringe über dem Flugplatz */ G.ueber.visible = !zpA && (ueber || modus === 'sniper' || frei); G.zonenAnsicht(!zpA && (ueber || frei), modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' && !zpA ? .55 : 0); } turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel'); if (K.FERN && modus === 'sniper' && G.szene.fog) { G.szene.fog.near = Math.max(G.szene.fog.near, 650); G.szene.fog.far = Math.max(G.szene.fog.far, 1900); if (G._n.schuetze) G._n.schuetze.visible = false; G.ueber.visible = false; } /* auch die großen Himmelsrichtungen und Zonenringe am Boden bleiben aus der Ferne weg */
-  sektorGanz(G.szene, !!(S.sekA && S.sekA.ganz), TOUCH && modus === 'ueber'); kamera(dt, modus); { /* am Boden reicht der Blick im Wald nicht weit: ferne Zellen weglassen (Handy 130 m, PC 240 m), bei Dunst noch weniger */ const boden = modus === 'schleicher' || modus === 'frei', kp = G.kamera.position, fw = G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 400; sektorWeite(G.szene, kp.x, kp.z, boden ? Math.min(TOUCH ? 105 : 200, fw) : 0, TOUCH ? 40 : 75); if (G.schattenFokus) G.schattenFokus(S.x, S.z, modus === 'schleicher'); if (G._n.turmSchnitt) G._n.turmSchnitt.value.x = modus === 'sniper' ? 1 : 0; /* Ferne: halbe Kronen; Übersicht am Handy: dazu ohne Kleinkram */ /* Umkreis voller Kronen aus dem Profil */ sektorDetail(G.szene, kp.x, kp.z, modus === 'ueber' ? (opG.anflug && opG.anflug() ? (TOUCH ? 45 : 0) /* Anflug am Handy: nur nahe Pflanzen voll, sonst waren es 2,7 Mio. Dreiecke */ : TOUCH ? -1 : 0) : boden ? Q.nah : modus === 'sniper' && TOUCH && !K.FERN ? 70 : K.FERN && modus === 'sniper' ? -1 : 0, TOUCH ? 0 : 34); if (G.halmFokus) G.halmFokus(modus === 'schleicher' ? S.x : null, S.z); } { let hl = 0; if (opLauf() && opG.helis) { const kp = G.kamera.position; for (const h of opG.helis()) hl = Math.max(hl, klemme(1.15 - Math.hypot(h[0] - kp.x, h[1] - kp.y, h[2] - kp.z) / 240, 0, 1)); } if (ton.heli) ton.heli(S.schirm === 'spiel' ? hl * hl * .55 : 0); } visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
+  sektorGanz(G.szene, !!(S.sekA && S.sekA.ganz), TOUCH && modus === 'ueber'); kamera(dt, modus); { /* am Boden reicht der Blick im Wald nicht weit: ferne Zellen weglassen (Handy 130 m, PC 240 m), bei Dunst noch weniger */ const boden = modus === 'schleicher' || modus === 'frei', kp = G.kamera.position, fw = G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 400; sektorWeite(G.szene, kp.x, kp.z, boden ? Math.min(TOUCH ? 105 : 200, fw) : 0, TOUCH ? 40 : 75); if (G.schattenFokus) G.schattenFokus(S.x, S.z, modus === 'schleicher'); if (G._n.turmSchnitt) G._n.turmSchnitt.value.x = modus === 'sniper' ? 1 : 0; /* Ferne: halbe Kronen; Übersicht am Handy: dazu ohne Kleinkram */ /* Umkreis voller Kronen aus dem Profil */ sektorDetail(G.szene, kp.x, kp.z, modus === 'ueber' ? (opG.anflug && opG.anflug() ? (TOUCH ? 45 : 0) /* Anflug am Handy: nur nahe Pflanzen voll, sonst waren es 2,7 Mio. Dreiecke */ : TOUCH ? -1 : 0) : boden ? Q.nah : modus === 'sniper' && TOUCH && !K.FERN ? 70 : K.FERN && modus === 'sniper' ? -1 : 0, TOUCH ? 0 : 34); if (G.halmFokus) G.halmFokus(modus === 'schleicher' ? S.x : null, S.z); } { let hl = 0; if (opLauf() && opG.helis) { const kp = G.kamera.position; for (const h of opG.helis()) hl = Math.max(hl, klemme(1.15 - Math.hypot(h[0] - kp.x, h[1] - kp.y, h[2] - kp.z) / 240, 0, 1)); } if (ton.heli) ton.heli(S.schirm === 'spiel' ? hl * hl * .55 : 0); } visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } zeitGhillie(dt); G.tickEffekte(dt); schallTick(dt); minenZeigen();
   { const nbS = nachAn(); if (S.pfS !== G.szene || S.pfW !== welt) { if (S.pf) S.pf.weg(); S.pfS = G.szene; S.pfW = welt; S.pf = welt ? bauePfuetzen(G, welt, aktKarte, TOUCH) : null; }
     if (nbS) { G.renderer.info.autoReset = false; G.renderer.info.reset(); } else G.renderer.info.autoReset = true;
     if (S.pf) S.pf.vor(G.kamera, { nass: Z && Z.phase !== 'lobby' ? Z.na || 0 : 0, regen: Z && (Z.we === 'regen' || Z.we === 'gewitter'), spiegel: nbS && modus !== 'ueber', aus: modus === 'ueber' || S.schirm !== 'spiel' });
     verdeckerBild(G.szene, G.kamera); const bt = G.szene.userData.bauten; if (bt) { if (modus !== 'ueber') hausNah(G.szene, G.kamera, G.renderer); let hn = 1e9; if (TOUCH) for (const b of bt) hn = Math.min(hn, G.kamera.position.distanceTo(b[0].position)); const ht = TOUCH && hausTafeln(G.szene, modus === 'ueber' && hn * Math.tan(G.kamera.fov * Math.PI / 360) / .5 / (G.kamera.zoom || 1) > 420); for (const b of bt) { b[0].visible = !ht && !verdeckt(G.szene, G.kamera, b[1], b[0].position.y + 3, b[2], b[3], b[4]); } } }
   sektorPacken(G.szene, G.kamera, G.renderer); if (S.pf) S.pf.spiegel(G.renderer);
   if ($('blind').hidden) { const nbAn = nachAn(); if (nbAn && (!S.nb || S.nbG !== G.renderer)) { if (S.nb) S.nb.weg(); S.nb = baueNachbild(G); S.nbG = G.renderer; } S.nbWelt = G; if (!nbAn && S.nb) { S.nb.weg(); S.nb = null; }
-    if (nbAn) S.nb.zeichne(G.szene, G.kamera, { G, boden: hoehe(G.kamera.position.x, G.kamera.position.z), dichte: ({ nebel: .035, regen: .014, gewitter: .014, sturm: .01, schneefall: .011, schneesturm: .02 }[Z && Z.we] || .0065) * (modus === 'ueber' ? .25 : modus === 'sniper' ? .5 : 1) * (Z && Z.tz === 'daemmerung' ? 1.8 : 1) }); else G.renderer.render(G.szene, G.kamera);
+    if (nbAn) S.nb.zeichne(G.szene, G.kamera, { G, boden: hoehe(G.kamera.position.x, G.kamera.position.z), dichte: ({ nebel: .035, regen: .014, gewitter: .014, sturm: .01, schneefall: .011, schneesturm: .02 }[Z && Z.we] || .0026) * (modus === 'ueber' ? .25 : modus === 'sniper' ? .5 : 1) * (Z && Z.tz === 'daemmerung' ? 1.8 : 1) }); else G.renderer.render(G.szene, G.kamera);
     /* Zellen oder ganze Gruppen? Durchs Zielfernrohr immer Zellen, in der Übersicht immer ganz; am Boden wird alle drei Sekunden für ein Bild die andere Art probiert und die billigere behalten (ein Zeichenaufruf zählt wie 2000 Dreiecke). */
     const inf = G.renderer.info.render, kosten = inf.calls * 2000 + inf.triangles, a = S.sekA || (S.sekA = { t: 0, st: 0, ganz: false, k0: 0 });
     if (modus === 'ueber' && !(opG.anflug && opG.anflug())) { a.ganz = true; a.st = 0; } else if (modus === 'sniper' && !K.FERN) { a.ganz = false; a.st = 0; }
@@ -1345,8 +1350,9 @@ $('lCodeKopie').onclick = async () => { try { await navigator.clipboard.writeTex
 $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Ging nicht', 'Failed')); } setTimeout(() => txt($('lKopie'), W('⧉ Link', '⧉ Link')), 1800); };
 $('eWeiter').onclick = () => partie.start(); $('eLobby').onclick = () => partie.zurLobby();
 G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu(); texte(); schirm('menue'); requestAnimationFrame(bild);
+ktxStart(G.renderer);
 // Soldat, Animationen und Gewehre nachladen; bis dahin laufen die einfachen Figuren
-veredle(G, welt, TOUCH, aktKarte).catch(e => console.warn('Natur-Assets nicht geladen', e)); umweltTon(G.szene, aktKarte);
+gelaendeNach(G, veredle(G, welt, TOUCH, aktKarte)).catch(e => console.warn('Natur-Assets nicht geladen', e)); umweltTon(G.szene, aktKarte);
 M.beiDeko = () => { for (const f of figuren.values()) f.lk = ''; if (vorschau) vorschauNeu(); };
 let reh = null; ladeReh().then(r => { reh = r; }).catch(e => console.warn('Reh nicht geladen', e));
 function rehTick(dt) { // Reh folgt dem Stand vom Host, weich nachgeführt
