@@ -483,6 +483,7 @@ body.handy #oben{top:var(--so);display:grid;grid-template-columns:auto auto;alig
 body.handy #oben .phase{font-size:13px;letter-spacing:.07em}body.handy #oben .phase:before,body.handy #oben .phase:after{content:none}
 body.handy #oben .zeit{font-size:17px}body.handy #oben .info{grid-column:1/-1;font-size:12px;line-height:1.25}
 body.handy #karte{top:var(--so);right:var(--sr);box-shadow:0 0 0 1px #0b0d0fcc;transition:width .15s,height .15s;pointer-events:auto}
+body.handy #spMenu{top:calc(var(--so) + var(--k,110px) + 8px)} /* von Anfang an unter der Minikarte, nicht erst nach dem Ordnen der Anzeigen */
 body.handy #karte.nahKarte{width:min(56vh,64vw);height:min(56vh,64vw);z-index:12}
 body.handy #perf{font-size:10px;top:var(--so)}body.handy #perf b{font-size:11px}
 body.handy #knoepfe{right:var(--sr);bottom:var(--su);gap:9px}body.handy #knoepfe .reihe{gap:9px}
