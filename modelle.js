@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.53.3';
-import { rng } from './logik.js?v=0.53.3';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.54.0';
+import { rng } from './logik.js?v=0.54.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -231,14 +231,18 @@ const rotRing = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true
 const UMWELT = { wald: [0x55602c, .58, .78], dorf: [0x5a6230, .58, .8], steppe: [0x8f7d48, .55, .95], ruinen: [0x6c6a52, .55, .85] }; let umweltK = 'wald';
 const toene = m => { const u = UMWELT[umweltK], c0 = m.userData.c0; if (!c0) return; if (!u || m.userData.schnee) { m.color.copy(c0); return; } const z = new THREE.Color(u[0]), hl = Math.max(c0.r, c0.g, c0.b) || 1; m.color.copy(c0).lerp(z.multiplyScalar(hl * 1.15), u[1]).multiplyScalar(u[2]); };
 export function umweltTon(szene, karte) { umweltK = karte; if (szene) szene.traverse(o => { const l = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of l) if (m.userData && m.userData.c0) toene(m); }); }
+/* Fernstufen der Ghillie-Figur: gleiche Eckpunkte und gleiches Skelett, aber weniger Dreiecke (18.000 → 7.000 → 1.800) */
+let figFern = null; fetch(new URL('./modelle/ghillie_fern.json', import.meta.url)).then(r => r.ok ? r.json() : null).then(j => { figFern = j; }).catch(() => { });
+const FSTUFE = new WeakMap();
+function fernStufen(g, name) { let e = FSTUFE.get(g); if (e) return e; if (!figFern) return null; const q = figFern[name]; e = [g, g, g]; if (q && q.n === g.attributes.position.count) ['a', 'b'].forEach((k, i) => { const h = new THREE.BufferGeometry(); for (const n in g.attributes) h.setAttribute(n, g.attributes[n]); h.setIndex(new THREE.BufferAttribute(q.n > 65535 ? new Uint32Array(q[k]) : new Uint16Array(q[k]), 1)); h.boundingSphere = g.boundingSphere; h.boundingBox = g.boundingBox; e[i + 1] = h; }); FSTUFE.set(g, e); return e; }
 export function baueSkinFigur(seed, look) {
   const R = rng(seed + 99), P = ANZUG_FARBEN[look && look.f] || ANZUG_FARBEN.wald, deko = (look && look.d) || [];
   const f = () => new THREE.Color(P[Math.floor(R() * P.length)]).multiplyScalar(.8 + R() * .35), fx = hex => new THREE.Color(hex).multiplyScalar(.8 + R() * .35);
-  const grp = new THREE.Group(), fig = klone(M.ghillie), geos = [], mats = [];
+  const grp = new THREE.Group(), fig = klone(M.ghillie), geos = [], mats = [], haut = []; let stufeAkt = 0;
   // Uniform in der Anzugfarbe einfärben
   const ton = new THREE.Color(P[0]).lerp(new THREE.Color(P[P.length - 1]), .5); const hl = Math.max(ton.r, ton.g, ton.b); ton.multiplyScalar(.95 / hl);
   ton.lerp(new THREE.Color(0xffffff), .25); // der Stoff hat ein eigenes Tarnmuster, die Farbwahl tönt es
-  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .9); m.color.setRGB(1.02, 1.04, 1.08); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; m.userData.c0 = m.color.clone(); m.userData.schnee = !!(look && look.f === 'schnee'); toene(m); mats.push(m); o.frustumCulled = false; } });
+  fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .9); m.color.setRGB(1.02, 1.04, 1.08); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; m.userData.c0 = m.color.clone(); m.userData.schnee = !!(look && look.f === 'schnee'); toene(m); mats.push(m); o.frustumCulled = false; if (o.isSkinnedMesh) haut.push([o, o.geometry, o.material.name]); } });
   const kn = n => fig.getObjectByName('mixamorig' + n);
   for (const [name, meter, rad, anz] of KNOCHEN) {
     const b = kn(name); if (!b) continue;
@@ -304,7 +308,8 @@ export function baueSkinFigur(seed, look) {
     const lg = (h0 === 0 && !arbeit) || tot; fleck.scale.set(lg ? .85 : .45, lg ? 1.45 : .45, 1); ring.position.y = lg ? .5 : 1.9; ring.rotation.z += dt * 2;
   }
   animiere(0, 0);
-  return { grp, knochen: kn, animiere, haltung(h) { h0 = h === 2 || h === 3 ? 2 : 0; arbeit = h === 1; duck = h === 3; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };
+  const stufe = n => { if (n === stufeAkt) return; for (const h of haut) { const e = fernStufen(h[1], h[2]); if (!e) return; h[0].geometry = e[n]; } stufeAkt = n; };
+  return { grp, stufe, knochen: kn, animiere, haltung(h) { h0 = h === 2 || h === 3 ? 2 : 0; arbeit = h === 1; duck = h === 3; }, setzeTot(v) { tot = v; }, umrandung(v) { ring.visible = v; for (const m of mats) { m.emissive.setHex(v ? 0xff2010 : 0); m.emissiveIntensity = v ? .7 : 0; } }, weg() { mixer.stopAllAction(); geos.forEach(e => e.dispose()); mats.forEach(m => m.dispose()); } };
 }
 
 // Der Schütze im Turm: Soldat in Zielhaltung mit seinem Gewehr

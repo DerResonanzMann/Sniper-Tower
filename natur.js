@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.53.3';
-import { weissTextur } from './modelle.js?v=0.53.3';
+import { K, hoehe, rng } from './logik.js?v=0.54.0';
+import { weissTextur } from './modelle.js?v=0.54.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 const bild = (u, srgb = true, wdh = null) => new Promise((ok, nein) => TL.load(u, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (wdh) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(wdh[0], wdh[1]); } ok(t); }, undefined, nein));
@@ -165,6 +165,22 @@ export function sektorDetail(szene, kx, kz, D, Dn = 0) { const u = szene.userDat
   if (u.detStufe !== stufe || neu) { u.detStufe = stufe; u.detFern = fern; szene.traverse(o => { if (!o.isInstancedMesh) return; const tf = HANDY && o.userData.tafel; if (tf) { tf.visible = stufe === 2; if (o.userData.n0 == null) o.visible = stufe !== 2; } if (o.userData.n0 == null) return; const g0 = o.userData.g0, ziel = (stufe === 2 ? (HANDY && g0.userData.weit2) || g0.userData.weit || halbGeo(g0) : stufe === 1 ? halbGeo(g0) : null) || g0; if (o.geometry !== ziel) o.geometry = ziel; const aus = fern && (o.userData.klein || !!tf || (o.userData.baum === 1 && o.userData.laubDa)); if (!!o.userData.detAus !== aus) { o.userData.detAus = aus; o.visible = !aus; } }); }
   if (u.sekGanz) return; /* ganze Gruppen: die Zellen werden gerade nicht gezeichnet */
   for (const z of Z) { const t = z[0], g0 = t.userData.g0, d = Math.hypot(z[1] - kx, z[2] - kz) - z[3], halb = fern || (D > 0 && d > D), nh = !halb && Dn > 0 && g0.userData.nah && d < Dn ? g0.userData.nah : null, ziel = nh ? nh.geo : (halb ? ((fern || (HANDY && d > D * 1.7)) && (HANDY && g0.userData.weit2 || g0.userData.weit)) || halbGeo(g0) : null) || g0, mz = nh ? nh.mat : t.userData.m0; if (t.geometry !== ziel) t.geometry = ziel; if (mz && t.material !== mz) t.material = mz; } }
+/* Bündeln: Die sichtbaren Zellen einer Pflanzenart werden je Detailstufe zu EINEM Zeichenaufruf zusammenkopiert (nahe zuerst). Gleiches Bild, aber statt rund 150 Aufrufen nur noch einer je Art und Stufe.
+   Im Bild, in dem die Schattenkarte neu entsteht, zeichnen die Zellen selbst: Der Schatten braucht auch Bäume außerhalb des Blickfelds. */
+const pkM = new THREE.Matrix4(), pkF = new THREE.Frustum(), pkV = new THREE.Vector3();
+export function sektorPacken(szene, kamera, renderer) { const u = szene.userData, Z = u.zellen; if (!Z) return;
+  if (u.sekGanz || renderer.shadowMap.needsUpdate || u.pkAus) { if (u.pkAn) { u.pkAn = false; for (const z of Z) z[0].layers.set(0); for (const p of u.pk) { p.m.visible = false; p.sig = -1; } } return; }
+  u.pkAn = true; const pk = u.pk || (u.pk = []), kx = kamera.position.x, kz = kamera.position.z; kamera.updateMatrixWorld(); pkF.setFromProjectionMatrix(pkM.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse));
+  for (const p of pk) { p.l.length = 0; p.h = 7; }
+  for (let i = 0; i < Z.length; i++) { const t = Z[i][0]; if (t.layers.mask) t.layers.disableAll(); const o = t.parent; if (!t.visible || !o || !o.visible || !pkF.intersectsSphere(t.boundingSphere)) continue;
+    const mp = u.pkMap || (u.pkMap = new Map()); let je = mp.get(t.geometry); if (!je) mp.set(t.geometry, je = new Map()); const kM = o.receiveShadow ? t.material : t.material.uuid; let p = je.get(kM);
+    if (!p) { const m = new THREE.InstancedMesh(t.geometry, t.material, 64); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.matrixAutoUpdate = false; m.userData.geteilt = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3).fill(1), 3); szene.add(m); p = { m, l: [], h: 7, sig: -1, cap: 64 }; je.set(kM, p); pk.push(p); }
+    p.l.push(Z[i]); p.h = (p.h * 31 + i + 1) % 2147483647; }
+  for (const p of pk) { const m = p.m; if (!p.l.length) { m.visible = false; continue; } m.visible = true; if (p.sig === p.h) continue; p.sig = p.h;
+    p.l.sort((a, b) => Math.hypot(a[1] - kx, a[2] - kz) - Math.hypot(b[1] - kx, b[2] - kz)); let n = 0; for (const z of p.l) n += z[0].count;
+    if (n > p.cap) { m.dispose(); p.cap = Math.ceil(n * 1.4); m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(p.cap * 16), 16); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(p.cap * 3), 3); } n = 0; const A = m.instanceMatrix, C = m.instanceColor;
+    for (const z of p.l) { const t = z[0]; A.array.set(t.instanceMatrix.array, n * 16); if (t.instanceColor) C.array.set(t.instanceColor.array, n * 3); else C.array.fill(1, n * 3, (n + t.count) * 3); n += t.count; }
+    m.count = n; A.clearUpdateRanges(); A.addUpdateRange(0, n * 16); A.needsUpdate = true; if (C) { C.clearUpdateRanges(); C.addUpdateRange(0, n * 3); C.needsUpdate = true; } } }
 export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const winter = karte === 'winter', steppe = karte === 'steppe', ruinen = karte === 'ruinen';
   // Pflanzen bewegen sich im Wind und zittern, wenn ein Schleicher sie streift

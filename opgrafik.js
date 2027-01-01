@@ -1,8 +1,8 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.53.3';
-import { OP2 } from './einsatz2.js?v=0.53.3';
+import { OP } from './einsatz.js?v=0.54.0';
+import { OP2 } from './einsatz2.js?v=0.54.0';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { baueSoldatModell } from './modelle.js?v=0.53.3';
+import { baueSoldatModell } from './modelle.js?v=0.54.0';
 import { Box3, Vector3 } from './lib/three.module.js';
 const kasten = new Box3(), vGr = new Vector3();
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
@@ -102,9 +102,20 @@ export function baueOpGrafik(c) {
   function anflug() { const h = anflugAn && trans[meinTr]; if (!h || !h.visible) return null; return { x: h.position.x, y: h.position.y, z: h.position.z, w: h.userData.w || 0 }; }
   /* geladenes Modell einsetzen, sobald es da ist: olivgrün, dunkle Scheiben, drehender Rotor aus der mitgelieferten Bewegung */
   let heliFarben = null;
+  /* Verschmelzen: viele kleine, einfarbige Einzelteile werden zu einem Netz mit Farbe je Eckpunkt – ein Zeichenaufruf statt je Teil einer. Bewegliche Knoten (Rotoren) behalten ihr eigenes Netz. */
+  function buendle(wurzel, bewegt = new Set()) { wurzel.updateMatrixWorld(true); const topf = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), rel = new THREE.Matrix4();
+    wurzel.traverse(o => { const m = o.material; if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(m) || m.map || m.transparent || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial)) return; let an = o.parent; while (an !== wurzel && !bewegt.has(an.name)) an = an.parent; const k = an.uuid + m.type + m.side; let t = topf.get(k); if (!t) topf.set(k, t = { an, m, l: [] }); t.l.push(o); });
+    for (const t of topf.values()) { if (t.l.length < 2 && t.l[0].parent === t.an) continue; const pos = [], nor = [], col = [], inv = t.an.matrixWorld.clone().invert();
+      for (const o of t.l) { rel.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(rel); const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, ix = g.index, n = ix ? ix.count : P.count, f = o.material.color, e = o.material.emissive, r = f.r + (e ? e.r : 0), gr = f.g + (e ? e.g : 0), b = f.b + (e ? e.b : 0);
+        for (let i = 0; i < n; i++) { const j = ix ? ix.getX(i) : i; v.fromBufferAttribute(P, j).applyMatrix4(rel); pos.push(v.x, v.y, v.z); if (N) v.fromBufferAttribute(N, j).applyMatrix3(nm).normalize(); else v.set(0, 1, 0); nor.push(v.x, v.y, v.z); col.push(r, gr, b); } }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeBoundingSphere();
+      const M = t.m.isMeshBasicMaterial ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial, netz = new THREE.Mesh(geo, new M({ vertexColors: true, side: t.m.side })); netz.castShadow = t.l.some(o => o.castShadow); for (const o of t.l) o.parent.remove(o); t.an.add(netz); }
+    return wurzel; }
+  let heliFertig = null; const teilFertig = new Map();
   function heliModell(g, dt) { const ud = g.userData; if (ud.mixer) { ud.mixer.update(dt * 1.6); return; } if (!heliVorlage || ud.modell === false) return;
     try { if (!heliFarben) heliFarben = { 'Material': mat(0x4b5839), 'Material.005': mat(0x39442d), 'Material.002': new THREE.MeshLambertMaterial({ color: 0x0f181d, emissive: 0x06090b }), 'Material.001': mat(0x1b1e1b), 'Material.004': mat(0x151716) };
-      const m = heliVorlage.scene.clone(true); m.traverse(o => { if (o.isMesh) { o.material = heliFarben[o.material.name] || heliFarben.Material; o.castShadow = false; o.frustumCulled = false; } }); m.rotation.y = Math.PI; m.position.set(0, -1.7, -.6); m.scale.setScalar(.92);
+      if (!heliFertig) { const q = heliVorlage.scene.clone(true); q.traverse(o => { if (o.isMesh) { o.material = heliFarben[o.material.name] || heliFarben.Material; o.castShadow = false; } }); const bew = new Set(); for (const a of heliVorlage.animations) for (const tr of a.tracks) bew.add(tr.name.slice(0, tr.name.lastIndexOf('.'))); heliFertig = buendle(q, bew); }
+      const m = heliFertig.clone(true); m.rotation.y = Math.PI; m.position.set(0, -1.7, -.6); m.scale.setScalar(.92);
       for (const e of ud.eigen || []) e.visible = false; g.add(m); ud.modell = m; if (g.scale.x > 1.2) g.scale.setScalar(1.12); ud.mixer = new THREE.AnimationMixer(m); if (heliVorlage.animations[0]) ud.mixer.clipAction(heliVorlage.animations[0]).play(); } catch (e) { ud.modell = false; } }
   function baueHeli() {
     const g = new THREE.Group(), lack = mat(0x46543a);
@@ -257,7 +268,7 @@ export function baueOpGrafik(c) {
     // Jeder trägt sichtbar ein Teil für die Aufgabe seines Trupps auf dem Rücken
     if (figuren) { const zaehler = [0, 0, 0];
       for (const q of Z.sp) { const f = figuren.get(q.id); if (!f || !(q.tr >= 0) || q.id === Z.sniper) continue; const nr = zaehler[q.tr]++, art = q.tr + ':' + (q.tr === 1 ? nr % 3 : nr % 2);
-        if (f.opTeilArt !== art || (f.opTeil && f.opTeil.parent !== f.fig.grp)) { if (f.opTeil && f.opTeil.parent) f.opTeil.parent.remove(f.opTeil); f.opTeil = baueTeil(q.tr, q.tr === 1 ? nr % 3 : nr % 2); f.opTeilArt = art; f.fig.grp.add(f.opTeil); }
+        if (f.opTeilArt !== art || (f.opTeil && f.opTeil.parent !== f.fig.grp)) { if (f.opTeil && f.opTeil.parent) f.opTeil.parent.remove(f.opTeil); if (!teilFertig.has(art)) teilFertig.set(art, buendle(baueTeil(q.tr, q.tr === 1 ? nr % 3 : nr % 2))); f.opTeil = teilFertig.get(art).clone(true); f.opTeilArt = art; f.fig.grp.add(f.opTeil); }
         const t = f.opTeil, weg = (q.tr === 1 && an && an[2] > ((nr % 3) + 1) / 3 - .02) || (q.tr === 2 && nr % 2 === 0 && op.dr[1]) || !q.l;
         t.visible = !weg; if (!weg) { const steht = f.h === 2, kniet = f.h === 1; t.position.set(kniet ? .32 : 0, steht ? 1.28 : kniet ? .5 : .43, steht ? -.2 : kniet ? -.1 : -.12); t.rotation.set(steht ? Math.PI / 2 - .25 : kniet ? .5 : 0, 0, kniet ? .3 : 0); } } }
     // Mitglieder anderer Trupps: statt des Namens ein Punkt in Truppfarbe über dem Kopf
