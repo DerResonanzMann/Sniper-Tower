@@ -215,7 +215,6 @@ body.fx-knapp #blitz{background:radial-gradient(circle,transparent 45%,#00000099
   html,body{font-size:14px}
   #oben{padding:3px 10px 7px;min-width:140px;max-width:calc(100% - 230px)}#oben .phase{font-size:11.5px}#oben .zeit{font-size:17px}#oben .info{font-size:10px}
   #links{font-size:10px;padding:3px 7px;max-width:112px;letter-spacing:.03em}#links:before{display:none}
-  #karte{width:88px;height:88px}
   #hinweis{font-size:12px;padding:4px 10px;top:22%}#unten{display:none!important}
   #knoepfe{gap:5px}#knoepfe button{min-width:46px;min-height:36px;padding:5px 9px;font-size:11.5px}#knoepfe button.feuer{min-width:70px;min-height:50px;font-size:13.5px}#knoepfe button.klein{min-width:38px;font-size:18px}#knoepfe small{display:none}
   #banner b{font-size:38px}#banner span{font-size:13px}
@@ -349,7 +348,7 @@ ul.liste li{border-color:var(--linie)}
 #lRolleText{margin:6px 0 0;font-size:11.5px;color:var(--leise);line-height:1.4}#lRolleText b{color:var(--text)}#lRolle button{padding:9px 10px;font-size:12.5px}
 #lListe small .sw{font:700 9.5px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#0b0d0e;background:#ff9d5c;padding:1px 5px;margin-right:6px}
 #lStartReihe{background:#0b0d0f !important;border:1px solid #ffb300;border-left-width:4px;padding:8px 10px !important;box-shadow:0 -10px 18px #0b0d0f}
-@media (pointer:coarse) and (max-width:940px){#menue,#lobby,#ende,#server{zoom:.82}#neuBox .karte{zoom:.86}#lModus button{padding:8px 10px}#lobby .opt{padding-top:3px;padding-bottom:3px}}
+@media (pointer:coarse) and (max-width:970px){#lModus button{padding:8px 10px}#lobby .opt{padding-top:3px;padding-bottom:3px}}
 @media (max-width:640px){#lCodeZeile b{flex:1 1 50%}#lCodeZeile button{flex:1 1 40% !important;white-space:nowrap}}
 #lListe small .sw{white-space:nowrap}
 #lCodeZeile b{letter-spacing:.1em !important;white-space:nowrap}
@@ -371,7 +370,6 @@ ul.liste li{border-color:var(--linie)}
 #einstBox .ez small{display:block;font-weight:500;letter-spacing:0;text-transform:none;color:var(--leise);font-size:10.5px;margin-top:2px}#einstBox .ez>div{display:flex;gap:5px;align-items:center;flex:1 1 230px;flex-wrap:wrap}
 #einstBox .ez button{flex:1 1 0;padding:8px 8px;font-size:12px;min-width:0;width:auto;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;letter-spacing:.04em;white-space:nowrap}#einstBox .ez button.an{background:#ffb300;color:#0b0d0e;border-color:#ffb300}
 #einstBox input[type=range]{flex:1;min-width:120px;accent-color:#ffb300}#einstBox .ez b{font:700 12px ui-monospace,Menlo,monospace;color:#ffb300;min-width:52px;text-align:right}
-@media (pointer:coarse) and (max-width:940px){#einstBox .karte{zoom:.9}}
 #lListe small .sw.sp{background:#6fc3ff}
 #lListe small .sw.zu{background:#9aa7ad}#lRolle{flex-wrap:wrap}
 #hudBox{position:fixed;inset:0;z-index:80;background:rgba(4,6,7,.28);touch-action:none}#hudBox[hidden]{display:none}
@@ -385,8 +383,6 @@ ul.liste li{border-color:var(--linie)}
 @media (min-width:900px), (orientation:landscape) and (min-width:560px){#lobby #lListe{grid-template-columns:1fr 1fr;max-height:calc(60vh / var(--z,1)) !important}#lobby #lListe li{padding:5px 8px}}
 @media (max-width:640px){#lOpt{grid-template-columns:1fr}#lStart{width:100%}#lStartReihe{flex-direction:column;align-items:stretch}}
 /* größere Lagekarte */
-#karte{width:clamp(150px,17vw,236px) !important;height:clamp(150px,17vw,236px) !important}
-@media (max-width:900px){#karte{width:118px !important;height:118px !important}}
 /* Lobby in Abschnitten */
 .lAbs{margin:14px 0 6px;padding:0 0 4px;border-bottom:1px solid var(--linie);font:700 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--gruen)}
 .lAbs[hidden]{display:none}
@@ -401,10 +397,9 @@ ul.liste li{border-color:var(--linie)}
 #lCodeZeile b{font:700 26px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.22em;color:var(--gruen);user-select:all;-webkit-user-select:all}
 #lCodeZeile button{margin-left:auto;padding:7px 12px;font-size:12px;min-width:0;width:auto}
 /* Große Bildschirme: die ganze Oberfläche wächst mit (Faktor --z aus spiel.js), damit auf Full HD, QHD und 4K nichts winzig bleibt */
-#menue,#lobby,#ende,#server,#laden,#oben,#links,#unten,#knoepfe,#hinweis,#banner,#sprache{zoom:var(--z,1)}
+#menue,#lobby,#ende,#server,#laden,#sprache{zoom:var(--z,1)}#oben,#links,#unten,#knoepfe,#hinweis,#banner{zoom:var(--h,1)}
 #lListe{max-height:calc(46vh / var(--z,1)) !important}
-#karte{width:calc(clamp(150px,17vw,236px) * var(--z,1)) !important;height:calc(clamp(150px,17vw,236px) * var(--z,1)) !important}
-@media (max-width:900px){#karte{width:118px !important;height:118px !important}}
+#karte{width:var(--k,150px);height:var(--k,150px)} /* Größe aus uiMass() in spiel.js, einzige Stelle */
 /* ---- Lobby neu geordnet: Kopfzeile mit Code, links Einstellungen, rechts Spieler und Bots */
 #lobby{padding:12px 16px}
 #lobby .karte.lNeu{display:flex !important;flex-direction:column;width:min(1100px,100%) !important;max-height:100%;overflow-y:auto}
@@ -437,13 +432,12 @@ ul.liste li{border-color:var(--linie)}
 @media (orientation:landscape) and (max-height:620px) and (min-width:600px){#menue .karte{width:min(900px,calc(100% - 90px)) !important;max-height:calc(100% - 16px);display:grid;grid-template-columns:1fr 1fr;column-gap:22px;align-content:center;grid-auto-flow:dense}#menue .karte>*{grid-column:2;min-width:0}#menue .karte>h1,#menue .karte>#mUnter,#menue .karte>#mPunkte,#menue .karte>#mStatus,#menue .karte>#mTasten{grid-column:1}}
 #lModus{grid-template-columns:repeat(3,1fr) !important}
 @media (max-width:520px){#lModus{grid-template-columns:1fr !important}}
-#spHud{zoom:var(--z,1);position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 8px);z-index:7;width:270px;font:600 12px ui-monospace,Menlo,Consolas,monospace;color:#dfe7ea;letter-spacing:.04em;pointer-events:none}
+#spHud{zoom:var(--h,1);position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 8px);z-index:7;width:270px;font:600 12px ui-monospace,Menlo,Consolas,monospace;color:#dfe7ea;letter-spacing:.04em;pointer-events:none}
 #spHud .k{background:#ffb300;color:#0b0d0e;font-weight:700;padding:3px 8px;letter-spacing:.14em;font-size:11px}
 #spHud .z{background:rgba(9,12,14,.8);border-left:3px solid #56626a;padding:4px 8px;margin-top:3px;line-height:1.35}#spHud .z b{color:#ffb300}
 #spHud .z.gross{font-size:15px;border-left-color:#ffb300}#spHud .z.m{border-left-color:#ffd45a}#spHud .z.ok{border-left-color:#58d68d;color:#9be8b8}#spHud .z.rot{border-left-color:#e5372b;color:#ffb4ad}
 #spHud .kn{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:3px;pointer-events:auto}#spHud .kn button{font:700 11px ui-monospace,Menlo,monospace;padding:7px 4px;background:#14181b;color:#e6eef2;border:1px solid #56626a;clip-path:none;box-shadow:none;min-width:0;width:auto;letter-spacing:.03em}
 #spHud .h{background:rgba(9,12,14,.7);padding:4px 8px;margin-top:3px;color:#aab7bd;font-weight:500;font-size:10.5px;line-height:1.35;letter-spacing:0}
-@media (pointer:coarse){#spHud{width:190px;font-size:9.5px}#spHud .z.gross{font-size:12px}#spHud .h{display:none}}
 #neuKn{zoom:var(--z,1);position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 84px);right:max(10px,env(safe-area-inset-right));z-index:5;padding:6px 10px;font-size:11px;background:#111416;color:var(--text);border:1px solid var(--rand);min-width:0;width:auto}
 #neuKn.frisch{border-color:#ffb300;color:#ffb300}#neuKn.frisch::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb300;margin-left:7px;vertical-align:1px}
 #neuBox{position:fixed;inset:0;z-index:40;background:rgba(4,6,7,.82);display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}#neuBox[hidden]{display:none}
@@ -478,6 +472,53 @@ body.pOH>*:not(#c):not(#perf){visibility:hidden !important} /* Messlauf: alle An
 body.hudEd #hinweis[hidden],body.hudEd #banner[hidden],body.hudEd #opAktion[hidden],body.hudEd #opAbz[hidden],body.hudEd #opFunk[hidden],body.hudEd #opPanel[hidden],body.hudEd #opLeiste[hidden],body.hudEd #opTrupp[hidden],body.hudEd #spHud[hidden],body.hudEd #unten[hidden],body.hudEd #knoepfe[hidden],body.hudEd #spMenu[hidden]{display:block !important}
 body.hudEd #hinweis:empty::before,body.hudEd #banner:empty::before,body.hudEd #opAktion:empty::before,body.hudEd #opAbz:empty::before,body.hudEd #opFunk:empty::before,body.hudEd #opPanel:empty::before,body.hudEd #opLeiste:empty::before,body.hudEd #opTrupp:empty::before,body.hudEd #spHud:empty::before,body.hudEd #unten:empty::before,body.hudEd #knoepfe:empty::before,body.hudEd #spMenu:empty::before{content:attr(data-hn);display:block;min-width:150px;padding:9px 12px;font:600 12px/1.3 var(--mono,monospace);letter-spacing:.08em;color:#ffd45a;background:#0c1110cc;border:1px dashed #ffb30088}
 #hudBox .el i{position:absolute;left:2px;top:1px;font:600 9px/1 var(--mono,monospace);font-style:normal;color:#ffd45a;background:#000a;padding:2px 3px;white-space:nowrap;pointer-events:none}#hudBox .el.kn{border-style:dotted;z-index:2}
+
+/* ================= Handy und Tablet: eine gemeinsame Stelle. Klassen und Maße setzt uiMass() in spiel.js (Bedienung per Finger, nicht Bildschirmbreite). */
+:root{--sl:max(8px,env(safe-area-inset-left));--sr:max(8px,env(safe-area-inset-right));--so:max(6px,env(safe-area-inset-top));--su:max(8px,env(safe-area-inset-bottom))}
+#oben,#links,#karte,#opPanel,#opFunk,#opAbz,#spHud,#knoepfe,#opLeiste{opacity:var(--hd,1)}
+body.handy #links{left:var(--sl);top:var(--so);font-size:12.5px !important;line-height:1.35;letter-spacing:.02em;padding:4px 9px;max-width:none;white-space:pre;text-transform:none}
+body.handy #oben{top:var(--so);display:grid;grid-template-columns:auto auto;align-items:baseline;justify-content:center;column-gap:10px;padding:4px 12px 5px;min-width:0;max-width:min(54vw,430px);clip-path:none}
+body.handy #oben .phase{font-size:13px;letter-spacing:.07em}body.handy #oben .phase:before,body.handy #oben .phase:after{content:none}
+body.handy #oben .zeit{font-size:17px}body.handy #oben .info{grid-column:1/-1;font-size:12px;line-height:1.25}
+body.handy #karte{top:var(--so);right:var(--sr);box-shadow:0 0 0 1px #0b0d0fcc;transition:width .15s,height .15s;pointer-events:auto}
+body.handy #karte.nahKarte{width:min(56vh,64vw);height:min(56vh,64vw);z-index:12}
+body.handy #perf{font-size:10px;top:var(--so)}body.handy #perf b{font-size:11px}
+body.handy #knoepfe{right:var(--sr);bottom:var(--su);gap:9px}body.handy #knoepfe .reihe{gap:9px}
+body.handy #knoepfe button,body.handy #opLeiste button{position:relative;clip-path:none;border-radius:3px;min-height:42px;min-width:50px;padding:6px 12px;font-size:13px;letter-spacing:.05em}
+body.handy #knoepfe button:after,body.handy #opLeiste button:after{content:"";position:absolute;inset:-5px} /* unsichtbar größere Tippfläche, mindestens 44 Punkte */
+body.handy #knoepfe button.feuer{min-width:92px;min-height:62px;font-size:16px}body.handy #knoepfe button.klein{min-width:46px;font-size:20px;padding:2px 8px}
+body.handy #hinweis{font-size:13px;top:24%}body.handy.quer #banner{top:20%}
+body.handy #opPanel{left:var(--sl);bottom:auto;width:auto;max-width:210px;font-size:12px}body.handy #opPanel .z{padding:2px 8px;margin-bottom:2px;font-size:12px;line-height:1.25;border-left-width:2px}body.handy #opPanel .z b{min-width:0;margin-right:6px;font-size:11px;letter-spacing:.05em}body.handy #opPanel .bal{height:2px;margin-top:2px}
+body.handy #opAbz{left:var(--sl);bottom:auto;font-size:13px;padding:2px 12px 1px 8px}body.handy #opAbz small{display:none}
+body.handy.opAn #oben .info{display:none}
+body.handy #opFunk{right:var(--sr);top:calc(var(--k) + 16px);width:212px;gap:3px}body.handy #opFunk div{font-size:12px;line-height:1.25;padding:3px 8px;border-left-width:3px}body.handy #opFunk div b{font-size:10.5px;letter-spacing:.06em;margin:0}
+body.handy #opFunk div:not(:last-child){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.72}body.handy #opFunk div:not(:last-child) b{display:inline;margin-right:6px} /* ältere Meldungen eingeklappt auf eine Zeile */
+body.handy #opLeiste{gap:8px;bottom:var(--su)}body.handy #opLeiste button{font-size:12px;padding:6px 10px}body.handy #opLeiste button small{display:none}
+body.handy.quer #opLeiste{left:calc(38% / var(--h,1));right:calc(var(--sr) + 250px);transform:none;justify-content:flex-start;max-width:none}
+body.handy:not(.quer) #opLeiste{left:auto;right:var(--sr);transform:none;flex-direction:column;flex-wrap:nowrap;align-items:flex-end;max-width:46vw;bottom:calc(var(--su) + 150px)}
+body.handy #opAktion{min-width:0;font-size:13px;line-height:1.3;padding:5px 12px}body.handy.quer #opAktion{bottom:112px;max-width:52vw}body.handy:not(.quer) #opAktion{bottom:150px;max-width:88vw}body.handy #opAktion .bal{height:4px;margin-top:4px}
+body.handy #opTrupp{bottom:var(--su);gap:5px;flex-wrap:nowrap;max-width:calc(100% - 12px)}body.handy #opTrupp button{padding:8px 10px;font-size:12px;max-width:none}body.handy #opTrupp button span{display:none}
+body.handy:not(.quer) #oben{left:var(--sl);transform:none;top:calc(var(--so) + 50px);max-width:none;width:max-content;max-width:calc((100vw - var(--k) - 40px) / var(--h,1));justify-content:start;text-align:left}
+body.handy #spHud{right:var(--sr);top:var(--so);width:172px;font-size:12px}body.handy #spHud .k{font-size:11px;padding:4px 8px;letter-spacing:.06em;pointer-events:auto}body.handy #spHud .k:after{content:" ▾"}body.handy #spHud.zu .k:after{content:" ▸"}
+body.handy #spHud .z{padding:2px 7px;margin-top:2px;line-height:1.25;border-left-width:2px}body.handy #spHud .z.gross{font-size:14px}body.handy #spHud .h{display:none}body.handy #spHud.zu .z:not(.gross):not(.rot){display:none}body.handy #spHud .kn button{min-height:38px;font-size:12px}
+body.handy #opTablet button,body.handy #opTabInfo{font-size:12px}
+/* Menüs */
+body.handy .schicht{padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+body.handy .karte{max-height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+body.handy .karte:before,body.handy .karte:after{position:absolute}
+body.handy #menue{padding-bottom:calc(max(8px,env(safe-area-inset-bottom)) + 46px)}
+body.handy.quer #menue .karte{width:min(900px,100%) !important;max-height:100% !important;align-content:start;padding:14px 20px}
+body.handy.quer #menue .karte>#mRang{grid-column:1}body.handy #menue h1{font-size:34px;margin:0 0 4px}body.handy #menue p{margin:4px 0;font-size:13px;line-height:1.4}body.handy #menue input{margin:0 0 8px;min-height:44px}body.handy #menue button.gross{min-height:50px;margin:0}body.handy #mTasten{font-size:12.5px;line-height:1.5;margin-top:8px;padding-top:8px}
+body.handy #einstKn,body.handy #neuKn{zoom:1;top:auto !important;bottom:max(8px,env(safe-area-inset-bottom)) !important;min-height:38px;font-size:12px;padding:8px 14px}body.handy #neuKn{left:var(--sl) !important;right:auto !important}body.handy #einstKn{right:var(--sr)}
+body.handy #lobby .karte{padding:10px 14px}body.handy #lobby .lAbs{margin-top:12px}body.handy #lText{display:none}body.handy #lKopf h2{font-size:16px}
+body.handy #lModus button{padding:8px 9px}body.handy #lModus button small{font-size:11.5px;line-height:1.3}body.handy #lRolle button{padding:9px 8px;font-size:12px;letter-spacing:.03em;clip-path:none;border-radius:3px}
+body.handy #lStartReihe{padding:6px 8px !important}body.handy #lStart{min-height:44px}
+body.handy #einstBox{padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+body.handy #einstBox .karte{zoom:1;gap:9px;padding:12px;width:min(640px,100%)}body.handy #einstBox .ez button{min-height:38px;padding:6px 7px}body.handy #einstBox input[type=range]{min-height:32px}
+#einstBox details{display:block}#einstBox details[open]{display:flex;flex-direction:column}#einstBox details>.ez{margin-top:10px}#einstBox summary{cursor:pointer;padding:9px 11px;border:1px solid #56626a;background:#14181b;font:700 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#ffb300}
+#einstBox .ez button{white-space:nowrap;flex:1 1 auto}#einstBox #einstZu{position:sticky;bottom:-1px;flex:0 0 auto}
+body.tablet:not(.quer) #opLeiste{bottom:130px}body.tablet:not(.quer) #opAktion{bottom:250px}body.tablet .karte{overflow-x:hidden}
+@media (prefers-reduced-motion:reduce){body.handy #karte{transition:none}#opFunk div{animation:none}}
 </style>
 </head>
 <body>
@@ -600,11 +641,12 @@ body.hudEd #hinweis:empty::before,body.hudEd #banner:empty::before,body.hudEd #o
 /* Absturzschutz am Handy: Beendet Safari die Seite wegen Speichermangel, bleibt die Marke st_lauf stehen. Dann beim nächsten Start sparsam laden. */
 (function () { try { if (!matchMedia('(pointer:coarse)').matches) return; var L = localStorage;
   if (!L.getItem('st_tex561')) { L.setItem('st_tex561', '1'); L.setItem('st_scharf', '0'); L.removeItem('st_lauf'); }
+  if (!L.getItem('st_tex57')) { L.setItem('st_tex57', '1'); if (L.getItem('st_scharf') === '0') L.removeItem('st_scharf'); if (L.getItem('st_aufl') === 'niedrig') L.removeItem('st_aufl'); } /* seit den komprimierten Texturen entscheidet wieder das Grafikprofil */
   if (L.getItem('st_lauf')) { if (L.getItem('st_scharf') !== '0') L.setItem('st_scharf', '0'); else L.setItem('st_aufl', 'niedrig'); window.__abgestuerzt = 1; }
   var an = function () { try { L.setItem('st_lauf', '1'); } catch (e) { } }, aus = function () { try { L.removeItem('st_lauf'); } catch (e) { } };
   if (!document.hidden) an(); addEventListener('pagehide', aus); addEventListener('pageshow', an); document.addEventListener('visibilitychange', function () { document.hidden ? aus() : an(); }); } catch (e) { } })();
 </script>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.56.1"></script>
+<script type="module" src="./spiel.js?v=0.57.0"></script>
 </body>
 </html>

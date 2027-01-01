@@ -1,6 +1,6 @@
 // Pfützen mit ebener Spiegelung: Am PC wird die Szene aus der gespiegelten Kamera in ein kleines Bild gezeichnet, am Handy spiegeln sie nur die Himmelsfarbe.
 import * as THREE from './lib/three.module.js';
-import { K, hoehe, gras, rng, basisR } from './logik.js';
+import { K, hoehe, gras, rng, basisR } from './logik.js?v=0.57.0';
 
 export function bauePfuetzen(G, welt, karte, grob) {
   if (karte === 'winter') return null;

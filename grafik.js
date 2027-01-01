@@ -1,7 +1,8 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W, basisR } from './logik.js?v=0.56.1';
+import { aktuell } from './qualitaet.js?v=0.57.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W, basisR } from './logik.js?v=0.57.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -46,7 +47,7 @@ function bueschelGeo() {
 
 export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const KT = karte, renderer = rendererAlt || new THREE.WebGLRenderer({ canvas, antialias: !(typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches), powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  if (!rendererAlt) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); /* danach stellt der Regler in spiel.js ein */
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   const szene = new THREE.Scene(); szene.background = new THREE.Color(HIMMEL); szene.fog = new THREE.Fog(HIMMEL, 60, 330);
@@ -55,10 +56,10 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x8d7566, 1.85); szene.add(hemi);
   const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; if (!grobL) { try { const pm = new THREE.PMREMGenerator(renderer); szene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; szene.environmentIntensity = .3; pm.dispose(); } catch (e) { } }
   const sonne = new THREE.DirectionalLight(0xffe0b4, 3.5); sonne.position.set(95, 120, 60); szene.add(sonne, sonne.target);
-  sonne.castShadow = true; sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.intensity = .82; sonne.shadow.bias = -.0006; sonne.shadow.normalBias = .35;
+  const schM = aktuell(grobL).sch; sonne.castShadow = true; sonne.shadow.mapSize.set(Math.min(2048, schM), Math.min(2048, schM)); sonne.shadow.intensity = .82; sonne.shadow.bias = -.0006; sonne.shadow.normalBias = .35;
   { const c = sonne.shadow.camera, w = K.R + 12; c.left = -w; c.right = w; c.top = w; c.bottom = -w; c.near = 20; c.far = 340; c.updateProjectionMatrix(); }
   /* Schatten am Boden (PC): statt die ganze Karte in eine Schattenkarte zu quetschen, folgt ein 4096er-Ausschnitt von 110 m der Figur – scharfe Baumschatten und Lichtflecken. Neu gerechnet wird nur, wenn man sich aus dem Raster bewegt. */
-  let schattenEng = null; const schattenGross = !grobL && renderer.capabilities.maxTextureSize >= 4096;
+  let schattenEng = null; const schattenGross = !grobL && schM >= 4096 && renderer.capabilities.maxTextureSize >= 4096;
   function schattenFokus(x, z, eng) { if (!schattenGross) return; const R = 6, key = eng ? Math.round(x / R) + ',' + Math.round(z / R) : 'ganz'; if (key === schattenEng) return; schattenEng = key; const c = sonne.shadow.camera, w = eng ? 55 : K.R + 12, mx = eng ? Math.round(x / R) * R : 0, mz = eng ? Math.round(z / R) * R : 0;
     sonne.target.position.set(mx, eng ? hoehe(mx, mz) : 0, mz); sonne.position.set(mx + 95, sonne.target.position.y + 120, mz + 60); sonne.target.updateMatrixWorld(); c.left = -w; c.right = w; c.top = w; c.bottom = -w; c.updateProjectionMatrix(); if (sonne.shadow.mapSize.x !== 4096) { sonne.shadow.mapSize.set(4096, 4096); if (sonne.shadow.map) { sonne.shadow.map.dispose(); sonne.shadow.map = null; } } sonne.shadow.normalBias = eng ? .08 : .35; sonne.shadow.bias = eng ? -.0003 : -.0006; renderer.shadowMap.needsUpdate = true; }
   let himmel;
@@ -428,15 +429,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     const p = laserGeo.attributes.position; p.setXYZ(0, x0, y0, z0); p.setXYZ(1, x0 + laserR.x * treffer, y0 + laserR.y * treffer, z0 + laserR.z * treffer); p.needsUpdate = true;
     laserStrahl.position.set(x0, y0, z0); laserStrahl.lookAt(laserV.set(x0 + laserR.x, y0 + laserR.y, z0 + laserR.z)); laserStrahl.scale.set(1, 1, treffer);
     laserPunkt.visible = treffer < 320; laserPunkt.position.set(x0 + laserR.x * treffer, y0 + laserR.y * treffer + .05, z0 + laserR.z * treffer); const dk = kamera.position.distanceTo(laserPunkt.position); laserPunkt.scale.setScalar(Math.max(.22, dk * .012) * (.9 + .1 * Math.sin(zeitU.value * 31))); }
-  /* Auflösung folgt der Bildrate: ruckelt es, wird feiner gerechnet erst wieder, wenn Luft ist. */
-  const prGrob = matchMedia("(pointer:coarse)").matches; let prJetzt = Math.min(window.devicePixelRatio || 1, prGrob ? 1.3 : 2), prMs = 16, prT = 0, prAbw = 4; renderer.setPixelRatio(prJetzt);
-  let prDeckel = 0;
-  function aufloesung(dt) { if (dt >= .1) return; prAbw += (Math.abs(dt * 1000 - prMs) - prAbw) * .08; prMs += (dt * 1000 - prMs) * .08; prT += dt; if (prT < 1.2) return; prT = 0; const max = Math.min(window.devicePixelRatio || 1, 2), min = prGrob ? .7 : 1; let n = prJetzt;
-    if (prMs < 25) prDeckel = 0;
-    if (prDeckel >= 3) { /* Das Gerät lässt nur 30 Bilder je Sekunde zu (z. B. Stromsparmodus): Dann hilft weniger Auflösung nicht – so scharf wie möglich bleiben */ if (prMs > 38 || prAbw > 2.5) { n -= .2; prDeckel = 0; /* doch keine feste 30er-Grenze: das Gerät schafft es schlicht nicht – wieder normal regeln */ } else if (prMs > 35) n -= .1; else if (prMs < 34.2 && n < max) n += .05; }
-    else { if (prMs > 24) n -= .2; else if (prMs > 18.6) n -= .1; else if (prMs < 17.2 && n < max) n += .05; /* Ziel: 60 Bilder je Sekunde (16,7 ms) */ if (prJetzt <= min + .001 && prMs > 32.6 && prMs < 34.2 && prAbw < 1.3) prDeckel++; /* eine echte Gerätegrenze liefert sehr gleichmäßige Bilder; eine überlastete Szene schwankt */ else if (prDeckel < 3) prDeckel = 0; /* nur ein sehr gleichmäßiges 33-ms-Bild gilt als Gerätegrenze */ }
-    aufloesung.deckel = prDeckel >= 3; n = Math.max(min, Math.min(max, n)); if (Math.abs(n - prJetzt) > .01) { prJetzt = n; renderer.setPixelRatio(n); groesse(); } }
-  function groesse() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
+  function groesse() { const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight); { const c = renderer.domElement, p = renderer.getPixelRatio(); if (c.width !== Math.floor(w * p) || c.height !== Math.floor(h * p)) renderer.setSize(w, h, false); } /* gleiche Größe: Zeichenfläche nicht neu anlegen */ kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   if (baueSzene.gr) window.removeEventListener('resize', baueSzene.gr); baueSzene.gr = groesse; window.addEventListener('resize', groesse); groesse();
   let durchAlt = false;
   function nebel(weit, durch) { let nn = 60, nf = 330; if (wf) { nn = Math.min(nn, wf[0]); nf = Math.min(nf, wf[1]); } // Luftdunst gibt der Landschaft Tiefe; nur aus der Höhe (Startwahl, Übersicht) wird die Sicht weit
@@ -458,7 +451,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
       o.kegel.position.copy(o.l.position); o.kegel.lookAt(p[0], y + 1, p[1]); o.kegel.scale.set(R * .8, R * .8, d);
       if (!o.lampe) { o.lampe = new THREE.Group(); const geh = new THREE.Mesh(new THREE.CylinderGeometry(.22, .3, .42, 12), new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: .6 })); geh.rotation.x = Math.PI / 2; const glas = new THREE.Mesh(new THREE.CircleGeometry(.27, 14), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false })); glas.position.z = .22; o.lampe.add(geh, glas); szene.add(o.lampe); }
       o.lampe.visible = true; o.lampe.position.copy(o.l.position); o.lampe.lookAt(p[0], y + 1, p[1]); }); }
-  function pixel(f) { renderer.setPixelRatio(f); groesse(); }
+  function pixel(f) { f = Math.min(f, 8192 / Math.max(window.innerWidth, window.innerHeight, 1)); if (Math.abs(renderer.getPixelRatio() - f) < .004) return; renderer.setPixelRatio(f); groesse(); }
   function setzeDruck(punkte) { for (let i = 0; i < 16; i++) { const p = punkte[i]; if (p) druckU.value[i].set(p[0], p[1], 1); else druckU.value[i].set(0, 0, 0); } }
   // ---- Ruinen: Mauerstücke aus Ziegel und Putz
   const mauerListe = (welt.mauern || []).filter(m => m.haus == null); // Häuser der Dorf-Karte haben eigene Modelle
@@ -663,7 +656,7 @@ float hGras(vec2 p){float r=length(p),n=.5+.5*sin(p.x*.23+sin(p.y*.13)*2.)*cos(p
     akt.geometry.attributes.position.needsUpdate = true;
   }
   const vW = new THREE.Vector3();
-  return { schattenFokus, halmFokus, geschoss, aufloesung, setzeLaser, schuetzenAuge, vogelSchreck, setzeEigenlicht, glimm, setzeNass, setzeLichter, setzeMauer, setzeWetter, setzeTageszeit, _n: { spurShader, deckeNeu, deckeTick, halmTick, wolkeU, turmHolz: [holz, holz2], sackM: sackStoff, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
+  return { schattenFokus, halmFokus, geschoss, setzeLaser, schuetzenAuge, vogelSchreck, setzeEigenlicht, glimm, setzeNass, setzeLichter, setzeMauer, setzeWetter, setzeTageszeit, _n: { spurShader, deckeNeu, deckeTick, halmTick, wolkeU, turmHolz: [holz, holz2], sackM: sackStoff, zeitU, druckU, windU, schuetze, turm, szene, boden, himmel, staemme, stammMat, nadelMat, nadelInnen, laubInnen, innen, aussen, kronen, buesche, blaetter, farn, felsen, grasMat, grasM, sonne }, setzeRichtungen, ersetzeSchuetze, renderer, szene, kamera, ueber, nebel, pixel, zonenAnsicht, setzeDruck, setzeSchuetze, rueckstoss, turmSichtbar(v) { turm.visible = v; }, setzeBlickfeld, setzeFlare, trefferEffekt, setzeMarker, raeumeMarker, setzeSektor, setzeSpuren, schussEffekt, tickEffekte, groesse };
 }
 
 // ---------------------------------------------------------------- Ghillie-Figur

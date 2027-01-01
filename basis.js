@@ -2,8 +2,8 @@
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { hoehe, basisOrt, basisDreh } from './logik.js';
-import { FLAECHEN, ZAUN } from './basisdaten.js';
+import { hoehe, basisOrt, basisDreh } from './logik.js?v=0.57.0';
+import { FLAECHEN, ZAUN } from './basisdaten.js?v=0.57.0';
 
 const lader = new GLTFLoader(), cache = new Map();
 const lade = pfad => { let p = cache.get(pfad); if (!p) { p = new Promise(ok => lader.load(pfad, g => ok(g), undefined, () => ok(null))); cache.set(pfad, p); } return p; };

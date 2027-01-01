@@ -1,20 +1,21 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.56.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.56.1';
-import { ton } from './ton.js?v=0.56.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.56.1';
-import { sauberOp2 } from './einsatz2.js?v=0.56.1';
-import { sauberSx, SPOT } from './spotter.js?v=0.56.1';
-import { baueOpUI } from './opui.js?v=0.56.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.56.1';
-import { baueBasis } from './basis.js';
-import { baueNachbild } from './nachbild.js';
-import { bauePfuetzen } from './pfuetzen.js';
-import { baueVerlauf } from './verlauf.js?v=0.56.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.56.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.56.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.57.0';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.57.0';
+import { ton } from './ton.js?v=0.57.0';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.57.0';
+import { sauberOp2 } from './einsatz2.js?v=0.57.0';
+import { sauberSx, SPOT } from './spotter.js?v=0.57.0';
+import { baueOpUI } from './opui.js?v=0.57.0';
+import { baueOpGrafik } from './opgrafik.js?v=0.57.0';
+import { baueBasis } from './basis.js?v=0.57.0';
+import { baueNachbild } from './nachbild.js?v=0.57.0';
+import { bauePfuetzen } from './pfuetzen.js?v=0.57.0';
+import { baueVerlauf } from './verlauf.js?v=0.57.0';
+import { PROFILE, aktuell, profilName, baueRegler } from './qualitaet.js?v=0.57.0';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.57.0';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.57.0';
 
-export const VERSION = '0.56.1';
+export const VERSION = '0.57.0';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -132,10 +133,10 @@ function botPlus() {
 }
 function botMinus() { const b = [...partie.sp.values()].reverse().find(p => p.bot); if (b) partie.austritt(b.id); }
 
-let hostZeit = 0, hostPhase = '', hostZaehler = 0;
+let hostSchuld = 0, hostZeit = 0, hostPhase = '', hostZaehler = 0;
 function hostTick() {
   if (!partie) return;
-  const jetzt = performance.now(); let rest = Math.min(2, (jetzt - hostZeit) / 1000); hostZeit = jetzt;
+  const jetzt = performance.now(); hostSchuld = Math.min(2, hostSchuld + (jetzt - hostZeit) / 1000); hostZeit = jetzt; let rest = document.hidden ? hostSchuld : Math.min(hostSchuld, .25); hostSchuld -= rest; /* nach einer Pause nicht 2 s auf einmal nachrechnen, sondern in Häppchen (5× Tempo) – im Hintergrund kommt der Takt nur selten, dort alles */
   while (rest > 1e-4 && partie.phase !== 'lobby' && partie.phase !== 'ende') { const dt = Math.min(.1, rest); partie.tick(dt); verlauf.probe(partie, dt); rest -= dt; }
   if (partie.phase !== hostPhase) { hostPhase = partie.phase; hostZaehler = 1; if (hostPhase === 'ende') { const d = verlauf.daten(partie); if (d) vomHost(null, { t: 'verlauf', d }); } }
   if (hostZaehler++ % 2 === 1) {
@@ -223,7 +224,7 @@ function starte(code) {
 }
 
 // ---------------------------------------------------------------- Empfang
-function empfang(m) {
+function empfang(m) { netz.letzt = performance.now();
   if (!m) return;
   const sn = istSniper();
   if (typeof m.t === 'string' && m.t.startsWith('op')) { opui.nachricht(m); return; }
@@ -301,7 +302,7 @@ function neuesBild(b) {
     if (p.id === b.sniper || p.zu) return;
     da.add(p.id);
     let f = figuren.get(p.id); const lk = JSON.stringify(p.k || null);
-    if (f && f.lk !== lk) { G.szene.remove(f.fig.grp); f.fig.weg(); f.fig = neueFigur(i * 17 + p.n.length, p.k); f.lk = lk; G.szene.add(f.fig.grp); }
+    if (f && f.lk !== lk) { G.szene.remove(f.fig.grp); f.fig.grp.traverse(x => { if (x.skeleton) x.skeleton.dispose(); }); f.fig.weg(); f.fig = neueFigur(i * 17 + p.n.length, p.k); f.lk = lk; G.szene.add(f.fig.grp); }
     if (!f) {
       const farbe = SPIELERFARBEN[i % SPIELERFARBEN.length]; 
       f = { fig: neueFigur(i * 17 + p.n.length, p.k), lk, tag: schild(p.n, farbe), saeule: leuchtSaeule(farbe), farbe, x: 0, z: 0, rot: 0, h: 0, neu: true };
@@ -313,7 +314,7 @@ function neuesBild(b) {
     if (p.l) { f.totT = null; if (b.mo && f.marker) f.marker = null; }
     f.fig.setzeTot(!p.l || p.wu > 0); f.luft = p.lu || 0; f.fig.umrandung((!!p.a && !!p.l && (sn || p.id === ich)) || (!p.l && S.zeit - f.totT < 2.6));
   });
-  for (const [id, f] of figuren) if (!da.has(id)) { if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); G.szene.remove(f.fig.grp, f.tag, f.saeule); f.fig.weg(); figuren.delete(id); }
+  for (const [id, f] of figuren) if (!da.has(id)) { figurWeg(f); figuren.delete(id); }
   const me = meinSp();
   if (me && me.x != null && (b.phase === 'bewegen' || (b.phase === 'sniper' && (me.a || b.mo))) && Math.hypot(me.x - S.x, me.z - S.z) > 2.5) { S.x = me.x; S.z = me.z; }
   if (me && b.phase === 'sniper' && !me.a && !b.mo) S.h = 0;
@@ -350,6 +351,7 @@ function schirm(n) {
   if (n !== 'spiel') { zeig($('blind'), false); G.setzeFlare(0, 1); if (document.pointerLockElement) document.exitPointerLock(); }
   if (n === 'menue') { txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte); $('mRang').innerHTML = rangHtml(0); }
 }
+const handyHud = () => TOUCH && !document.body.classList.contains('tablet');
 function hinweis(s, sek = 2.5) { S.hinweisT = sek; txt($('hinweis'), s); zeig($('hinweis'), true); }
 function texte() {
   document.documentElement.lang = sprache; txt($('sprache'), sprache === 'de' ? 'EN' : 'DE'); txt($('neuKn'), W('Was ist neu', "What's new")); txt($('einstKn'), '⚙ ' + W('Einstellungen', 'Settings')); txt($('perfKn'), W('Leistung: ', 'Perf: ') + (PERF.an ? W('an', 'on') : W('aus', 'off'))); $('perfKn').classList.toggle('an', PERF.an); $('neuKn').classList.toggle('frisch', speicher.get('st_neu') !== NEUES[0][0]); { const an = scharfAn(); txt($('scharf'), W('Texturen: ', 'Textures: ') + (an ? W('scharf', 'sharp') : W('sparsam', 'light'))); $('scharf').title = W('Scharfe Texturen brauchen mehr Speicher. Gilt ab der nächsten geladenen Karte.', 'Sharp textures need more memory. Applies from the next map load.'); }
@@ -360,7 +362,7 @@ function texte() {
   for (const id of ['mSpind', 'lSpind']) txt($(id), W('Spind', 'Locker'));
   for (const id of ['mWaffe', 'lWaffe']) txt($(id), W('Waffentisch', 'Weapon table'));
   txt($('mPunkte'), W('Deine Punkte: ', 'Your points: ') + profil.punkte); $('mRang').innerHTML = rangHtml(0);
-  $('mTasten').innerHTML = W(
+  $('mTasten').innerHTML = TOUCH ? W('<b>Schleicher:</b> links Daumen kriechen, rechts umsehen, zwei Finger zoomen<br><b>Sniper:</b> wischen zum Umsehen, dann ZOOM und FEUER<br><b>Minikarte:</b> antippen zum Vergrößern', '<b>Sneaker:</b> left thumb crawls, right side looks, two fingers zoom<br><b>Sniper:</b> swipe to look, then ZOOM and FIRE<br><b>Minimap:</b> tap to enlarge') : W(
     '<b>Schleicher:</b> WASD kriechen · Maus umsehen · <b>Shift</b> schneller kriechen (lauter, hinterlässt eine Spur) · <b>Enter</b> fertig<br><b>Sniper:</b> Maus zielen · Linksklick schießen · Mausrad oder <b>Q</b> zoomen<br><b>Controller:</b> Sticks, RB schneller, RT schießen, LT zoomen, Start fertig',
     '<b>Sneaker:</b> WASD crawl · mouse look · <b>Shift</b> crawl faster (louder, leaves a trail) · <b>Enter</b> ready<br><b>Sniper:</b> mouse aim · left click fire · wheel or <b>Q</b> zoom<br><b>Controller:</b> sticks, RB faster, RT fire, LT zoom, Start ready');
   txt($('lKopie'), W('⧉ Link', '⧉ Link')); txt($('ausr'), W('Ausrüstung', 'Gear')); txt($('vBeitritt'), W('Beitreten', 'Join')); $('vCode').placeholder = W('Koordinaten eingeben, z. B. 32U NB 48 21', 'Enter grid, e.g. 32U NB 48 21'); txt($('lStart'), W('Einsatz starten', 'Start mission'));
@@ -551,12 +553,15 @@ function filmTick(dt) {
   if (!f.test && (t > 7 || !Z || Z.phase !== 'ende')) filmEnde();
 }
 // Andere Karte: Welt und Szene neu aufbauen (Wald, Steppe, Winterwald)
+/* Figur samt Namensschild, Skelett-Textur und Zusatzpunkten vollständig aus dem Grafikspeicher nehmen */
+function figurWeg(f) { const L = [f.fig.grp, f.tag, f.saeule, f.glimm, f.opPunkt, f.opWund].filter(Boolean), sk = new Set(); for (const o of L) { G.szene.remove(o); o.traverse(x => { if (x.skeleton) sk.add(x.skeleton); if (x.isSprite && x.material) { if (x.material.map && !x.material.map.userData.geteilt) x.material.map.dispose(); x.material.dispose(); } }); } f.fig.weg(); for (const s of sk) s.dispose(); }
 function baueNeu(k, ringe = 3, seed = 7) {
+  eingabenLos(); profilNeu(); for (const f of figuren.values()) figurWeg(f);
   aktKarte = k; aktRinge = ringe; aktSeed = seed; if (K.GR.length !== ringe) setzeRinge(ringe); welt = baueWelt(seed, k); const alt = G;
   G = baueSzene($('c'), welt, k, alt.renderer);
   /* Alte Karte vollständig aus dem Grafikspeicher nehmen, auch ihre Texturen: Sonst wächst der Speicher mit jeder Karte, bis das Handy die Seite beendet. Was die neue Karte wieder braucht, lädt three.js von selbst erneut hoch. */
   { const weg = new Set(), merke = t => { if (!t || !t.isTexture || t.isRenderTargetTexture) return; const im = t.image; if (im && im.close && !im.width) return; /* Bild schon freigegeben: nicht wiederherstellbar */ weg.add(t); }, pr = alt.renderer.properties;
-    alt.szene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) { for (const n in x) { const t = x[n]; if (t && t.isTexture) merke(t); } const u = pr && pr.has(x) && pr.get(x).uniforms; if (u) for (const n in u) if (u[n] && u[n].value && u[n].value.isTexture) merke(u[n].value); x.dispose(); } });
+    alt.szene.traverse(o => { if (o.skeleton) o.skeleton.dispose(); if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) { for (const n in x) { const t = x[n]; if (t && t.isTexture) merke(t); } const u = pr && pr.has(x) && pr.get(x).uniforms; if (u) for (const n in u) if (u[n] && u[n].value && u[n].value.isTexture) merke(u[n].value); x.dispose(); } });
     merke(alt.szene.background); for (const t of weg) t.dispose(); }
   figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = ''; steine.length = 0; wurfHilfe = null; S.wetter = null; S.tagZeit = null;
   G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu();
@@ -650,7 +655,7 @@ const E = { tasten: new Set(), joy: null, blick: null, zug: null, mx: 0, my: 0, 
 /* Koop „Spotter": Klicks für Höhe und Seite am Zielfernrohr, Anzeige für beide Rollen */
 const spHudEl = document.createElement('div'); spHudEl.id = 'spHud'; spHudEl.hidden = true; document.body.appendChild(spHudEl);
 function spKlick(dh, dw) { if (!Z || !Z.sx || Z.sniper !== ich) return; S.eh = klemme((S.eh | 0) + dh, -SPOT.KLICK, SPOT.KLICK); S.ew = klemme((S.ew | 0) + dw, -SPOT.KLICK, SPOT.KLICK); anHost({ t: 'spKlick', eh: S.eh, ew: S.ew, w: profil.waffe || '' }); ton.klick(); }
-spHudEl.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); spKlick(+b.dataset.h || 0, +b.dataset.w || 0); });
+spHudEl.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b && handyHud() && e.target.closest('.k')) { e.preventDefault(); e.stopPropagation(); spHudEl.classList.toggle('zu'); return; } if (!b) return; e.preventDefault(); e.stopPropagation(); spKlick(+b.dataset.h || 0, +b.dataset.w || 0); });
 function spHud() {
   const da = !!Z && !!Z.sx && S.schirm === 'spiel' && Z.phase === 'sniper' && (Z.sniper === ich || istSpotter()); if (spHudEl.hidden === da) spHudEl.hidden = !da; if (!da) return;
   const sx = Z.sx, sn = Z.sniper === ich, vz = v => (v > 0 ? '+' : '') + v, o = turmAuge(), peil = (x, z) => { const g = (Math.round(Math.atan2(x, -z) * 180 / Math.PI) + 360) % 360; return String(g).padStart(3, '0') + '°'; };
@@ -677,7 +682,7 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { E.tasten.delete(e.code); if (e.code === 'KeyG' && S.zielStein) { S.zielStein = false; wurf(true); } });
-addEventListener('blur', () => E.tasten.clear());
+addEventListener('blur', () => { E.tasten.clear(); E.mx = E.my = 0; if (E.joy) { E.joy = null; zeig($('joy'), false); } });
 const verlauf = baueVerlauf({ K, W, TRUPP_FARBE, SPIELERFARBEN });
 const opG = baueOpGrafik({ THREE, K, hoehe, G: () => G, FARBE: TRUPP_FARBE });
 const basisG = baueBasis({ G: () => G, welt: () => welt, mobil: TOUCH }); /* Flugplatz und Figuren des Auftrags „Zielperson" */
@@ -696,7 +701,7 @@ cv.addEventListener('mousedown', e => {
   if (e.button === 0) { if (!gefangen && !keinLock && cv.requestPointerLock) { fangeMaus(true); return; } feuer(); if (opLauf()) opui.pistole(); }
 });
 addEventListener('mouseup', e => { if (e.button === 2 && Z && istSniper() && Z.phase === 'sniper') S.zoom = 0; });
-function blick(dx, dy, touch) { { const f = EINST.maus; dx *= f; dy *= f; }
+function blick(dx, dy, touch) { { const f = EINST.maus * (S.zoom > 0 && istSniper() ? EINST.zoomE : 1); dx *= f; dy *= f; }
   const s = kamModus() === 'frei' ? (touch ? .009 : .0045) : (touch ? .0055 : .0023) * G.kamera.fov / 55;
   S.yaw -= dx * s; S.pitch = klemme(S.pitch - dy * s, -1.45, kamModus() === 'frei' ? 1.2 : .95); S.sx = (S.sx || 0) - dx * .0035; S.sy = (S.sy || 0) - dy * .0035;
 }
@@ -732,13 +737,28 @@ addEventListener('pointermove', e => {
   if (E.blick && E.blick.id === e.pointerId && document.pointerLockElement !== cv) { const dx = e.clientX - E.blick.x, dy = e.clientY - E.blick.y; E.blick.weg = (E.blick.weg || 0) + Math.abs(dx) + Math.abs(dy); blick(dx, dy, !E.blick.maus); E.blick.x = e.clientX; E.blick.y = e.clientY; }
 });
 document.addEventListener('mousemove', e => { if (document.pointerLockElement === cv) blick(e.movementX, e.movementY, false); else if (!E.blick && !E.zug && e.target === cv && S.schirm === 'spiel') { const m = kamModus(); if (m === 'sniper' || m === 'schleicher' || m === 'frei') blick(e.movementX || 0, e.movementY || 0, false); } });
+/* Abgebrochene Berührung (Anruf, Systemgeste, Mitteilungszentrale): nur loslassen, niemals als Tipp werten */
 const los = e => {
   if (E.zwei && E.zwei.id === e.pointerId) { E.zwei = null; return; }
-  if (E.zug && E.zug.id === e.pointerId) { if (E.zug.weg < 10 && S.schirm === 'spiel') tippe(e.clientX, e.clientY); E.zug = null; E.zwei = null; }
+  if (E.zug && E.zug.id === e.pointerId) { if (e.type !== 'pointercancel' && E.zug.weg < 10 && S.schirm === 'spiel') tippe(e.clientX, e.clientY); E.zug = null; E.zwei = null; }
   if (E.joy && E.joy.id === e.pointerId) { E.joy = null; E.mx = E.my = 0; zeig($('joy'), false); $('joy').firstElementChild.style.transform = ''; }
   if (E.blick && E.blick.id === e.pointerId) E.blick = null;
 };
 addEventListener('pointerup', los); addEventListener('pointercancel', los);
+/* Alles loslassen: bei Hintergrundwechsel, Drehen des Geräts und Kartenwechsel, sonst läuft die Figur mit hängendem Joystick weiter */
+function eingabenLos() { E.tasten.clear(); E.finger.clear(); E.zug = E.zwei = E.blick = null; E.joy = null; E.mx = E.my = 0; if (S.zielStein) S.zielStein = false; const j = $('joy'); if (j) { zeig(j, false); j.firstElementChild.style.transform = ''; } }
+addEventListener('orientationchange', eingabenLos);
+/* Hintergrund und Rückkehr (Safari sperrt, wechselt die App oder holt die Seite aus dem Speicher zurück) */
+function zurueck() { letzte = performance.now(); bild.vor = letzte; regler.neu(); ton.wach(); const p = netz.peer; try { if (p && p.disconnected && !p.destroyed) p.reconnect(); } catch (e) { console.warn('Wiederverbinden', e); }
+  if (!istHost && netz.zumHost && !BC) { const t = netz.letzt || 0; setTimeout(() => { if (!istHost && netz.zumHost && (netz.letzt || 0) === t && !document.hidden) hinweis(W('Keine Daten vom Host. Die Verbindung könnte abgebrochen sein.', 'No data from the host. The connection may be lost.')); }, 7000); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { eingabenLos(); ton.pause(); } else zurueck(); });
+addEventListener('pageshow', e => { if (e.persisted) zurueck(); });
+/* Safari nimmt einer Seite bei Speichermangel die Grafik weg. preventDefault erlaubt die Rückgabe; danach wird die aktuelle Karte neu aufgebaut. */
+{ const kv = document.createElement('div'); kv.id = 'kontext'; kv.hidden = true; kv.style.cssText = 'position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#07090ae6;color:#e6eef2;font:600 15px system-ui,sans-serif;text-align:center;padding:24px'; document.body.appendChild(kv); let verloren = 0;
+  const zeigeK = an => { kv.hidden = !an; kv.style.display = an ? 'grid' : 'none'; }; zeigeK(false);
+  $('c').addEventListener('webglcontextlost', e => { e.preventDefault(); verloren++; S.kontextWeg = true; kv.textContent = W('Die Grafik wurde vom Gerät unterbrochen und wird neu geladen …', 'The device interrupted the graphics. Reloading …'); zeigeK(true); if (TOUCH) speicher.set('st_scharf', '0'); });
+  $('c').addEventListener('webglcontextrestored', () => { S.kontextWeg = false; setTimeout(() => { try { baueNeu(aktKarte, aktRinge, aktSeed); texte(); } catch (e) { console.warn('Neuaufbau nach Kontextverlust', e); } zeigeK(false); }, 60); });
+  kv.addEventListener('click', () => { if (S.kontextWeg && verloren) location.reload(); }); }
 function freiBewege(vor, seit, hoch) { const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), tempo = (S.fZoom || 70) / 45; S.fx += (fx * vor - fz * seit) * tempo; S.fz += (fz * vor + fx * seit) * tempo; S.fZoom = klemme((S.fZoom || 70) - hoch * 2.2, 18, 190); const r = Math.hypot(S.fx, S.fz), mx = K.R + 45; if (r > mx) { S.fx *= mx / r; S.fz *= mx / r; } S.fy = klemme(S.fy, hoehe(S.fx, S.fz) + .8, 70); }
 function kamZoom(f) { const m = kamModus(); if (m === 'laden') S.lZoom = klemme((S.lZoom || 2.1) * f, .45, 5); else if (m === 'ueber') S.uZoom = klemme(S.uZoom * f, .16, 2.2); else if (m === 'schleicher') S.kDist = klemme(S.kDist * f, .6, 3.2); else if (m === 'frei') S.fZoom = klemme((S.fZoom || 70) * f, 18, 190); }
 cv.addEventListener('wheel', e => { const m = kamModus(); if (m === 'sniper') { const z = klemme(zielZoom + (e.deltaY < 0 ? 1 : -1), 1, 2); if (z !== zielZoom) { zielZoom = z; ton.klick(); } if (S.zoom > 0) S.zoom = zielZoom; } else kamZoom(e.deltaY < 0 ? .88 : 1.14); }, { passive: true });
@@ -846,10 +866,9 @@ function kamera(dt, modus) {
 
 // ---------------------------------------------------------------- Karten
 $('blindWerkzeug').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.werkzeug = b.dataset.w; ton.klick(); } });
-function zeichneKarte(c, mitSpielern) {
-  const g = c.getContext('2d'), w = c.width, m = w / 2, s = (m - 8) / K.R, gross = w >= 400, mono = px => `700 ${Math.round(px)}px ui-monospace,Menlo,Consolas,monospace`;
-  const peilung = (x, z) => String(Math.round((Math.atan2(x, -z) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0') + '° ' + String(Math.round(Math.hypot(x, z))).padStart(3, '0') + 'M';
-  const etikett = (x, y, text, farbe) => { g.font = mono(w / 46); const tw = g.measureText(text).width + w / 50, th = w / 32; x = Math.max(4, Math.min(w - tw - 4, x)); y = Math.max(4, Math.min(w - th - 4, y)); g.fillStyle = 'rgba(8,10,12,.86)'; g.fillRect(x, y, tw, th); g.fillStyle = farbe; g.fillRect(x, y, 3, th); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, x + w / 100 + 3, y + th / 2 + 1); g.textAlign = 'center'; };
+/* Grundriss, Raster, Ringe, Gebiete und Beschriftung ändern sich selten: einmal in eine eigene Fläche zeichnen, danach nur noch kopieren. Beim Hineinzoomen wird direkt gezeichnet, damit die Linien scharf bleiben. */
+const karteFest = new Map();
+function zeichneFest(g, w) { const m = w / 2, s = (m - 8) / K.R, gross = w >= 400, mono = px => `700 ${Math.round(px)}px ui-monospace,Menlo,Consolas,monospace`;
   g.clearRect(0, 0, w, w); g.setLineDash([]);
   g.beginPath(); g.arc(m, m, m - 2, 0, 7); g.fillStyle = 'rgba(9,12,14,.88)'; g.fill();
   if (gross) { g.save(); g.beginPath(); g.arc(m, m, K.R * s, 0, 7); g.clip(); g.fillStyle = '#9fb3bd22'; for (let x = (m % 16); x < w; x += 16) for (let y = (m % 16); y < w; y += 16) g.fillRect(x, y, 1.5, 1.5); g.restore(); } // Punktraster wie auf einem Lagebildschirm
@@ -864,6 +883,13 @@ function zeichneKarte(c, mitSpielern) {
   g.fillStyle = '#ff5a3c'; g.fillRect(m - 5, m - 5, 10, 10); g.strokeStyle = '#ff5a3c'; g.lineWidth = 1.5; g.strokeRect(m - 9, m - 9, 18, 18);
   g.fillStyle = '#fff'; g.font = `800 ${Math.round(w / (gross ? 17 : 12))}px "Saira Condensed",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const rd = w / (gross ? 22 : 16); g.fillText('N', m, rd); g.fillText('S', m, w - rd); g.fillText(W('O', 'E'), w - rd, m); g.fillText('W', rd, m);
   if (gross) { g.font = mono(w / 40); g.fillStyle = '#b8c7cecc'; const rl = [K.R, ...K.GR, K.INNEN], n = rl.length - 1; for (let i = 0; i < n; i++) { const rm = (rl[i] + rl[i + 1]) / 2 * s; g.fillText('Z' + (i + 1), m + rm * .7071, m - rm * .7071); } g.fillStyle = '#ffd96a'; g.fillText(W('TURM', 'TOWER'), m, m + w / 26); }
+}
+function festeKarte(w) { const key = [w, K.R, K.GR, Z.sek, Z.sek2, Z.sek3, Z.sek4, opLauf(), Z.mo, sprache].join('|'); let e = karteFest.get(w); if (!e) { e = { c: document.createElement('canvas'), key: '' }; e.c.width = e.c.height = w; karteFest.set(w, e); if (karteFest.size > 4) { const alt = karteFest.keys().next().value; karteFest.get(alt).c.width = 1; karteFest.delete(alt); } } if (e.key !== key) { e.key = key; zeichneFest(e.c.getContext('2d'), w); } return e.c; }
+function zeichneKarte(c, mitSpielern, direkt) {
+  const g = c.getContext('2d'), w = c.width, m = w / 2, s = (m - 8) / K.R, gross = w >= 400, mono = px => `700 ${Math.round(px)}px ui-monospace,Menlo,Consolas,monospace`;
+  const peilung = (x, z) => String(Math.round((Math.atan2(x, -z) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0') + '° ' + String(Math.round(Math.hypot(x, z))).padStart(3, '0') + 'M';
+  const etikett = (x, y, text, farbe) => { g.font = mono(w / 46); const tw = g.measureText(text).width + w / 50, th = w / 32; x = Math.max(4, Math.min(w - tw - 4, x)); y = Math.max(4, Math.min(w - th - 4, y)); g.fillStyle = 'rgba(8,10,12,.86)'; g.fillRect(x, y, tw, th); g.fillStyle = farbe; g.fillRect(x, y, 3, th); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(text, x + w / 100 + 3, y + th / 2 + 1); g.textAlign = 'center'; };
+  if (direkt) zeichneFest(g, w); else { g.clearRect(0, 0, w, w); g.drawImage(festeKarte(w), 0, 0); } g.setLineDash([]);
   (Z.li || []).forEach((l, i) => { if (gross && S.lichtZug === i) return; const px = m + l[0] * s, pz = m + l[1] * s; g.beginPath(); g.moveTo(m, m); g.lineTo(px, pz); g.strokeStyle = '#fff3a055'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(px, pz, 19 * s, 0, 7); g.fillStyle = '#fff3a040'; g.fill(); g.strokeStyle = '#fff3a0'; g.lineWidth = 2; g.stroke(); if (gross) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = mono(w / 66); g.fillStyle = '#fffbe0'; g.fillText('SPOTLIGHT 0' + (i + 1) + (l[2] ? ' ▪' : ''), px, pz - w / 110); g.font = mono(w / 76); g.fillStyle = '#fff3a0cc'; g.fillText(peilung(l[0], l[1]), px, pz + w / 80); } }); // zwei Zeilen im Lichtkreis
   (Z.mi || []).forEach((mn, i) => { const px = m + mn[0] * s, pz = m + mn[1] * s, r = gross ? w / 90 : w / 60; g.fillStyle = '#0b0d0e'; g.strokeStyle = '#ffb300'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, pz - r * 1.5); g.lineTo(px + r * 1.5, pz); g.lineTo(px, pz + r * 1.5); g.lineTo(px - r * 1.5, pz); g.closePath(); g.fill(); g.stroke(); if (gross) { g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = mono(w / 70); g.fillStyle = '#ffb300'; g.fillText('MINE ' + String(i + 1).padStart(2, '0'), px + r * 2.2, pz - w / 130); g.font = mono(w / 82); g.fillStyle = '#ffb300bb'; g.fillText(peilung(mn[0], mn[1]), px + r * 2.2, pz + w / 110); g.textAlign = 'center'; } });
   g.textBaseline = 'alphabetic';
@@ -882,10 +908,10 @@ function zeichneKarte(c, mitSpielern) {
   });
 }
 function zeichneKompass() {
-  const c = $('kompass'); { /* auf großen Bildschirmen wird die Karte groß gezeigt: dann auch schärfer zeichnen */ const soll = innerWidth >= 1100 && innerHeight >= 640 ? 1400 : 840; if (c.width !== soll) c.width = c.height = soll; } const g = c.getContext('2d'), m = c.width / 2, kz = KZ();
+  const c = $('kompass'); { /* auf großen Bildschirmen wird die Karte groß gezeigt: dann auch schärfer zeichnen */ const soll = !TOUCH && innerWidth >= 1100 && innerHeight >= 640 ? 1400 : TOUCH ? Math.min(840, Math.max(420, Math.round((S.kompB || (S.kompB = c.clientWidth || 280)) * Math.min(3, dpr()) / 20) * 20)) : 840; if (c.width !== soll) c.width = c.height = soll; } const g = c.getContext('2d'), m = c.width / 2, kz = KZ();
   if (!Z || !(Z.phase === 'spawn' || Z.phase === 'bewegen')) { kz.z = 1; kz.x = kz.y = 0; } zeig($('kzKn'), !!Z && istSniper() && Z.phase === 'spawn' && opLauf()); if ($('kzKn')._z !== kz.z) { $('kzKn')._z = kz.z; $('kzKn').lastElementChild.textContent = kz.z > 1 ? '1:1 · ' + kz.z.toFixed(1) + '×' : '1:1'; }
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.width); g.save(); if (kz.z > 1) { const sk = (m - 8) / K.R; g.beginPath(); g.arc(m, m, m - 1, 0, 7); g.clip(); g.translate(m, m); g.scale(kz.z, kz.z); g.translate(-m - kz.x * sk, -m - kz.y * sk); }
-  zeichneKarte(c, false);
+  zeichneKarte(c, false, kz.z > 1);
   { const sk0 = (m - 8) / K.R, a = (S.zeit * 1.15) % 6.2832 - Math.PI / 2, R0 = K.R * sk0; g.save(); g.beginPath(); g.arc(m, m, R0, 0, 7); g.clip(); for (let i = 0; i < 26; i++) { const a0 = a - i * .034; g.beginPath(); g.moveTo(m, m); g.arc(m, m, R0, a0 - .036, a0); g.closePath(); g.fillStyle = `rgba(120,255,170,${(.17 * (1 - i / 26)).toFixed(3)})`; g.fill(); } g.beginPath(); g.moveTo(m, m); g.lineTo(m + Math.cos(a) * R0, m + Math.sin(a) * R0); g.strokeStyle = 'rgba(160,255,200,.85)'; g.lineWidth = 2; g.stroke(); g.restore(); } // Radarstrahl dreht im Uhrzeigersinn und zieht einen Schweif nach
   if (!nachtBlind()) S.lichtZug = null;
   if (S.lichtVor && nachtBlind() && (S.lichtZug != null || ((werkzeuge().includes(S.werkzeug) ? S.werkzeug : werkzeuge()[0]) === 'licht'))) { // der Lichtkreis folgt dem Zeiger, bis man klickt
@@ -931,7 +957,8 @@ function hud(modus) {
   let zonenInfo = '';
   if (sn && p === 'sniper' && !(opLauf() && Z.op.st)) { const zz = new Array(K.GR.length + 2).fill(0); for (const q of Z.sp) if (q.l && !q.zu && q.id !== Z.sniper && q.x != null) zz[zone(Math.hypot(q.x, q.z))]++; zonenInfo = '\n' + W('Aufklärung:', 'Recon:') + Array.from({ length: K.GR.length + 1 }, (_, i) => K.GR.length + 1 - i).filter(i => zz[i]).map(i => '\nZone ' + zNr(i) + ': ' + zz[i]).join(''); }
   if (!sn && lebt && (p === 'bewegen' || p === 'sniper')) { if (S.zeit - (S.tarnT || 0) > .3) { S.tarnT = S.zeit; S.tarn = deckung(welt, S.x, S.z, S.h === 2 ? 2 : 0) * (S.h === 2 ? .3 : 1); } zonenInfo = '\n' + W('Tarnung: ', 'Cover: ') + Math.round(Math.min(1, S.tarn) * 100) + ' %'; $('links').dataset.tarn = S.tarn > .7 ? 'gut' : S.tarn > .4 ? 'mittel' : 'schlecht'; } else $('links').dataset.tarn = '';
-  txt($('links'), (sn ? 'Sniper' : W('Schleicher', 'Sneaker')) + '\n' + W('Im Spiel: ', 'Alive: ') + n + '/' + leb.length + (lebt && !sn && p !== 'spawn' ? '\nZone ' + zNr(zone(Math.hypot(S.x, S.z))) : '') + (me ? '\n' + W('Punkte: ', 'Points: ') + me.pr : '') + zonenInfo);
+  if (handyHud()) { const z = zonenInfo.trim(); txt($('links'), sn ? n + '/' + leb.length + W(' im Spiel', ' alive') + (me ? ' · ' + me.pr + ' P' : '') + (z ? '\n' + z.replace(/\n/g, '  ').replace(/Zone /g, 'Z').replace('Aufklärung: ', 'Aufkl.') : '') : n + '/' + leb.length + W(' im Spiel', ' alive') + (me ? ' · ' + me.pr + ' P' : '') + (lebt && p !== 'spawn' ? '\nZone ' + zNr(zone(Math.hypot(S.x, S.z))) + (z ? ' · ' + z : '') : '')); }
+  else txt($('links'), (sn ? 'Sniper' : W('Schleicher', 'Sneaker')) + '\n' + W('Im Spiel: ', 'Alive: ') + n + '/' + leb.length + (lebt && !sn && p !== 'spawn' ? '\nZone ' + zNr(zone(Math.hypot(S.x, S.z))) : '') + (me ? '\n' + W('Punkte: ', 'Points: ') + me.pr : '') + zonenInfo);
   zeig($('karte'), !sn); if (!sn && S.zeit - (S.karteT || 0) > (TOUCH ? .12 : .045)) { S.karteT = S.zeit; zeichneKarte($('karte'), true); }
   const blind = sn && (p === 'spawn' || p === 'bewegen'); zeig($('blind'), blind);
   if (blind) {
@@ -954,32 +981,64 @@ function hud(modus) {
       else if (S.werkzeug === 'gebiet' && opLauf()) txt($('blindText'), W('Tipp auf die Karte: überwachter Bereich (orange). Tipp in einen gesetzten Bereich hebt ihn wieder auf. Wer dort in deinem Blick rennt oder schnell kriecht, wird dir markiert.', 'Tap the map for a watched area (orange). Tap inside a placed area to remove it. Anyone running or crawling fast there in your view gets marked.'));
       else if (S.werkzeug === 'licht') txt($('blindText'), W('Tipp auf die Karte: dorthin strahlt ein Scheinwerfer vom Turm (Lichtkreis mit etwa 19 m Radius). Einer je Runde, höchstens drei gleichzeitig, der älteste erlischt.', 'Tap the map: a spotlight from the tower lights that spot (a circle of about 19 m radius). One per round, three at most, the oldest goes out.')); }
     zeig($('blindWarn'), S.warn); txt($('blindWarn'), W('WARNUNG: Ein Schleicher ist in der letzten Zone! Du hast gleich nur 10 Sekunden.', 'WARNING: a sneaker is in the last zone! You will only get 10 seconds.'));
-    zeichneKompass();
+    { /* Radar: am Handy 20-, am PC 40-mal je Sekunde; beim Zoomen und Ziehen sofort */ const kz = KZ(), sig = kz.z + '|' + kz.x + '|' + kz.y + '|' + (S.lichtVor || '') + '|' + S.wahlW; if (S.zeit - (S.kompT || -9) > (TOUCH ? .05 : .025) || sig !== S.kompS || S.zeit < S.kompT) { S.kompT = S.zeit; S.kompS = sig; zeichneKompass(); } }
   }
   knoepfe();
 }
 
-let letzte = performance.now(), letzterPiep = 0, fpsN = 0, fpsT = 0, pxStufe = 0;
+let letzte = performance.now(), letzterPiep = 0;
 /* Einstellungen: ein Zahnrad im Hauptmenü bündelt Sprache, Grafik, Blick-Empfindlichkeit, Lautstärke und Leistungsanzeige */
-const nachAn = () => (speicher.get('st_nach') ?? '1') !== '0'; /* Nachbearbeitung am PC */
-const EINST = { maus: klemme(+(speicher.get('st_maus') || 1) || 1, .2, 3), laut: klemme(+(speicher.get('st_laut') ?? .8), 0, 1), aufl: ['auto', 'hoch', 'mittel', 'niedrig'].includes(speicher.get('st_aufl')) ? speicher.get('st_aufl') : 'auto' };
-/* Handy: keine wechselnde Auflösung mehr – fest das 1,25-Fache, die Bildrate holt die Szene selbst */ const auflFest = () => EINST.aufl === 'auto' ? (TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : 0) : EINST.aufl === 'hoch' ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.6 : 2) : EINST.aufl === 'mittel' ? Math.min(window.devicePixelRatio || 1, TOUCH ? 1.3 : 1) : .7;
+const nachAn = () => !TOUCH && Q.nach === '1'; /* Nachbearbeitung am PC */
+let Q = aktuell(TOUCH); /* gültige Werte aus Profil und Einzelwahl */
+const zahlAus = (k, a, lo, hi) => { const v = parseFloat(speicher.get(k)); return isFinite(v) ? klemme(v, lo, hi) : a; };
+const EINST = { maus: zahlAus('st_maus', 1, .2, 3), zoomE: zahlAus('st_zoomE', 1, .2, 3), laut: zahlAus('st_laut', .8, 0, 1), aufl: ['auto', 'hoch', 'mittel', 'niedrig'].includes(speicher.get('st_aufl')) ? speicher.get('st_aufl') : 'auto', dyn: speicher.get('st_dyn') !== '0', fps: +speicher.get('st_fps') === 30 ? 30 : 60, hudD: zahlAus('st_hudD', 1, .4, 1) };
+/* Auflösung: 'auto' regelt zwischen den Grenzen des Profils, alles andere ist fest. Nur hier wird sie gesetzt. */
+const dpr = () => window.devicePixelRatio || 1, auflFest = () => EINST.aufl === 'hoch' ? Math.min(dpr(), TOUCH ? 1.6 : 2) : EINST.aufl === 'mittel' ? Math.min(dpr(), TOUCH ? 1.3 : 1) : EINST.aufl === 'niedrig' ? .7 : EINST.dyn ? 0 : Math.min(dpr(), TOUCH ? 1.25 : Q.px[1]);
+const regler = baueRegler({ min: Math.min(Q.px[0], dpr()), max: Math.min(Q.px[1], dpr()) });
+function profilNeu() { Q = aktuell(TOUCH); regler.grenzen(Math.min(Q.px[0], dpr()), Math.min(Q.px[1], dpr())); if (G && G.pixel && !PERF.lauf) G.pixel(auflFest() || regler.px); uiMass(); }
+function aufloesungTick(ms) { if (PERF.lauf || S.kontextWeg) return; const f = auflFest(); if (f) { G.pixel(f); return; } if (Math.abs(G.renderer.getPixelRatio() - regler.px) > .01) G.pixel(regler.px); if (window.__keinAuto || S.schirm !== 'spiel' || !$('blind').hidden || EINST.fps === 30 || document.hidden) return; const n = regler.bild(ms); if (n != null) G.pixel(n);
+  /* Automatik: reicht selbst die kleinste Auflösung nicht, gilt ab der nächsten Karte das nächstkleinere Profil */
+  if (regler.am_ende >= 4 && (speicher.get('st_prof') || 'auto') === 'auto') { regler.am_ende = 0; const i = PROFILE.indexOf(profilName(TOUCH)); if (i > 1) { speicher.set('st_autoProf', PROFILE[i - 1]); const tex = Q.tex; profilNeu(); Q.tex = tex; } } }
 const einstBox = document.createElement('div'); einstBox.id = 'einstBox'; einstBox.hidden = true; document.body.appendChild(einstBox);
-function einstZeig() { const kn = (k, v, t, an) => `<button data-k="${k}" data-v="${v}" class="${an ? 'an' : ''}">${t}</button>`, zeile = (titel, inhalt, hilfe) => `<div class="ez"><span>${titel}${hilfe ? `<small>${hilfe}</small>` : ''}</span><div>${inhalt}</div></div>`;
+let einstMehr = false;
+const PROF_NAME = { auto: ['Automatisch', 'Automatic'], leistung: ['Leistung', 'Performance'], balance: ['Ausgewogen', 'Balanced'], qualitaet: ['Qualität', 'Quality'], ultra: ['Ultra', 'Ultra'] };
+/* Ultra nur, wenn die Grafik große Texturen kann und das Gerät nicht erkennbar wenig Speicher hat */
+const ultraOk = () => G.renderer.capabilities.maxTextureSize >= 8192 && !((navigator.deviceMemory || 8) < 4);
+function einstZeig() { const kn = (k, v, t, an) => `<button data-k="${k}" data-v="${v}" class="${an ? 'an' : ''}">${t}</button>`, zeile = (titel, inhalt, hilfe) => `<div class="ez"><span>${titel}${hilfe ? `<small>${hilfe}</small>` : ''}</span><div>${inhalt}</div></div>`, schieb = (k, a, b, st, v, t) => `<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${v}" aria-label="${k}"><b data-w="${k}">${t}</b>`;
+  const pw = speicher.get('st_prof') || 'auto', ja = W('An', 'On'), nein = W('Aus', 'Off'), alt = einstBox.querySelector('.karte'), oben = alt ? alt.scrollTop : 0, hg = hudG();
   einstBox.innerHTML = `<div class="karte"><h2>${W('EINSTELLUNGEN', 'SETTINGS')}</h2>` +
+    zeile(W('Grafikprofil', 'Graphics profile'), PROFILE.filter(p => p !== 'ultra' || ultraOk()).map(p => kn('prof', p, W(...PROF_NAME[p]), pw === p)).join(''), pw === 'auto' ? W('wählt selbst, zurzeit: ', 'chooses by itself, currently: ') + W(...PROF_NAME[profilName(TOUCH)]) : W('Texturen gelten ab der nächsten Karte', 'textures apply from the next map')) +
     zeile(W('Sprache', 'Language'), kn('spr', 'de', 'Deutsch', sprache === 'de') + kn('spr', 'en', 'English', sprache === 'en')) +
-    zeile(W('Auflösung', 'Resolution'), kn('aufl', 'auto', TOUCH ? W('Standard', 'Default') : W('Automatik', 'Auto'), EINST.aufl === 'auto') + kn('aufl', 'hoch', W('Hoch', 'High'), EINST.aufl === 'hoch') + kn('aufl', 'mittel', W('Mittel', 'Medium'), EINST.aufl === 'mittel') + kn('aufl', 'niedrig', W('Niedrig', 'Low'), EINST.aufl === 'niedrig'), W('Automatik hält 60 Bilder je Sekunde, wenn das Gerät es schafft', 'Auto holds 60 fps if the device can')) +
-    (TOUCH ? '' : zeile(W('Effekte', 'Effects'), kn('nach', '1', W('An', 'On'), nachAn()) + kn('nach', '0', W('Aus', 'Off'), !nachAn()), W('Umgebungsverdeckung, Bodendunst, Lichtstrahlen, Farbkorrektur', 'ambient occlusion, ground haze, light shafts, colour grading'))) +
-    zeile(W('Texturen', 'Textures'), kn('tex', '2', TOUCH ? '2K' : '4K', tex4k()) + kn('tex', '1', TOUCH ? '1K' : '2K', scharfAn() && !tex4k()) + kn('tex', '0', W('Sparsam', 'Light'), !scharfAn()), TOUCH ? W('Am Handy brauchen 1K und 2K viel Speicher. Nach einem Absturz stellt das Spiel auf Sparsam.', 'On phones 1K and 2K need a lot of memory. After a crash the game switches to Light.') : W('gilt ab der nächsten geladenen Karte', 'applies from the next map load')) +
-    zeile(W('Blick-Empfindlichkeit', 'Look sensitivity'), `<input type="range" data-k="maus" min="0.2" max="3" step="0.05" value="${EINST.maus}"><b id="eMausW">${EINST.maus.toFixed(2)}×</b>`, W('Maus und Finger', 'mouse and touch')) +
-    zeile(W('Lautstärke', 'Volume'), `<input type="range" data-k="laut" min="0" max="1" step="0.05" value="${EINST.laut}"><b id="eLautW">${Math.round(EINST.laut * 100)} %</b>`) +
-    zeile(W('Leistungsanzeige', 'Performance display'), kn('perf', '1', W('An', 'On'), PERF.an) + kn('perf', '0', W('Aus', 'Off'), !PERF.an), W('zeigt im Spiel Bilder je Sekunde und bietet eine Messung an', 'shows fps in a match and offers a test run')) +
-    `<div class="ez"><span>${W('Anzeige im Spiel (HUD)', 'In-game display (HUD)')}<small>${W('jedes Element verschieben und vergrößern oder verkleinern – geht während einer Partie', 'move and resize every element – works during a match')}</small></span><div><button data-k="hud" data-v="1">${W('HUD anpassen', 'Edit HUD')}</button><button data-k="hud" data-v="0">${W('Zurücksetzen', 'Reset')}</button></div></div>` +
-    `<div class="ez"><span>${W('Leistungstest', 'Performance test')}<small>${W('13 Sekunden, vier Auflösungen – am besten während einer Partie', '13 seconds, four resolutions – best during a match')}</small></span><div><button data-k="test" data-v="1">${W('Test starten', 'Run test')}</button></div></div>` +
-    `<button id="einstZu" class="voll">${W('Fertig', 'Done')}</button></div>`; einstBox.hidden = false; }
+    zeile(W('Blick', 'Look'), schieb('maus', .2, 3, .05, EINST.maus, EINST.maus.toFixed(2) + '×'), W('Empfindlichkeit, Maus und Finger', 'sensitivity, mouse and touch')) +
+    zeile(W('Zielen', 'Aiming'), schieb('zoomE', .2, 3, .05, EINST.zoomE, EINST.zoomE.toFixed(2) + '×'), W('Empfindlichkeit im Zielfernrohr', 'sensitivity while scoped')) +
+    zeile(W('Lautstärke', 'Volume'), schieb('laut', 0, 1, .05, EINST.laut, Math.round(EINST.laut * 100) + ' %')) +
+    zeile(W('HUD-Größe', 'HUD size'), schieb('hudG', .75, 1.1, .05, hg, Math.round(hg * 100) + ' %'), innerWidth > innerHeight ? W('für das Querformat', 'for landscape') : W('für das Hochformat', 'for portrait')) +
+    zeile(W('HUD-Deckkraft', 'HUD opacity'), schieb('hudD', .4, 1, .05, EINST.hudD, Math.round(EINST.hudD * 100) + ' %')) +
+    zeile(W('HUD anordnen', 'Arrange HUD'), `<button data-k="hud" data-v="1">${W('Anpassen', 'Edit')}</button><button data-k="hud" data-v="0">${W('Zurücksetzen', 'Reset')}</button>`, W('jedes Element einzeln, während einer Partie', 'every element, during a match')) +
+    `<details${einstMehr ? ' open' : ''}><summary>${W('Erweitert', 'Advanced')}</summary>` +
+    zeile(W('Auflösung', 'Resolution'), kn('aufl', 'auto', W('Profil', 'Profile'), EINST.aufl === 'auto') + kn('aufl', 'hoch', W('Hoch', 'High'), EINST.aufl === 'hoch') + kn('aufl', 'mittel', W('Mittel', 'Medium'), EINST.aufl === 'mittel') + kn('aufl', 'niedrig', W('Niedrig', 'Low'), EINST.aufl === 'niedrig')) +
+    zeile(W('Dynamische Auflösung', 'Dynamic resolution'), kn('dyn', '1', ja, EINST.dyn) + kn('dyn', '0', nein, !EINST.dyn), W('senkt sie nur, wenn es ruckelt; gilt bei „Profil“', 'lowers it only when it stutters; used with “Profile”')) +
+    zeile(W('Bilder je Sekunde', 'Frame rate'), kn('fps', '60', '60', EINST.fps !== 30) + kn('fps', '30', W('30 (Akku sparen)', '30 (save battery)'), EINST.fps === 30)) +
+    zeile(W('Texturen', 'Textures'), kn('tex', '0', W('Sparsam', 'Light'), Q.tex === '0') + kn('tex', '1', TOUCH ? '1K' : '2K', Q.tex === '1') + kn('tex', '2', TOUCH ? '2K' : '4K', Q.tex === '2'), W('ab der nächsten Karte', 'from the next map')) +
+    zeile(W('Schatten', 'Shadows'), kn('sch', '1024', W('Weich', 'Soft'), Q.sch === 1024) + kn('sch', '2048', W('Mittel', 'Medium'), Q.sch === 2048) + (TOUCH ? '' : kn('sch', '4096', W('Scharf', 'Sharp'), Q.sch === 4096)), W('ab der nächsten Karte', 'from the next map')) +
+    zeile(W('Detailweite', 'Detail distance'), schieb('nah', 20, TOUCH ? 60 : 120, 2, Q.nah, Q.nah + ' m'), W('bis dahin haben Bäume volle Kronen; ferne behalten ihre Silhouette', 'trees keep full crowns up to here; distant ones keep their outline')) +
+    (TOUCH ? '' : zeile(W('Nachbearbeitung', 'Post-processing'), kn('nach', '1', ja, nachAn()) + kn('nach', '0', nein, !nachAn()), W('Umgebungsverdeckung, Dunst, Lichtstrahlen, Kantenglättung', 'ambient occlusion, haze, light shafts, antialiasing'))) +
+    zeile(W('Leistungsanzeige', 'Performance display'), kn('perf', '1', ja, PERF.an) + kn('perf', '0', nein, !PERF.an)) +
+    zeile(W('Leistungstest', 'Performance test'), `<button data-k="test" data-v="1">${W('Starten', 'Run')}</button>`, W('am besten während einer Partie', 'best during a match')) +
+    zeile(W('Alles auf Empfehlung', 'Recommended settings'), `<button data-k="std" data-v="1">${W('Zurücksetzen', 'Reset')}</button>`, W('Grafik und Steuerung; HUD-Anordnung bleibt', 'graphics and controls; HUD layout stays')) +
+    `</details><button id="einstZu" class="voll">${W('Fertig', 'Done')}</button></div>`; einstBox.hidden = false; einstBox.querySelector('.karte').scrollTop = oben; einstBox.querySelector('details').addEventListener('toggle', e => { einstMehr = e.target.open; }); }
+const loesch = (...k) => { for (const n of k) try { localStorage.removeItem(n); } catch (e) { console.warn('Speicher', e); } };
 einstBox.addEventListener('click', e => { if (e.target === einstBox || e.target.id === 'einstZu') { einstBox.hidden = true; ton.klick(); return; } const b = e.target.closest('button[data-k]'); if (!b) return; const k = b.dataset.k, v = b.dataset.v; ton.klick();
-  if (k === 'spr') { sprache = v; speicher.set('st_sprache', sprache); texte(); } else if (k === 'aufl') { EINST.aufl = v; speicher.set('st_aufl', v); } else if (k === 'tex') { speicher.set('st_scharf', v); texte(); } else if (k === 'nach') { speicher.set('st_nach', v); } else if (k === 'perf') { PERF.an = v === '1'; speicher.set('st_perf', v); texte(); } else if (k === 'test') { einstBox.hidden = true; perfStart(); return; } else if (k === 'hud') { if (v === '0') { hudDaten = {}; speicher.set(hudKey(), '{}'); hudAnwenden(); hinweisLobby(W('HUD zurückgesetzt.', 'HUD reset.')); } else { einstBox.hidden = true; S.hudWunsch = true; if (S.schirm === 'spiel') hudStart(); else hinweisLobby(W('Starte eine Partie: Dann öffnet sich „HUD anpassen“ von selbst.', 'Start a match: “Edit HUD” then opens by itself.')); return; } } einstZeig(); });
-einstBox.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k; if (k === 'maus') { EINST.maus = klemme(+e.target.value || 1, .2, 3); speicher.set('st_maus', String(EINST.maus)); einstBox.querySelector('#eMausW').textContent = EINST.maus.toFixed(2) + '×'; } else if (k === 'laut') { EINST.laut = klemme(+e.target.value, 0, 1); speicher.set('st_laut', String(EINST.laut)); if (ton.laut) ton.laut(EINST.laut); einstBox.querySelector('#eLautW').textContent = Math.round(EINST.laut * 100) + ' %'; } });
+  if (k === 'spr') { sprache = v; speicher.set('st_sprache', sprache); texte(); }
+  else if (k === 'prof') { speicher.set('st_prof', v); loesch('st_scharf', 'st_nach', 'st_sch', 'st_nah', 'st_aufl', 'st_autoProf'); EINST.aufl = 'auto'; profilNeu(); texte(); } /* Profil gewählt: Einzelwerte folgen ihm wieder */
+  else if (k === 'aufl') { EINST.aufl = v; speicher.set('st_aufl', v); profilNeu(); } else if (k === 'dyn') { EINST.dyn = v === '1'; speicher.set('st_dyn', v); profilNeu(); } else if (k === 'fps') { EINST.fps = +v; speicher.set('st_fps', v); regler.neu(); }
+  else if (k === 'tex') { speicher.set('st_scharf', v); profilNeu(); texte(); } else if (k === 'nach') { speicher.set('st_nach', v); profilNeu(); } else if (k === 'sch') { speicher.set('st_sch', v); profilNeu(); }
+  else if (k === 'perf') { PERF.an = v === '1'; speicher.set('st_perf', v); texte(); } else if (k === 'test') { einstBox.hidden = true; perfStart(); return; }
+  else if (k === 'std') { loesch('st_prof', 'st_autoProf', 'st_scharf', 'st_nach', 'st_sch', 'st_nah', 'st_aufl', 'st_dyn', 'st_fps', 'st_maus', 'st_zoomE', 'st_hudD', 'st_hudg_q', 'st_hudg_h'); Object.assign(EINST, { maus: 1, zoomE: 1, aufl: 'auto', dyn: true, fps: 60, hudD: 1 }); profilNeu(); texte(); }
+  else if (k === 'hud') { if (v === '0') { hudDaten = {}; speicher.set(hudKey(), '{}'); loesch('st_hudg_q', 'st_hudg_h'); uiMass(); hudAnwenden(); hinweisLobby(W('HUD zurückgesetzt.', 'HUD reset.')); } else { einstBox.hidden = true; S.hudWunsch = true; if (S.schirm === 'spiel') hudStart(); else hinweisLobby(W('Starte eine Partie: Dann öffnet sich „HUD anpassen“ von selbst.', 'Start a match: “Edit HUD” then opens by itself.')); return; } } einstZeig(); });
+einstBox.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k, v = +e.target.value; if (!k || !isFinite(v)) return; const w = einstBox.querySelector(`[data-w="${k}"]`); let t = v.toFixed(2) + '×';
+  if (k === 'maus' || k === 'zoomE') { EINST[k] = klemme(v, .2, 3); speicher.set('st_' + k, String(v)); } else if (k === 'laut') { EINST.laut = klemme(v, 0, 1); speicher.set('st_laut', String(v)); ton.laut(v); t = Math.round(v * 100) + ' %'; }
+  else if (k === 'hudG') { speicher.set(hudGKey(), String(v)); uiMass(); t = Math.round(v * 100) + ' %'; } else if (k === 'hudD') { EINST.hudD = v; speicher.set('st_hudD', String(v)); uiMass(); t = Math.round(v * 100) + ' %'; } else if (k === 'nah') { speicher.set('st_nah', String(v)); profilNeu(); t = v + ' m'; } if (w) w.textContent = t; });
 /* Leistungsmessung: Anzeige im Spiel (Bilder je Sekunde, Zeit je Bild, Rechenzeit, Auflösung, Dreiecke) und ein Messlauf über vier Auflösungen, dessen Ergebnis sich kopieren lässt */
 const PERF = { an: speicher.get('st_perf') !== '0', n: 0, t: 0, cpu: 0, max: 0, lauf: null, cpuVor: 0 };
 const perfEl = document.createElement('div'); perfEl.id = 'perf'; perfEl.hidden = true; document.body.appendChild(perfEl);
@@ -1008,19 +1067,18 @@ function perfTick(pf0, msRoh) {
   const zeigen = PERF.an && (S.schirm === 'spiel' || !!PERF.lauf); if (perfEl.hidden === zeigen) perfEl.hidden = !zeigen; if (!PERF.an && !PERF.lauf) return;
   const ms = Math.min(1000, Math.max(0, msRoh)), cpu = PERF.cpuVor; PERF.cpuVor = 0; PERF.n++; PERF.t += ms; PERF.cpu += cpu; if (ms > PERF.max) PERF.max = ms;
   const L = PERF.lauf; if (L) { L.t += ms / 1000; if (L.t > 0) { L.ms.push(ms); L.cpu += cpu; } if (L.t >= L.dauer) perfWeiter(); }
-  if (PERF.t >= 500) { const inf = G.renderer.info.render, L2 = PERF.lauf, fps = Math.round(PERF.n * 1000 / PERF.t), deckel = !!(G.aufloesung && G.aufloesung.deckel);
+  if (PERF.t >= 500) { const inf = G.renderer.info.render, L2 = PERF.lauf, fps = Math.round(PERF.n * 1000 / PERF.t), deckel = regler.deckel && !auflFest();
     const h = `<b class="${fps >= 55 ? 'gut' : fps >= 40 ? 'mit' : 'rot'}">${fps} FPS</b> ${(PERF.t / PERF.n).toFixed(1)} ms` + (PERF.auf || L2 ? `<br>max ${PERF.max.toFixed(0)} · ${W('Rechnen', 'CPU')} ${(PERF.cpu / PERF.n).toFixed(1)} ms<br>×${G.renderer.getPixelRatio().toFixed(2)} · ${Math.round(inf.triangles / 1000)}k · ${inf.calls} ${W('Aufrufe', 'calls')}` + (deckel ? `<br><i>${W('Gerät begrenzt auf 30 (Stromsparmodus?)', 'device capped at 30 (low power mode?)')}</i>` : '') + '<br>' + (L2 ? `<i>${W('Messung', 'test')} ${L2.i + 1}/${L2.st.length}: ${L2.st[Math.min(L2.i, L2.st.length - 1)][0]}</i>` : `<button>${W('Messung (13 s)', 'Test (13 s)')}</button>`) : '');
     if (perfEl._h !== h) { perfEl._h = h; perfEl.innerHTML = h; }
     { const k = $('karte'), r = k && !k.hidden && S.schirm === 'spiel' ? k.getBoundingClientRect() : null, top = r && r.width > 0 && r.right > innerWidth - 40 ? Math.round(r.bottom + 6) + 'px' : ''; if (perfEl.style.top !== top) perfEl.style.top = top; }
     PERF.n = 0; PERF.t = 0; PERF.cpu = 0; PERF.max = 0; }
 }
 function bild(jetzt) {
-  requestAnimationFrame(bild); const pf0 = performance.now(); if (!istHost) K.FERN = Z && Z.fern && Z.phase !== 'lobby' ? Z.fern : null;
+  requestAnimationFrame(bild); { /* Menüs und Lobby brauchen keine 60 Bilder: halbe Rechenlast, weniger Wärme. Spielregeln und Netz laufen im eigenen Takt weiter. */ const g = PERF.lauf || window.__keinAuto ? 60 : S.schirm === 'spiel' ? EINST.fps : S.schirm === 'laden' ? 60 : 30; if (g === 30 && jetzt - (bild.vor || 0) < 30) return; } if (S.kontextWeg) { letzte = bild.vor = jetzt; return; } const pf0 = performance.now(); if (!istHost) K.FERN = Z && Z.fern && Z.phase !== 'lobby' ? Z.fern : null;
   const dt = Math.min(.1, (jetzt - letzte) / 1000); letzte = jetzt; S.zeit += dt;
   if (G.setzeSektor) G.setzeSektor.sperr = opLauf(); spHud();
-  { const af = auflFest(); if (af && !PERF.lauf && Math.abs(G.renderer.getPixelRatio() - af) > .01) G.pixel(af); }
   if (S.hudWunsch && S.schirm === 'spiel' && Z && (Z.phase === 'sniper' || Z.phase === 'bewegen') && !hudEdit.an) { S.hudWunsch = false; hudStart(); } if (hudEdit.an && S.schirm !== 'spiel') hudEnde(); if (hudEdit.an && !hudEdit.zug && S.zeit - (hudEdit.t || 0) > 1.2) { hudEdit.t = S.zeit; hudZeichne(); } /* Elemente kommen und gehen: Rahmen regelmäßig neu setzen */
-  if (G.aufloesung && !(PERF.lauf && PERF.lauf.fest) && !auflFest()) G.aufloesung((jetzt - (bild.vor || jetzt)) / 1000); perfTick(pf0, jetzt - (bild.vor || jetzt)); bild.vor = jetzt;
+  aufloesungTick(jetzt - (bild.vor || jetzt)); perfTick(pf0, jetzt - (bild.vor || jetzt)); bild.vor = jetzt;
   const pad = gamepad(dt), modus = kamModus();
   if (S.hinweisT > 0) { S.hinweisT -= dt; if (S.hinweisT <= 0) zeig($('hinweis'), false); }
   let flare = 0;
@@ -1100,15 +1158,13 @@ function bild(jetzt) {
   { const me = meinSp(); if (modus === 'schleicher' && Z && me && me.l && !opLauf() && (Z.phase === 'bewegen' || Z.phase === 'sniper')) { const r = Math.hypot(S.x, S.z); G.setzeMauer(Z.phase === 'bewegen' ? minRadius(Z.runde, me.zs) : zonenInnen(zone(r)), Z.sr > 0 ? Z.sr : Z.sn2 || 0, S.x, S.z); } else G.setzeMauer(0, 0, 0, 0); } // Zonengrenze als durchscheinende Wand, sobald man ihr nahe kommt
   G.turmSichtbar(true);
   { const zpA = !!(Z && Z.sx && Z.sx.zp); /* Auftrag Zielperson: keine Zonenringe über dem Flugplatz */ G.ueber.visible = !zpA && (ueber || modus === 'sniper' || frei); G.zonenAnsicht(!zpA && (ueber || frei), modus === 'sniper' ? 0 : frei ? .45 : .9, ueber ? .9 : frei ? .85 : 0, modus === 'sniper' && !zpA ? .55 : 0); } turmMarkeTick(modus); G.nebel(ueber || frei, ueber && S.schirm === 'spiel'); if (K.FERN && modus === 'sniper' && G.szene.fog) { G.szene.fog.near = Math.max(G.szene.fog.near, 650); G.szene.fog.far = Math.max(G.szene.fog.far, 1900); if (G._n.schuetze) G._n.schuetze.visible = false; G.ueber.visible = false; } /* auch die großen Himmelsrichtungen und Zonenringe am Boden bleiben aus der Ferne weg */
-  // Auflösung senken, wenn das Gerät nicht mitkommt (die Vegetation bleibt bei allen gleich)
-  fpsN++; fpsT += dt; if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (fps < 26 && pxStufe < 2 && !window.__keinAuto && !auflFest() && !PERF.lauf) { pxStufe++; G.pixel(Math.min(window.devicePixelRatio || 1, [2, 1, .7][pxStufe])); } }
-  sektorGanz(G.szene, !!(S.sekA && S.sekA.ganz), TOUCH && modus === 'ueber'); kamera(dt, modus); { /* am Boden reicht der Blick im Wald nicht weit: ferne Zellen weglassen (Handy 130 m, PC 240 m), bei Dunst noch weniger */ const boden = modus === 'schleicher' || modus === 'frei', kp = G.kamera.position, fw = G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 400; sektorWeite(G.szene, kp.x, kp.z, boden ? Math.min(TOUCH ? 105 : 200, fw) : 0, TOUCH ? 40 : 75); if (G.schattenFokus) G.schattenFokus(S.x, S.z, modus === 'schleicher'); if (G._n.turmSchnitt) G._n.turmSchnitt.value.x = modus === 'sniper' ? 1 : 0; /* Ferne: halbe Kronen; Übersicht am Handy: dazu ohne Kleinkram */ sektorDetail(G.szene, kp.x, kp.z, modus === 'ueber' ? (opG.anflug && opG.anflug() ? (TOUCH ? 45 : 0) /* Anflug am Handy: nur nahe Pflanzen voll, sonst waren es 2,7 Mio. Dreiecke */ : TOUCH ? -1 : 0) : boden ? (TOUCH ? 36 : 85) : modus === 'sniper' && TOUCH && !K.FERN ? 70 : K.FERN && modus === 'sniper' ? -1 : 0, TOUCH ? 0 : 34); if (G.halmFokus) G.halmFokus(modus === 'schleicher' ? S.x : null, S.z); } { let hl = 0; if (opLauf() && opG.helis) { const kp = G.kamera.position; for (const h of opG.helis()) hl = Math.max(hl, klemme(1.15 - Math.hypot(h[0] - kp.x, h[1] - kp.y, h[2] - kp.z) / 240, 0, 1)); } if (ton.heli) ton.heli(S.schirm === 'spiel' ? hl * hl * .55 : 0); } visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
-  { const nbS = nachAn() && !TOUCH; if (S.pfS !== G.szene || S.pfW !== welt) { if (S.pf) S.pf.weg(); S.pfS = G.szene; S.pfW = welt; S.pf = welt ? bauePfuetzen(G, welt, aktKarte, TOUCH) : null; }
+  sektorGanz(G.szene, !!(S.sekA && S.sekA.ganz), TOUCH && modus === 'ueber'); kamera(dt, modus); { /* am Boden reicht der Blick im Wald nicht weit: ferne Zellen weglassen (Handy 130 m, PC 240 m), bei Dunst noch weniger */ const boden = modus === 'schleicher' || modus === 'frei', kp = G.kamera.position, fw = G.szene.fog && G.szene.fog.far ? G.szene.fog.far : 400; sektorWeite(G.szene, kp.x, kp.z, boden ? Math.min(TOUCH ? 105 : 200, fw) : 0, TOUCH ? 40 : 75); if (G.schattenFokus) G.schattenFokus(S.x, S.z, modus === 'schleicher'); if (G._n.turmSchnitt) G._n.turmSchnitt.value.x = modus === 'sniper' ? 1 : 0; /* Ferne: halbe Kronen; Übersicht am Handy: dazu ohne Kleinkram */ /* Umkreis voller Kronen aus dem Profil */ sektorDetail(G.szene, kp.x, kp.z, modus === 'ueber' ? (opG.anflug && opG.anflug() ? (TOUCH ? 45 : 0) /* Anflug am Handy: nur nahe Pflanzen voll, sonst waren es 2,7 Mio. Dreiecke */ : TOUCH ? -1 : 0) : boden ? Q.nah : modus === 'sniper' && TOUCH && !K.FERN ? 70 : K.FERN && modus === 'sniper' ? -1 : 0, TOUCH ? 0 : 34); if (G.halmFokus) G.halmFokus(modus === 'schleicher' ? S.x : null, S.z); } { let hl = 0; if (opLauf() && opG.helis) { const kp = G.kamera.position; for (const h of opG.helis()) hl = Math.max(hl, klemme(1.15 - Math.hypot(h[0] - kp.x, h[1] - kp.y, h[2] - kp.z) / 240, 0, 1)); } if (ton.heli) ton.heli(S.schirm === 'spiel' ? hl * hl * .55 : 0); } visierTick(modus); steinTick(dt); umgebung(dt); if (film) { filmTick(film.fest ? 0 : dt); if (gewehr) gewehr.visible = false; } G.tickEffekte(dt); schallTick(dt); minenZeigen();
+  { const nbS = nachAn(); if (S.pfS !== G.szene || S.pfW !== welt) { if (S.pf) S.pf.weg(); S.pfS = G.szene; S.pfW = welt; S.pf = welt ? bauePfuetzen(G, welt, aktKarte, TOUCH) : null; }
     if (nbS) { G.renderer.info.autoReset = false; G.renderer.info.reset(); } else G.renderer.info.autoReset = true;
     if (S.pf) S.pf.vor(G.kamera, { nass: Z && Z.phase !== 'lobby' ? Z.na || 0 : 0, regen: Z && (Z.we === 'regen' || Z.we === 'gewitter'), spiegel: nbS && modus !== 'ueber', aus: modus === 'ueber' || S.schirm !== 'spiel' });
     verdeckerBild(G.szene, G.kamera); const bt = G.szene.userData.bauten; if (bt) { if (modus !== 'ueber') hausNah(G.szene, G.kamera, G.renderer); let hn = 1e9; if (TOUCH) for (const b of bt) hn = Math.min(hn, G.kamera.position.distanceTo(b[0].position)); const ht = TOUCH && hausTafeln(G.szene, modus === 'ueber' && hn * Math.tan(G.kamera.fov * Math.PI / 360) / .5 / (G.kamera.zoom || 1) > 420); for (const b of bt) { b[0].visible = !ht && !verdeckt(G.szene, G.kamera, b[1], b[0].position.y + 3, b[2], b[3], b[4]); } } }
   sektorPacken(G.szene, G.kamera, G.renderer); if (S.pf) S.pf.spiegel(G.renderer);
-  if ($('blind').hidden) { const nbAn = nachAn() && !TOUCH; if (nbAn && (!S.nb || S.nbG !== G.renderer)) { if (S.nb) S.nb.weg(); S.nb = baueNachbild(G); S.nbG = G.renderer; } S.nbWelt = G; if (!nbAn && S.nb) { S.nb.weg(); S.nb = null; }
+  if ($('blind').hidden) { const nbAn = nachAn(); if (nbAn && (!S.nb || S.nbG !== G.renderer)) { if (S.nb) S.nb.weg(); S.nb = baueNachbild(G); S.nbG = G.renderer; } S.nbWelt = G; if (!nbAn && S.nb) { S.nb.weg(); S.nb = null; }
     if (nbAn) S.nb.zeichne(G.szene, G.kamera, { G, boden: hoehe(G.kamera.position.x, G.kamera.position.z), dichte: ({ nebel: .035, regen: .014, gewitter: .014, sturm: .01, schneefall: .011, schneesturm: .02 }[Z && Z.we] || .0065) * (modus === 'ueber' ? .25 : modus === 'sniper' ? .5 : 1) * (Z && Z.tz === 'daemmerung' ? 1.8 : 1) }); else G.renderer.render(G.szene, G.kamera);
     /* Zellen oder ganze Gruppen? Durchs Zielfernrohr immer Zellen, in der Übersicht immer ganz; am Boden wird alle drei Sekunden für ein Bild die andere Art probiert und die billigere behalten (ein Zeichenaufruf zählt wie 2000 Dreiecke). */
     const inf = G.renderer.info.render, kosten = inf.calls * 2000 + inf.triangles, a = S.sekA || (S.sekA = { t: 0, st: 0, ganz: false, k0: 0 });
@@ -1121,10 +1177,19 @@ function bild(jetzt) {
 
 // ---------------------------------------------------------------- Start
 $('name').value = speicher.get('st_name') || ''; $('code').value = (param.get('r') || '').toUpperCase(); $('code').oninput = () => texte();
-const scharfAn = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH : v === '1' || v === '2'; }, tex4k = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH && (navigator.deviceMemory || 8) >= 8 : v === '2'; };
-$('scharf').onclick = () => { speicher.set('st_scharf', scharfAn() ? '0' : '1'); texte(); ton.klick(); hinweisLobby(W('Texturen: gilt ab der nächsten geladenen Karte.', 'Textures: applies from the next map load.')); };
-/* Oberfläche an die Bildschirmgröße anpassen: ab etwa Full HD wächst alles mit, Tablets bekommen etwas mehr als Handys */
-function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min(w, h) >= 700 ? klemme(Math.min(w / 900, h / 700), 1, 1.6) : 1) : klemme(Math.min(w / 1500, h / 820), 1, 2.4); document.documentElement.style.setProperty('--z', z.toFixed(3)); S.uiZ = z; }
+const scharfAn = () => Q.tex !== '0', tex4k = () => Q.tex === '2';
+$('scharf').onclick = () => { speicher.set('st_scharf', scharfAn() ? '0' : '1'); profilNeu(); texte(); ton.klick(); hinweisLobby(W('Texturen: gilt ab der nächsten geladenen Karte.', 'Textures: applies from the next map load.')); };
+/* Oberfläche an den Bildschirm anpassen, an EINER Stelle:
+   --z  Menüs: wächst ab etwa Full HD mit; auf Handys richtet sie sich nach der Höhe bzw. Breite
+   --h  Anzeigen im Spiel: auf Handys kleiner, mal der Größe aus den Einstellungen (je Ausrichtung gespeichert)
+   --k  Kantenlänge der Minikarte
+   Handy oder PC entscheidet die Bedienung (Finger), nicht die Breite: ein iPhone Pro Max ist quer über 900 Punkte breit. */
+const hudGKey = () => 'st_hudg_' + (innerWidth > innerHeight ? 'q' : 'h'), hudG = () => zahlAus(hudGKey(), 1, .75, 1.1);
+function uiMass() { const w = innerWidth, h = innerHeight, kurz = Math.min(w, h), lang = Math.max(w, h), tablet = TOUCH && kurz >= 600, st = document.documentElement.style; let z, hz, k;
+  if (!TOUCH) { z = klemme(Math.min(w / 1500, h / 820), 1, 2.4); hz = z; k = klemme(.17 * w, 150, 236) * z; }
+  else if (tablet) { z = klemme(Math.min(kurz / 700, lang / 900), 1, 1.6); hz = z; k = klemme(kurz * .165, 110, 135) * Math.min(1.25, z); }
+  else { z = w > h ? klemme(h / 470, .74, .9) : klemme(w / 470, .8, .92); hz = klemme(.8 + (kurz - 375) / 65 * .08, .78, .9); k = klemme(76 + (kurz - 360) * .25, 76, 96); }
+  const g = hudG(); hz *= g; k *= g; st.setProperty('--z', z.toFixed(3)); st.setProperty('--h', hz.toFixed(3)); st.setProperty('--k', Math.round(k) + 'px'); st.setProperty('--hd', String(EINST.hudD)); document.body.classList.toggle('handy', TOUCH && !tablet); document.body.classList.toggle('tablet', tablet); document.body.classList.toggle('quer', w > h); S.uiZ = hz; S.menZ = z; if (typeof hudNeu === 'function') hudNeu(); }
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
@@ -1168,7 +1233,7 @@ function neuZeig() { const de = sprache === 'de';
   $('neuBox').innerHTML = `<div class="karte"><h2>${W('WAS IST NEU', "WHAT'S NEW")}</h2><div class="liste">${NEUES.map(n => `<section><h3><b>V${n[0]}</b> ${esc(de ? n[1] : n[2])}</h3><ul>${(de ? n[3] : n[4]).map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`).join('')}</div><button id="neuZu" class="voll">${W('Schließen', 'Close')}</button></div>`;
   zeig($('neuBox'), true); speicher.set('st_neu', NEUES[0][0]); $('neuKn').classList.remove('frisch'); }
 $('neuKn').onclick = () => { ton.klick(); neuZeig(); };
-$('karte').addEventListener('pointerdown', e => { if (opLauf() && S.schirm === 'spiel' && opui.tabUm && !hudEdit.an) { e.preventDefault(); e.stopPropagation(); opui.tabUm(); } }); /* Tipp auf die Minikarte öffnet das Tablet */
+$('karte').addEventListener('pointerdown', e => { if (S.schirm !== 'spiel' || hudEdit.an) return; if (opLauf() && opui.tabUm) { e.preventDefault(); e.stopPropagation(); opui.tabUm(); } else if (handyHud()) { e.preventDefault(); e.stopPropagation(); const k = $('karte'), an = k.classList.toggle('nahKarte'); clearTimeout(k._zu); if (an) k._zu = setTimeout(() => k.classList.remove('nahKarte'), 5000); } }); /* Tipp auf die Minikarte öffnet das Tablet */
 /* HUD anpassen: Jedes Element der Spielanzeige lässt sich verschieben und in der Größe ändern. Beim Ziehen rastet es an der Bildschirmmitte, an den Rändern und an den Kanten der anderen Elemente ein. Gespeichert je Gerät und Ausrichtung. */
 const HUD_IDS = ['links', 'oben', 'karte', 'spMenu', 'knoepfe', 'opPanel', 'opAbz', 'opAktion', 'opLeiste', 'opFunk', 'opTrupp', 'spHud', 'perf', 'hinweis', 'banner', 'unten', 'stick', 'turmMarke'];
 /* Namen für den HUD-Editor; Felder, die nur zeitweise erscheinen (Hinweis, Meldung, Aktion …), werden dort mit einem Platzhalter eingeblendet */
@@ -1179,21 +1244,25 @@ const hudZoom = el => { let z = 1; for (let e = el; e && e !== document.document
 const hudAlle = () => { const l = HUD_IDS.slice(); for (const g of HUD_GRUPPEN) { const e = $(g); if (e && !e.hidden) for (const b of e.querySelectorAll('button[data-a]')) l.push(g + '/' + b.dataset.a); } for (const k in hudDaten) if (k.includes('/') && !l.includes(k)) l.push(k); return l; };
 /* Nichts im HUD darf sich überdecken. Alle 0,3 s werden die Felder gemessen und in Spalten geordnet: links Status → Trupp → Aufgaben,
    rechts Radar → Leistung/Menü → Funk; unten bleibt der Hinweis über den Knöpfen. Was man im HUD-Editor selbst verschoben hat, bleibt, wo es ist. */
-const ORD_U = [['opAbz', ['links']], ['opPanel', ['links', 'opAbz']], ['spMenu', ['karte']], ['perf', ['karte']], ['opFunk', ['karte', 'perf', 'spMenu']], ['spHud', ['links']], ['hinweis', ['oben', 'links', 'opAbz', 'opPanel']]], ORD_O = [['opAktion', ['opLeiste', 'knoepfe']]];
+const ORD_U = [['opAbz', ['links', 'oben']], ['opPanel', ['links', 'oben', 'opAbz']], ['spMenu', ['karte']], ['perf', ['karte']], ['opFunk', ['karte', 'perf', 'spMenu']], ['spHud', ['links']], ['hinweis', ['oben', 'links', 'opAbz', 'opPanel']]], ORD_O = [['opAktion', ['opLeiste', 'knoepfe']]];
 function hudOrdnen() {
-  const im = S.schirm === 'spiel' && !film; document.body.classList.toggle('imSpiel', im); const kn = $('spMenu'); if (kn) kn.hidden = !im;
-  const R = id => { const e = $(id); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 ? r : null; };
-  const yVon = e => { const t = (e.style.translate || '').split(' '); return parseFloat(t[1]) || 0; }, zVon = e => (parseFloat(getComputedStyle(e).zoom) || 1);
-  const setze = (e, y) => { y = Math.round(y); if (Math.abs(yVon(e) - y) < 1) return; e.style.translate = y ? '0px ' + y + 'px' : ''; };
-  if (hudEdit.an) return;
-  for (const [id, refs] of ORD_U) { const e = $(id); if (!e || hudDaten[id]) continue; if (!im) { if (e.style.translate) e.style.translate = ''; continue; } const r = R(id); if (!r) continue; const z = zVon(e), y0 = yVon(e), top0 = r.top - y0 * z; let grenze = -1e9;
-    for (const q of refs) { const b = R(q); if (b && r.left < b.right - 2 && r.right > b.left + 2) grenze = Math.max(grenze, b.bottom + 5); } setze(e, Math.max(0, grenze - top0) / z); }
-  for (const [id, refs] of ORD_O) { const e = $(id); if (!e || hudDaten[id]) continue; if (!im) { if (e.style.translate) e.style.translate = ''; continue; } const r = R(id); if (!r) continue; const z = zVon(e), y0 = yVon(e);
-    const bot0 = r.bottom - y0 * z; let grenze = 1e9; for (const q of refs) { const b = R(q); if (b && r.left < b.right - 2 && r.right > b.left + 2 && b.top > innerHeight * .45) grenze = Math.min(grenze, b.top - 6); } setze(e, Math.min(0, grenze - bot0) / z); }
-  /* Sprechblasen der Kameraden weichen den Feldern aus: opui fragt diese Liste ab */
-  window.__hudR = im ? ['links', 'oben', 'karte', 'opPanel', 'opAbz', 'opFunk', 'perf', 'knoepfe', 'opLeiste', 'opAktion', 'banner'].map(R).filter(Boolean).map(r => [r.left, r.top, r.right, r.bottom]) : [];
+  const im = S.schirm === 'spiel' && !film; document.body.classList.toggle('imSpiel', im); const kn = $('spMenu'); if (kn) kn.hidden = !im; if (hudEdit.an) return;
+  /* 1. alles lesen (eine einzige Layoutberechnung) */
+  const RC = new Map(), ZM = new Map(), YM = new Map(), lies = id => { if (RC.has(id)) return RC.get(id); const e = $(id); let r = null; if (e && !e.hidden) { const q = e.getBoundingClientRect(); if (q.width > 2 && q.height > 2) r = { left: q.left, top: q.top, right: q.right, bottom: q.bottom }; } RC.set(id, r); return r; };
+  const yVon = e => { const t = (e.style.translate || '').split(' '); return parseFloat(t[1]) || 0; };
+  if (im) for (const [id, refs] of [...ORD_U, ...ORD_O]) { lies(id); refs.forEach(lies); const e = $(id); if (e) { ZM.set(id, parseFloat(getComputedStyle(e).zoom) || 1); YM.set(id, yVon(e)); } } const frei = im ? ['links', 'oben', 'karte', 'opPanel', 'opAbz', 'opFunk', 'perf', 'knoepfe', 'opLeiste', 'opAktion', 'banner'] : []; frei.forEach(lies);
+  /* 2. rechnen: verschobene Felder gelten für die folgenden schon an neuer Stelle. 3. schreiben */
+  const neu = new Map(), rueck = (id, y) => { const r = RC.get(id), d = (y - YM.get(id)) * ZM.get(id); if (r) { r.top += d; r.bottom += d; } neu.set(id, y); };
+  for (const [id, refs] of ORD_U) { const e = $(id); if (!e || hudDaten[id]) continue; if (!im) { neu.set(id, 0); continue; } const r = RC.get(id); if (!r) continue; const z = ZM.get(id), top0 = r.top - YM.get(id) * z; let grenze = -1e9;
+    for (const q of refs) { const b = RC.get(q); if (b && r.left < b.right - 2 && r.right > b.left + 2) grenze = Math.max(grenze, b.bottom + 5); } rueck(id, Math.round(Math.max(0, grenze - top0) / z)); }
+  for (const [id, refs] of ORD_O) { const e = $(id); if (!e || hudDaten[id]) continue; if (!im) { neu.set(id, 0); continue; } const r = RC.get(id); if (!r) continue; const z = ZM.get(id), bot0 = r.bottom - YM.get(id) * z; let grenze = 1e9;
+    for (const q of refs) { const b = RC.get(q); if (b && r.left < b.right - 2 && r.right > b.left + 2 && b.top > innerHeight * .45) grenze = Math.min(grenze, b.top - 6); } rueck(id, Math.round(Math.min(0, grenze - bot0) / z)); }
+  for (const [id, y] of neu) { const e = $(id), t = y ? '0px ' + y + 'px' : ''; if (Math.abs(yVon(e) - y) >= 1 || (!y && e.style.translate)) e.style.translate = t; }
+  window.__hudR = frei.map(id => RC.get(id)).filter(Boolean).map(r => [r.left, r.top, r.right, r.bottom]); /* Sprechblasen der Kameraden weichen den Feldern aus: opui fragt diese Liste ab */
 }
-setInterval(() => { try { hudOrdnen(); } catch (e) { } }, 280);
+/* Neu geordnet wird nur, wenn sich wirklich etwas ändert: Größe eines Feldes, ein- oder ausgeblendet, Bildschirm gedreht. Mehrere Änderungen werden zusammengefasst. */
+var hudFaellig = 0; function hudNeu() { S.hudVer = (S.hudVer || 0) + 1; S.kompB = 0; if (hudFaellig) return; hudFaellig = setTimeout(() => { hudFaellig = 0; try { hudOrdnen(); } catch (e) { console.warn('HUD ordnen', e); } }, 40); }
+{ const ro = new ResizeObserver(hudNeu), mo = new MutationObserver(hudNeu); for (const id of ['hud', 'links', 'oben', 'karte', 'knoepfe', 'opPanel', 'opAbz', 'opAktion', 'opLeiste', 'opFunk', 'perf', 'hinweis', 'banner', 'spHud', 'blind']) { const e = $(id); if (!e) continue; ro.observe(e); mo.observe(e, { attributes: true, attributeFilter: ['hidden'] }); } setInterval(() => { const a = S.schirm + !!film; if (a !== S.hudA) { S.hudA = a; hudNeu(); } }, 500); }
 /* Menü im Spiel: Einstellungen, HUD anpassen, Lobby verlassen */
 const spMenuBox = document.createElement('div'); spMenuBox.id = 'spMenuBox'; spMenuBox.hidden = true; document.body.appendChild(spMenuBox);
 { const k = document.createElement('button'); k.id = 'spMenu'; k.hidden = true; k.textContent = '☰'; k.setAttribute('aria-label', 'Menü'); document.body.appendChild(k);
@@ -1213,7 +1282,7 @@ let hudDaten = {}; const hudLaden = () => { try { hudDaten = JSON.parse(speicher
 const hudCss = document.createElement('style'); document.head.appendChild(hudCss);
 function hudAnwenden() { /* Verschiebung ist in Bildschirmpunkten gespeichert; Felder mit eigener Vergrößerung (zoom) brauchen sie umgerechnet, sonst landet das Feld nach dem Loslassen woanders */
   for (const id of HUD_IDS) { const el = $(id); if (!el) continue; const d = hudDaten[id], z = d ? hudZoom(el) : 1; el.style.translate = d && (d.x || d.y) ? Math.round(d.x / z) + 'px ' + Math.round(d.y / z) + 'px' : ''; el.style.scale = d && d.s && d.s !== 1 ? String(d.s) : ''; }
-  let css = ''; for (const id in hudDaten) { if (!id.includes('/')) continue; const d = hudDaten[id], [g, a] = id.split('/'), ge = $(g), z = ge ? hudZoom(ge) : 1; if (!d || !/^[a-z0-9_-]+$/i.test(a) || !HUD_GRUPPEN.includes(g)) continue; css += `#${g} button[data-a="${a}"]{translate:${Math.round(d.x / z)}px ${Math.round(d.y / z)}px;${d.s && d.s !== 1 ? 'scale:' + d.s + ';' : ''}position:relative;z-index:2}\n`; } hudCss.textContent = css; }
+  let css = ''; for (const id in hudDaten) { if (!id.includes('/')) continue; const d = hudDaten[id], [g, a] = id.split('/'), ge = $(g), z = ge ? hudZoom(ge) : 1; if (!d || !/^[a-z0-9_-]+$/i.test(a) || !HUD_GRUPPEN.includes(g)) continue; css += `#${g} button[data-a="${a}"]{translate:${Math.round(d.x / z)}px ${Math.round(d.y / z)}px;${d.s && d.s !== 1 ? 'scale:' + d.s + ';' : ''}position:relative;z-index:2}\n`; } hudCss.textContent = css; hudNeu(); }
 const hudBox = document.createElement('div'); hudBox.id = 'hudBox'; hudBox.hidden = true; document.body.appendChild(hudBox);
 function hudZeichne() { let h = `<div class="leiste"><b>${W('HUD ANPASSEN', 'EDIT HUD')}</b><span>${W('Element ziehen · rastet an Mitte, Rändern und Nachbarn ein', 'Drag an element · snaps to centre, edges and neighbours')}</span><button data-a="-">−</button><button data-a="+">+</button><button data-a="r">${W('Element zurück', 'Reset one')}</button><button data-a="R">${W('Alles zurück', 'Reset all')}</button><button data-a="ok" class="ok">${W('Fertig', 'Done')}</button></div>`;
   for (const id of hudAlle()) { const el = hudEl(id); if (!el) continue; const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) continue; const nm = HUD_NAME[id] ? W(HUD_NAME[id][0], HUD_NAME[id][1]) : ''; h += `<div class="el${hudEdit.wahl === id ? ' an' : ''}${id.includes('/') ? ' kn' : ''}" data-id="${id}" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px">${nm ? `<i>${nm}</i>` : ''}</div>`; }
@@ -1270,7 +1339,7 @@ const botsBis = n => { if (!istHost) return; let s = 0; while (partie.sp.size < 
 $('lHalb').onclick = () => botsBis(Math.ceil(partie.opt.pl / 2)); $('lVoll').onclick = () => botsBis(partie.opt.pl);
 function lobbyVerlassen() { ton.klick(); try { if (istHost && netz.gemeldet) rpc('st_lobby_weg', { p_code: netz.code, p_geheim: netz.geheim }, true).catch(() => { }); } catch (e) { }
   clearInterval(netz.takt); netz.takt = null; try { if (netz.peer) netz.peer.destroy(); } catch (e) { } try { if (netz.kanal) netz.kanal.close(); } catch (e) { } netz.peer = null; netz.kanal = null; netz.zumHost = null; netz.conns.clear(); netz.online = false; netz.gemeldet = false; netz.fehler = null;
-  partie = null; istHost = false; ich = 'h'; Z = null; figuren.forEach(f => { G.szene.remove(f.fig.grp, f.tag, f.saeule); if (f.glimm) G.szene.remove(f.glimm); if (f.opPunkt) G.szene.remove(f.opPunkt); if (f.opWund) G.szene.remove(f.opWund); f.fig.weg(); }); figuren.clear(); $('spielen').disabled = false; txt($('mStatus'), ''); schirm('menue'); }
+  partie = null; istHost = false; ich = 'h'; Z = null; figuren.forEach(figurWeg); figuren.clear(); $('spielen').disabled = false; txt($('mStatus'), ''); schirm('menue'); }
 $('lRaus').onclick = lobbyVerlassen;
 $('lCodeKopie').onclick = async () => { try { await navigator.clipboard.writeText(codeText(netz.code)); txt($('lCodeKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lCodeKopie'), W('Bitte markieren', 'Select it')); } setTimeout(() => txt($('lCodeKopie'), W('⧉ Koord.', '⧉ Grid')), 1800); };
 $('lKopie').onclick = async () => { try { await navigator.clipboard.writeText(einladung()); txt($('lKopie'), W('Kopiert ✓', 'Copied ✓')); } catch (e) { txt($('lKopie'), W('Ging nicht', 'Failed')); } setTimeout(() => txt($('lKopie'), W('⧉ Link', '⧉ Link')), 1800); };

@@ -1,14 +1,13 @@
 // Sniper Tower – Oberfläche für den Modus „Operation": Aufgaben, Truppwahl, Tablet, Perks des Snipers
-import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.56.1';
-import { OP2, heliRinge } from './einsatz2.js?v=0.56.1';
+import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.57.0';
+import { OP2, heliRinge } from './einsatz2.js?v=0.57.0';
 
 export function baueOpUI(c) {
   const { S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, THREE } = c;
   const FARBE = TRUPP_FARBE, v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   const stil = document.createElement('style');
   stil.textContent = `
-#opPanel,#opAbz,#opAktion,#opLeiste,#opFunk,#opTrupp,#opHilfe{zoom:var(--z,1)}
-@media (pointer:coarse) and (max-width:940px){#opPanel,#opFunk,#opAbz{zoom:.8}}
+#opPanel,#opAbz,#opAktion,#opLeiste,#opFunk,#opTrupp{zoom:var(--h,1)}#opHilfe{zoom:var(--z,1)}
 #opPanel{position:fixed;left:14px;top:196px;z-index:6;width:218px;pointer-events:none;font:600 12px ui-monospace,Menlo,Consolas,monospace;color:#dfe7ea;letter-spacing:.04em}
 #opPanel .z{background:rgba(9,12,14,.74);border-left:3px solid #56626a;padding:4px 8px;margin-bottom:3px;font-size:11.5px;line-height:1.3}
 #opPanel .z.ich{border-left-color:#ffb300}
@@ -50,12 +49,11 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
 #opHack canvas{width:100% !important;height:auto !important;cursor:ew-resize;display:block}
 #opHack p{margin:6px 0 0;font:600 12px ui-monospace,Menlo,monospace;color:#aab7bd;text-align:center}
 #opTablet .rahmen{position:relative}
-#opFunk{position:fixed;right:14px;top:calc(clamp(150px,17vw,236px) + 30px);z-index:6;width:min(300px,44vw);pointer-events:none;display:flex;flex-direction:column;gap:4px}
+#opFunk{position:fixed;right:14px;top:calc(var(--k,150px) + 30px);z-index:6;width:min(300px,44vw);pointer-events:none;display:flex;flex-direction:column;gap:4px}
 #opFunk div{background:rgba(9,12,14,.8);border-left:4px solid #ffb300;padding:4px 8px;font:600 11.5px/1.3 ui-monospace,Menlo,Consolas,monospace;color:#eef3f5;letter-spacing:.03em;animation:opFunkEin .35s ease-out}
 #opFunk div b{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:1px}
 #opFunk div.neu{box-shadow:0 0 0 2px #ffffff66,0 0 18px #ffb30088}
 @keyframes opFunkEin{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
-@media (max-width:900px){#opFunk{top:150px;width:46vw}#opFunk div{font-size:11px}}
 #opBoxen{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
 #opBoxen div{position:absolute;border:2px solid;border-radius:3px;box-sizing:border-box}
 #opBoxen div.lp{width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border-width:3px;border-style:dashed;animation:lpPuls 1.4s ease-in-out infinite}#opBoxen div.lp.ich{border-style:solid;box-shadow:0 0 0 4px #0b0d0eaa,0 0 18px currentColor}#opBoxen div.lp b{left:50%;transform:translateX(-50%);bottom:calc(100% + 4px);font-size:12px}#opBoxen div.lp i{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);font:700 10px ui-monospace,Menlo,monospace;font-style:normal;white-space:nowrap;background:#0b0d0edd;padding:1px 6px;letter-spacing:.06em;text-transform:uppercase}
@@ -94,12 +92,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
 @media (orientation:landscape) and (max-height:620px){#opTablet .rahmen{display:flex;gap:10px;align-items:stretch;padding:6px;border-radius:8px}#opTablet .sicht{width:calc(100vh - 16px);height:calc(100vh - 16px);width:calc(100dvh - 16px);height:calc(100dvh - 16px);margin:0}#opTablet .seite{width:min(250px,calc(100vw - 100vh - 40px));display:flex;flex-direction:column;justify-content:center;gap:8px}#opTabWerk{flex-direction:column;align-items:stretch;margin-top:0}#opTabWerk button{font-size:11px;padding:8px 9px}#opTabInfo{font-size:10.5px;margin:0}#opHack{position:fixed;inset:10px 10px auto 10px}}
 #opTabWerk{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px}
 #opTabInfo{font:600 12px ui-monospace,Menlo,monospace;color:#aab7bd;text-align:center;margin-top:6px;min-height:16px}
-@media (max-width:900px){#opPanel{top:auto;bottom:230px;width:190px;font-size:11px}#opPerks{grid-template-columns:1fr 1fr}#opAktion{bottom:210px}#opLeiste{bottom:150px}#opAbz{top:auto;bottom:330px;font-size:15px}}
-@media (pointer:coarse){body.opAn #oben .info{display:none !important}body.opAn #links{font-size:9px !important;padding:2px 6px;line-height:1.3;max-width:120px;opacity:.9}body.opAn #oben{min-width:0;padding:2px 9px 4px}body.opAn #oben .phase{font-size:10px}body.opAn #oben .zeit{font-size:15px}
-#opPanel{left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));bottom:auto;width:auto;max-width:190px;font-size:9px;opacity:.9}#opPanel .z{padding:2px 6px;margin-bottom:2px;font-size:9px;line-height:1.25;border-left-width:2px}#opPanel .z b{min-width:0;margin-right:5px;font-size:8.5px;letter-spacing:.08em}#opPanel .bal{height:2px;margin-top:2px}
-#opLeiste{left:44%;right:250px;transform:none;justify-content:flex-start;bottom:max(6px,env(safe-area-inset-bottom));gap:4px;max-width:none}#opLeiste button{font-size:9.5px;padding:6px 7px;letter-spacing:.03em}#opLeiste button small{display:none}
-#opAktion{bottom:64px;min-width:0;max-width:60vw;font-size:11px;padding:5px 10px}#opAktion .bal{height:4px;margin-top:4px}#opAbz{left:max(6px,env(safe-area-inset-left));bottom:auto;font-size:11px;padding:2px 9px 1px 7px}#opAbz small{font-size:7px;margin-bottom:0;line-height:1.2}#opTrupp{bottom:max(8px,env(safe-area-inset-bottom));gap:4px;flex-wrap:nowrap;max-width:calc(100% - 12px)}#opTrupp button{padding:7px 8px;font-size:10.5px;max-width:none}#opTrupp button span{display:none}#opFunk{width:40vw}#opFunk div{font-size:9.5px}}
-@media (pointer:coarse) and (orientation:portrait){#karte{width:98px !important;height:98px !important}#opFunk{top:112px;width:42vw}body.opAn #oben{top:calc(max(6px,env(safe-area-inset-top)) + 4px) !important;max-width:150px}#opLeiste{left:auto;right:max(8px,env(safe-area-inset-right));transform:none;flex-direction:column;flex-wrap:nowrap;align-items:flex-end;max-width:46vw;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 118px)}#opAktion{bottom:128px;max-width:86vw}}
+@media (max-width:900px){#opPerks{grid-template-columns:1fr 1fr}}
 `;
   document.head.appendChild(stil);
   const neu = (id, eltern = document.body, tag = 'div') => { const e = document.createElement(tag); e.id = id; e.hidden = true; eltern.appendChild(e); return e; };
@@ -418,7 +411,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
     { const Zk = c.Z(), darf = Zk.phase === 'sniper' && !c.istSniper() && fit(); if (waffe && !darf) { waffe = ''; if (kAlt) S.kDist = kAlt; } const zw = !!waffe && !tabAuf && !hilfeAuf; zeig(kreuz, zw); if (zw) kreuz.className = waffe === 'messer' ? 'messer' : ''; }
     zeig(boxen, !tabAuf && !hilfeAuf); if (!tabAuf && !hilfeAuf) truppBoxen();
     if (p !== letztePhase) { letztePhase = p; start0 = S.zeit; }
-    document.body.classList.add('opAn'); if (TOUCH) { const lr = $('links').getBoundingClientRect(); let y = (lr.height > 0 ? lr.bottom : 2) + 4; const uz = S.uiZ || 1; if (abz.offsetHeight) { abz.style.top = y / uz + 'px'; y += (abz.offsetHeight + 3) * uz; } panel.style.top = y / uz + 'px'; } document.body.classList.toggle('opDesk', !TOUCH && (p === 'sniper' || p === 'spawn'));
+    document.body.classList.add('opAn'); if (TOUCH && abz._v !== S.hudVer) { /* nur wenn sich eine Größe geändert hat (ResizeObserver in spiel.js) */ abz._v = S.hudVer; const lr = $('links').getBoundingClientRect(), ah = abz.offsetHeight, uz = S.uiZ || 1; let y = (lr.height > 0 ? lr.bottom : 2) + 4; if (ah) { abz.style.top = y / uz + 'px'; y += (ah + 3) * uz; } panel.style.top = y / uz + 'px'; } document.body.classList.toggle('opDesk', !TOUCH && (p === 'sniper' || p === 'spawn'));
     { const zeigAbz = !sn && me && !me.zu && me.tr >= 0; zeig(abz, !!zeigAbz); if (zeigAbz) { html(abz, `<small>${W('DEIN TRUPP', 'YOUR SQUAD')}</small>${TRUPP()[me.tr]}`); abz.style.background = FARBE[me.tr]; } }
     { const G = c.G(); let hb = ''; for (let i = blasen.length - 1; i >= 0; i--) { const b = blasen[i]; if (S.zeit - b.t > 4.5) { blasen.splice(i, 1); continue; } const f = c.figuren.get(b.id); if (!f || !(f.sicht ?? f.fig.grp.visible)) continue; v1.set(f.x, hoehe(f.x, f.z) + (f.h === 2 ? 2.3 : 1.3), f.z).project(G.kamera); if (v1.z > 1 || v1.z < -1 || Math.abs(v1.x) > 1.1 || Math.abs(v1.y) > 1.1) continue; { /* Blase nicht über HUD-Felder legen */ const bx = (v1.x + 1) / 2 * innerWidth, by = (1 - v1.y) / 2 * innerHeight - 8; if ((window.__hudR || []).some(r => bx + 95 > r[0] && bx - 95 < r[2] && by > r[1] && by - 46 < r[3])) continue; } hb += `<div style="left:${((v1.x + 1) / 2 * innerWidth).toFixed(0)}px;top:${((1 - v1.y) / 2 * innerHeight - 8).toFixed(0)}px;border-color:${b.farbe};opacity:${Math.min(1, (4.5 - (S.zeit - b.t)) * 2).toFixed(2)}"><b style="color:${b.farbe}">${b.von}</b>${b.text}</div>`; } html(blasenEl, hb); zeig(blasenEl, !!hb && !tabAuf && !hilfeAuf); }
     // Truppwahl in der Vorbereitung

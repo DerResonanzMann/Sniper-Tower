@@ -2,8 +2,9 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.56.1';
-import { weissTextur } from './modelle.js?v=0.56.1';
+import { K, hoehe, rng } from './logik.js?v=0.57.0';
+import { weissTextur } from './modelle.js?v=0.57.0';
+import { aktuell } from './qualitaet.js?v=0.57.0';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 THREE.Texture.DEFAULT_ANISOTROPY = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches ? 4 : 16; /* anisotrope Filterung für alle Texturen, auch die der geladenen Modelle: schräg gesehene Flächen verschwimmen sonst */
@@ -112,7 +113,7 @@ async function bauTurm(G, mobil) { const N = G._n; if (!N.turm || N.turm.userDat
     /* Aus der Sicht des Schützen verschwinden die Geländerholme zwischen den Eckpfosten: sonst verdecken sie alles, was näher als rund 85 m liegt. Alle anderen sehen den ganzen Turm. */
     const mt = o.material; mt.customProgramCacheKey = () => 'turmSchnitt'; mt.onBeforeCompile = sh => { sh.uniforms.uTurmSchnitt = N.turmSchnitt; sh.vertexShader = 'varying vec3 vTurmP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vTurmP = (modelMatrix * vec4(transformed, 1.0)).xyz;'); sh.fragmentShader = 'varying vec3 vTurmP;\nuniform vec2 uTurmSchnitt;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n { float ty = vTurmP.y - uTurmSchnitt.y; if (uTurmSchnitt.x > .5 && ty > ' + (K.TURM + .2).toFixed(2) + ' && ty < ' + (K.TURM + 1.75).toFixed(2) + ') { float au = max(abs(vTurmP.x), abs(vTurmP.z)), in2 = min(abs(vTurmP.x), abs(vTurmP.z)); if (au > 1.9 && in2 < 1.94) discard; } }'); }; });
   m.scale.setScalar(s); m.position.y = -.05; N.turm.add(m); N.turm.userData.bau = m; for (const o of N.turm.userData.alt || []) o.visible = false; G.renderer.shadowMap.needsUpdate = true; }
-const scharfWahl = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return v == null ? !mobil : v === '1' || v === '2'; }, handySf = () => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return !scharfWahl(true) ? '_g' : v === '2' ? '_g2' : '_g1'; } /* Handy: Pflanzen mit 256, 1024 oder 2048 Bildpunkten, gleiche leichte Geometrie */, vierK = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return !mobil && (v == null ? (navigator.deviceMemory || 8) >= 8 : v === '2'); }; // Schalter „Texturen“ im Menü
+const scharfWahl = mobil => aktuell(mobil).tex !== '0', handySf = () => { const t = aktuell(true).tex; return t === '0' ? '_g' : t === '2' ? '_g2' : '_g1'; } /* Handy: Pflanzen mit 256, 1024 oder 2048 Bildpunkten, gleiche leichte Geometrie */, vierK = mobil => !mobil && aktuell(false).tex === '2'; // Schalter „Texturen“ im Menü
 async function ladeBau(mobil) { const scharf = scharfWahl(mobil), vk = vierK(mobil);
   const P = {}, stoffe = {}, auf = []; let fernIx = {}; try { fernIx = await (await fetch('./modelle/dorf/fern.json')).json(); } catch (e) { }
   /* Fern-Stufe: dieselben Eckpunkte, aber nur Stamm, Äste und die größten Blattflächen (werkzeug/fernlod.py) */
@@ -123,7 +124,7 @@ async function ladeBau(mobil) { const scharf = scharfWahl(mobil), vk = vierK(mob
   await Promise.all(auf); P._stoff = name => stoffe[name]; P._bau = true; return P;
 }
 async function dorfHaeuser(N, welt, mobil, G) {
-  const { DORF } = await import('./dorfdaten.js'), szene = N.szene, typen = [...new Set(welt.haeuser.map(h => h.typ))];
+  const { DORF } = await import('./dorfdaten.js?v=0.57.0'), szene = N.szene, typen = [...new Set(welt.haeuser.map(h => h.typ))];
   await Promise.all(typen.map(async typ => { const D = DORF[typ]; let g; try { const sf = scharfWahl(mobil), endung = mobil ? (sf ? '' : '_g') : (sf ? '_h' : ''); g = await glb('./modelle/dorf/' + D.d + endung + '.glb').catch(() => glb('./modelle/dorf/' + D.d + '.glb')); } catch (e) { console.warn('Haus fehlt', D.d, e); return; }
     g.scene.updateMatrixWorld(true); const netze = []; g.scene.traverse(o => { if (o.isMesh) netze.push(o); });
     for (const o of netze) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.translate(-(D.mx || 0), 0, -(D.mz || 0)); geo.computeBoundingSphere(); const mat = bauStoff(o.material, mobil); const tf = mobil && G && o === netze.reduce((a, b) => b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a) ? tafelTeil(G, { geo, mat }) : null;

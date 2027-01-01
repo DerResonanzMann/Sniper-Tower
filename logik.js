@@ -21,8 +21,8 @@ export function hoehe(x, z) {
   return n * sm(5, 26, r) * (basisAn ? sm(K.R - 22, K.R - 8, r) : 1);
 }
 // Grashöhe in Metern
-import { DORF } from './dorfdaten.js';
-import { ANLAGE, BASIS_MASS } from './basisdaten.js';
+import { DORF } from './dorfdaten.js?v=0.57.0';
+import { ANLAGE, BASIS_MASS } from './basisdaten.js?v=0.57.0';
 export const KARTEN = ['wald', 'steppe', 'winter', 'ruinen', 'dorf'];
 let karteAkt = 'wald';
 /* Koop „Zielperson": In der Kartenmitte liegt ein Feldflugplatz. Der Boden ist dort eben, ohne Gras, Bäume und Büsche. Geschaltet über den Seed (ab 100000). */

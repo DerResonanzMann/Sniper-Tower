@@ -26,6 +26,8 @@ export const ton = {
       const tu = ac.createOscillator(); tu.type = 'sawtooth'; tu.frequency.value = 1150; const tf = ac.createBiquadFilter(); tf.type = 'bandpass'; tf.frequency.value = 1300; tf.Q.value = 3; const tg = ac.createGain(); tg.gain.value = .035; tu.connect(tf); tf.connect(tg); tg.connect(g);
       g.connect(aus); n.start(); lfo.start(); o.start(); tu.start(); h = this._heli = g; }
     h.gain.setTargetAtTime(Math.max(0, Math.min(.6, +v || 0)), ac.currentTime, .3); },
+  pause() { if (ac && ac.state === 'running') ac.suspend().catch(() => { }); }, /* Seite im Hintergrund: Ton anhalten, spart Akku */
+  wach() { if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => { }); },
   laut(v) { this._laut = Math.max(0, Math.min(1, +v || 0)); if (aus) aus.gain.value = this._laut; },
   an() {
     try {
@@ -35,7 +37,7 @@ export const ton = {
         windG = ac.createGain(); windG.gain.value = .012; const l = ac.createOscillator(); l.frequency.value = .11; const lg = ac.createGain(); lg.gain.value = .03; l.connect(lg).connect(windG.gain); l.start();
         s.connect(f).connect(windG).connect(aus); s.start();
       }
-      if (ac.state === 'suspended') ac.resume(); ladeProben();
+      if (ac.state !== 'running') ac.resume().catch(() => { }); /* auch „interrupted“ von Safari nach Anruf oder Sperre */ ladeProben();
     } catch (e) { ac = null; }
   },
   regen(v) { if (!ac) return; if (P.amb_regen) { if (this._rg) this._rg.gain.setTargetAtTime(0, ac.currentTime, .5); this.amb('amb_regen', Math.min(.5, v * 2.6)); return; } if (!this._rg) { const s = ac.createBufferSource(); s.buffer = rauschPuffer(3); s.loop = true; const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1500; this._rg = ac.createGain(); this._rg.gain.value = 0; s.connect(f).connect(this._rg).connect(aus); s.start(); } this._rg.gain.setTargetAtTime(v * .05, ac.currentTime, 1); },
