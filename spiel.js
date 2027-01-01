@@ -1,20 +1,20 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.56.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.56.0';
-import { ton } from './ton.js?v=0.56.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.56.0';
-import { sauberOp2 } from './einsatz2.js?v=0.56.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.56.0';
-import { baueOpUI } from './opui.js?v=0.56.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.56.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.56.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.56.1';
+import { ton } from './ton.js?v=0.56.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.56.1';
+import { sauberOp2 } from './einsatz2.js?v=0.56.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.56.1';
+import { baueOpUI } from './opui.js?v=0.56.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.56.1';
 import { baueBasis } from './basis.js';
 import { baueNachbild } from './nachbild.js';
 import { bauePfuetzen } from './pfuetzen.js';
-import { baueVerlauf } from './verlauf.js?v=0.56.0';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.56.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.56.0';
+import { baueVerlauf } from './verlauf.js?v=0.56.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.56.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.56.1';
 
-export const VERSION = '0.56.0';
+export const VERSION = '0.56.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -554,7 +554,10 @@ function filmTick(dt) {
 function baueNeu(k, ringe = 3, seed = 7) {
   aktKarte = k; aktRinge = ringe; aktSeed = seed; if (K.GR.length !== ringe) setzeRinge(ringe); welt = baueWelt(seed, k); const alt = G;
   G = baueSzene($('c'), welt, k, alt.renderer);
-  alt.szene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.dispose(); });
+  /* Alte Karte vollständig aus dem Grafikspeicher nehmen, auch ihre Texturen: Sonst wächst der Speicher mit jeder Karte, bis das Handy die Seite beendet. Was die neue Karte wieder braucht, lädt three.js von selbst erneut hoch. */
+  { const weg = new Set(), merke = t => { if (!t || !t.isTexture || t.isRenderTargetTexture) return; const im = t.image; if (im && im.close && !im.width) return; /* Bild schon freigegeben: nicht wiederherstellbar */ weg.add(t); }, pr = alt.renderer.properties;
+    alt.szene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) { for (const n in x) { const t = x[n]; if (t && t.isTexture) merke(t); } const u = pr && pr.has(x) && pr.get(x).uniforms; if (u) for (const n in u) if (u[n] && u[n].value && u[n].value.isTexture) merke(u[n].value); x.dispose(); } });
+    merke(alt.szene.background); for (const t of weg) t.dispose(); }
   figuren.clear(); vorschau = null; gewehr = null; schall.length = 0; minenNetze.length = 0; minenKey = ''; steine.length = 0; wurfHilfe = null; S.wetter = null; S.tagZeit = null;
   G.setzeRichtungen(W('N,NO,O,SO,S,SW,W,NW', 'N,NE,E,SE,S,SW,W,NW').split(',')); vorschauNeu(); gewehrNeu();
   veredle(G, welt, TOUCH, k).catch(e => console.warn('Natur-Assets nicht geladen', e)); umweltTon(G.szene, k);
@@ -967,7 +970,7 @@ function einstZeig() { const kn = (k, v, t, an) => `<button data-k="${k}" data-v
     zeile(W('Sprache', 'Language'), kn('spr', 'de', 'Deutsch', sprache === 'de') + kn('spr', 'en', 'English', sprache === 'en')) +
     zeile(W('Auflösung', 'Resolution'), kn('aufl', 'auto', TOUCH ? W('Standard', 'Default') : W('Automatik', 'Auto'), EINST.aufl === 'auto') + kn('aufl', 'hoch', W('Hoch', 'High'), EINST.aufl === 'hoch') + kn('aufl', 'mittel', W('Mittel', 'Medium'), EINST.aufl === 'mittel') + kn('aufl', 'niedrig', W('Niedrig', 'Low'), EINST.aufl === 'niedrig'), W('Automatik hält 60 Bilder je Sekunde, wenn das Gerät es schafft', 'Auto holds 60 fps if the device can')) +
     (TOUCH ? '' : zeile(W('Effekte', 'Effects'), kn('nach', '1', W('An', 'On'), nachAn()) + kn('nach', '0', W('Aus', 'Off'), !nachAn()), W('Umgebungsverdeckung, Bodendunst, Lichtstrahlen, Farbkorrektur', 'ambient occlusion, ground haze, light shafts, colour grading'))) +
-    zeile(W('Texturen', 'Textures'), kn('tex', '2', TOUCH ? '2K' : '4K', tex4k()) + kn('tex', '1', TOUCH ? '1K' : '2K', scharfAn() && !tex4k()) + kn('tex', '0', W('Sparsam', 'Light'), !scharfAn()), W('gilt ab der nächsten geladenen Karte', 'applies from the next map load')) +
+    zeile(W('Texturen', 'Textures'), kn('tex', '2', TOUCH ? '2K' : '4K', tex4k()) + kn('tex', '1', TOUCH ? '1K' : '2K', scharfAn() && !tex4k()) + kn('tex', '0', W('Sparsam', 'Light'), !scharfAn()), TOUCH ? W('Am Handy brauchen 1K und 2K viel Speicher. Nach einem Absturz stellt das Spiel auf Sparsam.', 'On phones 1K and 2K need a lot of memory. After a crash the game switches to Light.') : W('gilt ab der nächsten geladenen Karte', 'applies from the next map load')) +
     zeile(W('Blick-Empfindlichkeit', 'Look sensitivity'), `<input type="range" data-k="maus" min="0.2" max="3" step="0.05" value="${EINST.maus}"><b id="eMausW">${EINST.maus.toFixed(2)}×</b>`, W('Maus und Finger', 'mouse and touch')) +
     zeile(W('Lautstärke', 'Volume'), `<input type="range" data-k="laut" min="0" max="1" step="0.05" value="${EINST.laut}"><b id="eLautW">${Math.round(EINST.laut * 100)} %</b>`) +
     zeile(W('Leistungsanzeige', 'Performance display'), kn('perf', '1', W('An', 'On'), PERF.an) + kn('perf', '0', W('Aus', 'Off'), !PERF.an), W('zeigt im Spiel Bilder je Sekunde und bietet eine Messung an', 'shows fps in a match and offers a test run')) +
@@ -1118,13 +1121,14 @@ function bild(jetzt) {
 
 // ---------------------------------------------------------------- Start
 $('name').value = speicher.get('st_name') || ''; $('code').value = (param.get('r') || '').toUpperCase(); $('code').oninput = () => texte();
-const scharfAn = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH || (navigator.deviceMemory || 4) >= 4 : v === '1' || v === '2'; }, tex4k = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH && (navigator.deviceMemory || 8) >= 8 : v === '2'; };
+const scharfAn = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH : v === '1' || v === '2'; }, tex4k = () => { const v = speicher.get('st_scharf'); return v == null ? !TOUCH && (navigator.deviceMemory || 8) >= 8 : v === '2'; };
 $('scharf').onclick = () => { speicher.set('st_scharf', scharfAn() ? '0' : '1'); texte(); ton.klick(); hinweisLobby(W('Texturen: gilt ab der nächsten geladenen Karte.', 'Textures: applies from the next map load.')); };
 /* Oberfläche an die Bildschirmgröße anpassen: ab etwa Full HD wächst alles mit, Tablets bekommen etwas mehr als Handys */
 function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min(w, h) >= 700 ? klemme(Math.min(w / 900, h / 700), 1, 1.6) : 1) : klemme(Math.min(w / 1500, h / 820), 1, 2.4); document.documentElement.style.setProperty('--z', z.toFixed(3)); S.uiZ = z; }
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.56.1', 'Absturz am Handy behoben', 'Phone crash fixed', ['Handy: Die schärferen Texturen brauchten zu viel Speicher und ließen die Seite abstürzen. Standard ist wieder „Sparsam“, 1K und 2K bleiben wählbar.', 'Behoben: Nach jedem Kartenwechsel blieben alte Texturen im Speicher liegen.', 'Neu: Stürzt die Seite am Handy ab, startet das Spiel beim nächsten Mal von selbst mit sparsamen Texturen und niedrigerer Auflösung.'], ['Phone: the sharper textures needed too much memory and crashed the page. The default is “Light” again, 1K and 2K can still be chosen.', 'Fixed: old textures stayed in memory after every map change.', 'New: if the page crashes on a phone, the game starts with light textures and a lower resolution next time.']],
   ['0.56.0', 'Texturen in 2K bis 4K', 'Textures in 2K to 4K', ['PC: Boden, Häuser in der Nähe, Hangar, Flugplatz, Stellungen und Panzer in 4K, Himmel in 8K, Figuren, Ghillie-Stoff, Rinde und Totholz in 2K.', 'Handy: Pflanzen mit 1K statt 256 Bildpunkten, Boden und das nächste Haus in 2K. Unter Einstellungen → Texturen gibt es jetzt 1K, 2K und Sparsam.', 'Der Boden zeigt wieder Laub und Erde: Die Grasfarbe hatte seine Struktur fast ganz überdeckt.', 'Baumstämme haben eine feine Rindenstruktur, die Startbahn Asphaltkörnung.', 'Winter: dieselben detaillierten Bäume und Büsche wie auf den anderen Karten, mit Schnee darauf.', 'Ruinen: echte Ziegelmauern in 2K mit Moos; der ferne Wald hat am Boden wieder Kronen statt kahler Stangen.', 'Behoben: Dauerte das Laden lange, konnten grobe grüne Platzhalter-Büsche im Bild stehen bleiben.', 'Schräg gesehene Flächen bleiben scharf; am PC wird das Bild leicht nachgeschärft.'], ['PC: ground, nearby houses, hangar, airfield, emplacements and scout car in 4K, sky in 8K, figures, suit fabric, bark and deadwood in 2K.', 'Phone: plants at 1K instead of 256 pixels, ground and the nearest house in 2K. Settings → Textures now offers 1K, 2K and Light.', 'The ground shows leaves and soil again: the grass colour had almost completely covered its texture.', 'Tree trunks have fine bark, the runway has asphalt grain.', 'Winter: the same detailed trees and bushes as on the other maps, with snow on them.', 'Ruins: real brick walls in 2K with moss; the distant forest has crowns again instead of bare poles.', 'Fixed: if loading took long, crude green placeholder bushes could stay in the picture.', 'Surfaces seen at an angle stay sharp; on PC the picture is slightly sharpened.']],
   ['0.55.1', 'Handy-Übersicht noch leichter', 'Even lighter phone overview', ['Übersicht am Handy: Bäume, Büsche und Felsen werden mit einem einzigen Aufruf gezeichnet, ferne Häuser ebenso, Zonenringe nur noch einmal statt doppelt.', 'Behoben: In der Übersicht waren viele Bäume auf einer Seite schwarz.', 'Flugplatz: Figuren außerhalb des Zielfernrohrs werden nicht mehr gezeichnet.'], ['Phone overview: trees, bushes and rocks are drawn in a single call, distant houses too, zone rings are drawn once instead of twice.', 'Fixed: many trees were black on one side in the overview.', 'Airfield: figures outside the scope are no longer drawn.']],
   ['0.55.0', 'Spiegelnde Pfützen, Verdeckungs-Auslese, Flugplatz fertig', 'Reflecting puddles, occlusion culling, airfield finished', ['Pfützen auf kahlen Stellen und Wegen; am PC spiegeln sich Himmel und Bäume darin, bei Regen werden es mehr und Tropfen ziehen Ringe.', 'Was vollständig hinter einem Haus liegt, wird nicht mehr gezeichnet.', 'Flugplatz: Wachen laufen um Gebäude herum, Flugzeuge und Hubschrauber halten Kugeln auf, ein Zaun umgibt den Platz, kein Gras mehr auf der Startbahn.', 'Die Turm-Anzeige lässt sich im HUD-Editor verschieben und vergrößern.', 'Handy: Die Figuren auf dem Flugplatz haben nur noch ein Drittel der Dreiecke.'], ['Puddles on bare ground and paths; on PC they reflect sky and trees, in rain there are more of them and drops make rings.', 'Anything completely hidden behind a house is no longer drawn.', 'Airfield: guards walk around buildings, aircraft stop bullets, a fence surrounds the field, no more grass on the runway.', 'The tower marker can be moved and resized in the HUD editor.', 'Phone: airfield figures use a third of the triangles.']],

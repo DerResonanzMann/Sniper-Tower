@@ -1,7 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W, basisR } from './logik.js?v=0.56.0';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W, basisR } from './logik.js?v=0.56.1';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -470,7 +470,7 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
     const mtx = new THREE.CanvasTexture(mt); mtx.colorSpace = THREE.SRGBColorSpace; mtx.wrapS = mtx.wrapT = THREE.RepeatWrapping;
     /* echte Ziegelmauer (Poly Haven, CC0) statt der gemalten; unten und in Flecken bemoost, obere Kanten verwittert */
     const mauerEcht = mat => { mat.roughness = 1; const lade = (n, farbe, fn) => new THREE.TextureLoader().load('./tex/' + n + '.webp', t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; if (farbe) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = grobL ? 4 : 16; fn(t); mat.needsUpdate = true; });
-      lade('mauer_d_2k', true, t => { mat.map = t; mat.color.setRGB(1.2, 1.3, 1.32); mat.userData.echt.value = 1; }); if (!grobL) lade('mauer_n_2k', false, t => { mat.normalMap = t; mat.normalScale.set(1.2, 1.2); });
+      lade(grobL ? 'mauer_d_1k' : 'mauer_d_2k', true, t => { mat.map = t; mat.color.setRGB(1.2, 1.3, 1.32); mat.userData.echt.value = 1; }); if (!grobL) lade('mauer_n_2k', false, t => { mat.normalMap = t; mat.normalScale.set(1.2, 1.2); });
       mat.userData.echt = { value: 0 }; mat.onBeforeCompile = sh => { sh.uniforms.uEcht = mat.userData.echt; sh.vertexShader = 'varying vec3 vMw;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMw = position;');
         sh.fragmentShader = 'varying vec3 vMw; uniform float uEcht;\nfloat mwH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }\nfloat mwN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mwH(i), mwH(i + vec2(1, 0)), f.x), mix(mwH(i + vec2(0, 1)), mwH(i + vec2(1, 1)), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
  if (uEcht > .5) { vec2 q = vec2(vMw.x + vMw.z, vMw.y); float n = mwN(q * .55) * .6 + mwN(q * 2.3) * .3 + mwN(q * 9.0) * .1, l = dot(diffuseColor.rgb, vec3(.4, .5, .1)); float hoch = vMapUv.y * 2.4; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l) * vec3(1.15, 1.0, .9), .35);

@@ -596,7 +596,15 @@ body.hudEd #hinweis:empty::before,body.hudEd #banner:empty::before,body.hudEd #o
 <button id="perfKn" class="zweit"></button>
 <button id="einstKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
+<script>
+/* Absturzschutz am Handy: Beendet Safari die Seite wegen Speichermangel, bleibt die Marke st_lauf stehen. Dann beim nächsten Start sparsam laden. */
+(function () { try { if (!matchMedia('(pointer:coarse)').matches) return; var L = localStorage;
+  if (!L.getItem('st_tex561')) { L.setItem('st_tex561', '1'); L.setItem('st_scharf', '0'); L.removeItem('st_lauf'); }
+  if (L.getItem('st_lauf')) { if (L.getItem('st_scharf') !== '0') L.setItem('st_scharf', '0'); else L.setItem('st_aufl', 'niedrig'); window.__abgestuerzt = 1; }
+  var an = function () { try { L.setItem('st_lauf', '1'); } catch (e) { } }, aus = function () { try { L.removeItem('st_lauf'); } catch (e) { } };
+  if (!document.hidden) an(); addEventListener('pagehide', aus); addEventListener('pageshow', an); document.addEventListener('visibilitychange', function () { document.hidden ? aus() : an(); }); } catch (e) { } })();
+</script>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.56.0"></script>
+<script type="module" src="./spiel.js?v=0.56.1"></script>
 </body>
 </html>

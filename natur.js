@@ -2,8 +2,8 @@
 // Läuft nach dem Start: Das Spiel beginnt mit den gemalten Platzhaltern und tauscht sie aus, sobald alles geladen ist.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { K, hoehe, rng } from './logik.js?v=0.56.0';
-import { weissTextur } from './modelle.js?v=0.56.0';
+import { K, hoehe, rng } from './logik.js?v=0.56.1';
+import { weissTextur } from './modelle.js?v=0.56.1';
 
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader();
 THREE.Texture.DEFAULT_ANISOTROPY = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches ? 4 : 16; /* anisotrope Filterung für alle Texturen, auch die der geladenen Modelle: schräg gesehene Flächen verschwimmen sonst */
@@ -112,7 +112,7 @@ async function bauTurm(G, mobil) { const N = G._n; if (!N.turm || N.turm.userDat
     /* Aus der Sicht des Schützen verschwinden die Geländerholme zwischen den Eckpfosten: sonst verdecken sie alles, was näher als rund 85 m liegt. Alle anderen sehen den ganzen Turm. */
     const mt = o.material; mt.customProgramCacheKey = () => 'turmSchnitt'; mt.onBeforeCompile = sh => { sh.uniforms.uTurmSchnitt = N.turmSchnitt; sh.vertexShader = 'varying vec3 vTurmP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vTurmP = (modelMatrix * vec4(transformed, 1.0)).xyz;'); sh.fragmentShader = 'varying vec3 vTurmP;\nuniform vec2 uTurmSchnitt;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n { float ty = vTurmP.y - uTurmSchnitt.y; if (uTurmSchnitt.x > .5 && ty > ' + (K.TURM + .2).toFixed(2) + ' && ty < ' + (K.TURM + 1.75).toFixed(2) + ') { float au = max(abs(vTurmP.x), abs(vTurmP.z)), in2 = min(abs(vTurmP.x), abs(vTurmP.z)); if (au > 1.9 && in2 < 1.94) discard; } }'); }; });
   m.scale.setScalar(s); m.position.y = -.05; N.turm.add(m); N.turm.userData.bau = m; for (const o of N.turm.userData.alt || []) o.visible = false; G.renderer.shadowMap.needsUpdate = true; }
-const scharfWahl = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return v == null ? !mobil || (navigator.deviceMemory || 4) >= 4 : v === '1' || v === '2'; }, handySf = () => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return !scharfWahl(true) ? '_g' : v === '2' ? '_g2' : '_g1'; } /* Handy: Pflanzen mit 256, 1024 oder 2048 Bildpunkten, gleiche leichte Geometrie */, vierK = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return !mobil && (v == null ? (navigator.deviceMemory || 8) >= 8 : v === '2'); }; // Schalter „Texturen“ im Menü
+const scharfWahl = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return v == null ? !mobil : v === '1' || v === '2'; }, handySf = () => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return !scharfWahl(true) ? '_g' : v === '2' ? '_g2' : '_g1'; } /* Handy: Pflanzen mit 256, 1024 oder 2048 Bildpunkten, gleiche leichte Geometrie */, vierK = mobil => { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } return !mobil && (v == null ? (navigator.deviceMemory || 8) >= 8 : v === '2'); }; // Schalter „Texturen“ im Menü
 async function ladeBau(mobil) { const scharf = scharfWahl(mobil), vk = vierK(mobil);
   const P = {}, stoffe = {}, auf = []; let fernIx = {}; try { fernIx = await (await fetch('./modelle/dorf/fern.json')).json(); } catch (e) { }
   /* Fern-Stufe: dieselben Eckpunkte, aber nur Stamm, Äste und die größten Blattflächen (werkzeug/fernlod.py) */
@@ -226,7 +226,7 @@ export async function veredle(G, welt, mobil = false, karte = 'wald') {
   const winter = karte === 'winter', steppe = karte === 'steppe', ruinen = karte === 'ruinen';
   // Pflanzen bewegen sich im Wind und zittern, wenn ein Schleicher sie streift
   const lebendig = (mat, nah) => { mat.onBeforeCompile = sh => { sh.uniforms.uZeit = G._n.zeitU; sh.uniforms.uDruck = G._n.druckU; sh.uniforms.uWind = G._n.windU; sh.vertexShader = 'uniform float uZeit;\nuniform float uWind;\nuniform vec3 uDruck[16];\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); float nahe = 0.0;\n' + (nah ? ' for (int i = 0; i < 16; i++) { nahe = max(nahe, uDruck[i].z * (1.0 - smoothstep(0.5, 2.4, distance(ip, uDruck[i].xy)))); }\n' : '') + ' float hh = position.y * position.y;\n transformed.x += (sin(uZeit * 1.3 + ip.x * .7 + position.y * 3.0) * .018 * uWind + sin(uZeit * 13.0 + position.y * 11.0) * .07 * nahe) * hh;\n transformed.z += (cos(uZeit * 1.1 + ip.y * .6) * .014 * uWind + cos(uZeit * 11.0 + position.y * 9.0) * .06 * nahe) * hh;\n#endif'); }; mat.needsUpdate = true; return mat; };
-  const N = G._n; if (!N) return false; verdecker(N.szene, welt);
+  const N = G._n; if (!N) return false; TATLAS.n = 0; /* neue Karte: Kacheln der alten wiederverwenden */ verdecker(N.szene, welt);
   const dorf = karte === 'dorf' && welt.haeuser && welt.haeuser.length > 0, bau = await ladeBau(mobil).catch(e => { console.warn('Bauapp-Pflanzen nicht geladen', e); return null; }); schneeB.value = winter ? 1 : 0;
   const ef = bau || await ladeEf(N, winter).catch(e => { console.warn('Emberfolk-Pflanzen nicht geladen', e); return null; });
   if (dorf) dorfHaeuser(N, welt, mobil, G).catch(e => console.warn('Dorf nicht geladen', e));

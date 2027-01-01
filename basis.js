@@ -27,7 +27,7 @@ function belag(art, lu, lv) {
 }
 
 /* Feinbelag: Die gemalte Fläche hat nur 16 Bildpunkte je Meter. Eine gekachelte 2K-Aufnahme (Asphalt oder Beton, 4 m je Kachel) legt Körnung und Risse darüber. */
-const feinT = new Map(); function feinBelag(m, art, lu, lv) { const n = art === 'bahn' ? ['asphalt_2k', .385] : art === 'beton' ? ['betonplatz_2k', .335] : ['boden_d', .355]; let t = feinT.get(n[0]); if (!t) { t = new THREE.TextureLoader().load('./tex/' + n[0] + '.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; feinT.set(n[0], t); }
+const feinT = new Map(); function feinBelag(m, art, lu, lv) { const n = art === 'bahn' ? ['asphalt_2k', .385] : art === 'beton' ? ['betonplatz_2k', .335] : ['boden_d', .355]; let t = feinT.get(n[0]); if (!t) { t = new THREE.TextureLoader().load('./tex/' + (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches ? n[0].replace('_2k', '_1k') : n[0]) + '.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; feinT.set(n[0], t); }
   m.onBeforeCompile = sh => { sh.uniforms.tFein = { value: t }; sh.fragmentShader = 'uniform sampler2D tFein;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n { vec2 fq = vMapUv * vec2(${(lu / 4).toFixed(2)}, ${(lv / 4).toFixed(2)}); float fa = dot(texture2D(tFein, fq).rgb, vec3(.333)), fb = dot(texture2D(tFein, fq * .37 + .31).rgb, vec3(.333)); diffuseColor.rgb *= clamp(mix(fa, fb, .35) / ${(n[1] ** 2.2).toFixed(4)}, .35, 1.9); }`); }; m.customProgramCacheKey = () => 'fein' + art + lu + 'x' + lv; return m; }
 const sf = new THREE.Frustum(), sm = new THREE.Matrix4(), sk = new THREE.Sphere(), sv = new THREE.Vector3();
 export function baueBasis({ G, welt, mobil }) {
