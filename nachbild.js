@@ -45,12 +45,12 @@ export function baueNachbild(G, tag) {
   const lauf = (m, z) => { quad.material = m; R.setRenderTarget(z); R.render(sz, cam); };
   function zeichne(szene, kamera, o = {}) {
     R.getDrawingBufferSize(gr); if (gr.x !== bw || gr.y !== bh) { bw = gr.x; bh = gr.y; haupt.setSize(bw, bh); ao.setSize(Math.max(1, bw >> 1), Math.max(1, bh >> 1)); licht.setSize(Math.max(1, bw >> 2), Math.max(1, bh >> 2)); licht2.setSize(Math.max(1, bw >> 2), Math.max(1, bh >> 2)); mAO.uniforms.uPx.value.set(2 / bw, 2 / bh); mStrahl.uniforms.uPx.value.set(4 / bw, 4 / bh); mEnd.uniforms.uPx.value.set(1 / bw, 1 / bh); }
-    const alt = R.info.autoReset, seite = bw / bh, s = (o.G || G)._n.sonne; R.info.autoReset = false; R.info.reset();
+    const alt = R.info.autoReset, seite = bw / bh, s = (o.G || G)._n.sonne; R.info.autoReset = false;
     R.setRenderTarget(haupt); R.render(szene, kamera);
     P.uPI.value.copy(kamera.projectionMatrixInverse); mAO.uniforms.uF.value = kamera.projectionMatrix.elements[5] * .5;
     v.copy(s.position).sub(s.target.position).normalize(); const E = mEnd.uniforms; E.uSonneR.value.copy(v); const hell = Math.min(1.2, s.intensity / 3.5); E.uSonneF.value.copy(s.color).multiplyScalar(hell); E.uDunst.value.copy(szene.fog ? szene.fog.color : E.uDunst.value);
     const sb = v.multiplyScalar(500).add(kamera.position).project(kamera), vorn = sb.z < 1 && sb.z > -1; mHell.uniforms.uSonne.value.set(sb.x * .5 + .5, sb.y * .5 + .5, vorn ? hell * Math.max(0, 1 - Math.max(0, Math.max(Math.abs(sb.x), Math.abs(sb.y)) - 1) * 1.2) : 0); mHell.uniforms.uSeite.value = seite;
     E.uWelt.value.copy(kamera.matrixWorld); E.uKam.value.copy(kamera.position); E.uSeite.value = seite; E.uZeit.value = performance.now() / 1000; E.uBoden.value = o.boden || 0; E.uDichte.value = o.dichte ?? .012;
-    lauf(mAO, ao); lauf(mHell, licht); lauf(mStrahl, licht2); lauf(mEnd, null); R.info.autoReset = alt; }
+    lauf(mAO, ao); lauf(mHell, licht); lauf(mStrahl, licht2); lauf(mEnd, null); void alt; }
   return { zeichne, weg() { for (const t of [haupt, ao, licht, licht2]) t.dispose(); haupt.depthTexture.dispose(); for (const m of [mAO, mHell, mStrahl, mEnd]) m.dispose(); quad.geometry.dispose(); } };
 }

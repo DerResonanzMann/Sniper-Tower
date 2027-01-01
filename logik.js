@@ -102,13 +102,13 @@ export function baueWelt(seed = 7, karte = 'wald') {
   let anlage = null; const kaesten = [];
   if (basisAn) { const rb = K.R - 15, frei = l => { for (let i = l.length - 1; i >= 0; i--) if (Math.hypot(l[i].x, l[i].z) < rb) l.splice(i, 1); }; frei(baeume); frei(buesche); frei(felsen); for (let i = baeume.length - 1; i >= 0; i--) if (Math.abs(wDiff(Math.atan2(baeume[i].z, baeume[i].x), FERN_W)) < .5) baeume.splice(i, 1); /* freie Sicht von der Fernstellung auf den Platz */
     anlage = ANLAGE.map(a => { const o = basisOrt(a.u, a.v), ry = basisDreh(a.r || 0); return { d: a.d, x: o[0], z: o[1], ry, s: a.s || 1 }; });
-    for (const a of ANLAGE) for (const k of (a.k || (BASIS_MASS[a.d] ? [[0, 0, BASIS_MASS[a.d][0], BASIS_MASS[a.d][1], BASIS_MASS[a.d][2]]] : []))) { const ry = basisDreh(a.r || 0), c = Math.cos(ry), sn = Math.sin(ry), o = basisOrt(a.u, a.v), cx = o[0] + k[0] * c + k[1] * sn, cz = o[1] - k[0] * sn + k[1] * c, hx = k[2] / 2, hz = k[3] / 2, e = Math.abs(hx * c) + Math.abs(hz * sn), f = Math.abs(hx * sn) + Math.abs(hz * c); kaesten.push({ x0: cx - e, x1: cx + e, z0: cz - f, z1: cz + f, h: k[4], o: [cx, cz, c, sn, hx, hz] }); } }
+    for (const a of ANLAGE) for (const k of (a.k || (BASIS_MASS[a.d] ? [[0, 0, BASIS_MASS[a.d][0], BASIS_MASS[a.d][1], BASIS_MASS[a.d][2]]] : []))) { const ry = basisDreh(a.r || 0), c = Math.cos(ry), sn = Math.sin(ry), o = basisOrt(a.u, a.v), cx = o[0] + k[0] * c + k[1] * sn, cz = o[1] - k[0] * sn + k[1] * c, hx = k[2] / 2, hz = k[3] / 2, e = Math.abs(hx * c) + Math.abs(hz * sn), f = Math.abs(hx * sn) + Math.abs(hz * c); kaesten.push({ x0: cx - e, x1: cx + e, z0: cz - f, z1: cz + f, h: k[4], y0: k[5] || 0, o: [cx, cz, c, sn, hx, hz] }); } }
   const nSpiel2 = baeume.filter(b => Math.hypot(b.x, b.z) <= K.R + 1).length;
   const raster = new Map();
   const put = (o, typ) => { const k = key(Math.floor(o.x / G), Math.floor(o.z / G)); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [], m: [] }); c[typ].push(o); };
   for (const m of mauern.concat(kaesten)) for (let cx = Math.floor(m.x0 / G); cx <= Math.floor(m.x1 / G); cx++) for (let cz = Math.floor(m.z0 / G); cz <= Math.floor(m.z1 / G); cz++) { const k = key(cx, cz); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [], m: [] }); c.m.push(m); }
   baeume.forEach(o => put(o, 'b')); buesche.forEach((o, i) => { o.i = i; put(o, 'u'); }); felsen.forEach(o => put(o, 'f'));
-  return { seed, karte: karteAkt, baeume, buesche, felsen, mauern, haeuser, raster, anlage, nSpiel: karteAkt === 'ruinen' || karteAkt === 'dorf' ? nSpiel2 : nSpiel };
+  return { seed, karte: karteAkt, baeume, buesche, felsen, mauern, haeuser, raster, anlage, kaesten, nSpiel: karteAkt === 'ruinen' || karteAkt === 'dorf' ? nSpiel2 : nSpiel };
 }
 function nachbarn(w, x, z, fn) {
   const cx = Math.floor(x / G), cz = Math.floor(z / G);
@@ -150,12 +150,21 @@ export function strahl(w, o, d, max, spieler) {
       for (const c of zellen) {
         for (const b of c.b) { const dx = x - b.x, dz = z - b.z; if (dx * dx + dz * dz < b.r * b.r && y < hoehe(b.x, b.z) + b.h) return { typ: 'stamm', s, p: [x, y, z] }; }
         for (const f of c.f) { const dx = x - f.x, dz = z - f.z, dy = y - (hoehe(f.x, f.z) + f.r * .3); if (dx * dx + dz * dz + dy * dy < f.r * f.r) return { typ: 'fels', s, p: [x, y, z] }; }
-        for (const m of c.m) if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1 && y < hoehe((m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2) + m.h) { if (m.o) { const dx = x - m.o[0], dz = z - m.o[1]; if (Math.abs(dx * m.o[2] - dz * m.o[3]) > m.o[4] || Math.abs(dx * m.o[3] + dz * m.o[2]) > m.o[5]) continue; } /* gedrehte Kästen der Anlage */ return { typ: 'mauer', s, p: [x, y, z] }; }
+        for (const m of c.m) if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1 && y < hoehe((m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2) + m.h) { if (m.o) { const dx = x - m.o[0], dz = z - m.o[1]; if (Math.abs(dx * m.o[2] - dz * m.o[3]) > m.o[4] || Math.abs(dx * m.o[3] + dz * m.o[2]) > m.o[5]) continue; if (m.y0 && y < hoehe(m.o[0], m.o[1]) + m.y0) continue; } /* gedrehte Kästen der Anlage */ return { typ: 'mauer', s, p: [x, y, z] }; }
       }
     }
   }
   return { typ: 'nichts', s: max, p: [o[0] + d[0] * max, o[1] + d[1] * max, o[2] + d[2] * max] };
 }
+
+/* Weg um die Kästen der Anlage herum: kürzeste Strecke über die Ecken. Kästen, in denen Start oder Ziel liegen, zählen nicht. */
+export function umweg(kaesten, ax, az, bx, bz) {
+  const lok = (m, x, z) => { const o = m.o, dx = x - o[0], dz = z - o[1]; return [dx * o[2] - dz * o[3], dx * o[3] + dz * o[2]]; }, in_ = (m, x, z, r) => { const l = lok(m, x, z); return Math.abs(l[0]) < m.o[4] + r && Math.abs(l[1]) < m.o[5] + r; };
+  const K0 = kaesten.filter(m => !in_(m, ax, az, .5) && !in_(m, bx, bz, .5)), quer = (m, x0, z0, x1, z1) => { const a = lok(m, x0, z0), b = lok(m, x1, z1); let t0 = 0, t1 = 1; for (let i = 0; i < 2; i++) { const h = m.o[4 + i] + .5, d = b[i] - a[i]; if (Math.abs(d) < 1e-6) { if (Math.abs(a[i]) >= h) return false; continue; } let u = (-h - a[i]) / d, v = (h - a[i]) / d; if (u > v) { const w = u; u = v; v = w; } t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 >= t1) return false; } return true; }, frei = (p, q) => !K0.some(m => quer(m, p[0], p[1], q[0], q[1]));
+  const A = [ax, az], B = [bx, bz]; if (frei(A, B)) return [];
+  const P = [A, B]; for (const m of K0) for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const lx = s * (m.o[4] + .8), lz = t * (m.o[5] + .8), o = m.o, p = [o[0] + lx * o[2] + lz * o[3], o[1] - lx * o[3] + lz * o[2]]; if (!K0.some(k => in_(k, p[0], p[1], .5))) P.push(p); }
+  const D = P.map(() => 1e9), V = P.map(() => -1), zu = new Set(); D[0] = 0; for (;;) { let i = -1; for (let j = 0; j < P.length; j++) if (!zu.has(j) && D[j] < 1e9 && (i < 0 || D[j] < D[i])) i = j; if (i < 0 || i === 1) break; zu.add(i); for (let j = 0; j < P.length; j++) { if (zu.has(j)) continue; const d = D[i] + Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]); if (d < D[j] && frei(P[i], P[j])) { D[j] = d; V[j] = i; } } }
+  const w = []; for (let i = V[1]; i > 0; i = V[i]) w.unshift(P[i]); return w; }
 
 // Wie gut ist ein Spieler vom Turm aus verdeckt? 0 = offen, 1 = unsichtbar
 export function deckung(w, x, z, h = 0) {

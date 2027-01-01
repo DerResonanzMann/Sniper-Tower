@@ -3,7 +3,7 @@ import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
 import { hoehe, basisOrt, basisDreh } from './logik.js';
-import { FLAECHEN } from './basisdaten.js';
+import { FLAECHEN, ZAUN } from './basisdaten.js';
 
 const lader = new GLTFLoader(), cache = new Map();
 const lade = pfad => { let p = cache.get(pfad); if (!p) { p = new Promise(ok => lader.load(pfad, g => ok(g), undefined, () => ok(null))); cache.set(pfad, p); } return p; };
@@ -36,6 +36,7 @@ export function baueBasis({ G, welt, mobil }) {
     const namen = [...new Set(w.anlage.map(a => a.d))], geladen = await Promise.all(namen.map(d => lade(pfad(d)))); if (meine !== nr) return;
     const vor = new Map(namen.map((d, i) => [d, geladen[i]]));
     for (const a of w.anlage) { const q = vor.get(a.d); if (!q) continue; const o = q.scene.clone(true); o.position.set(a.x, hoehe(a.x, a.z), a.z); o.rotation.y = a.ry; o.traverse(m => { if (m.isMesh) { m.castShadow = !mobil; m.receiveShadow = !mobil; m.frustumCulled = true; if (m.material && /Glow|Fenster/.test(m.name) && m.material.emissive) m.material.emissiveIntensity = 0; } }); o.updateMatrixWorld(true); o.traverse(m => { m.matrixAutoUpdate = false; }); gr.add(o); }
+    { const z = await lade(pfad('zaun')); if (meine !== nr) return; if (z) { z.scene.updateMatrixWorld(true); const orte = [], n = Math.floor(2 * Math.PI * ZAUN.R / ZAUN.B), t = basisOrt(0, -ZAUN.R); for (let i = 0; i < n; i++) { const a = i / n * 6.2832, x = Math.cos(a) * ZAUN.R, q = Math.sin(a) * ZAUN.R; if (Math.hypot(x - t[0], q - t[1]) > ZAUN.TOR) orte.push([x, q, a]); } const d = new THREE.Object3D(); z.scene.traverse(m => { if (!m.isMesh) return; const im = new THREE.InstancedMesh(m.geometry, m.material, orte.length); orte.forEach(([x, q, a], i) => { d.position.set(x, hoehe(x, q), q); d.rotation.set(0, Math.PI / 2 - a, 0); d.updateMatrix(); im.setMatrixAt(i, d.matrix.clone().multiply(m.matrixWorld)); }); im.userData.geteilt = true; im.frustumCulled = false; im.castShadow = !mobil; gr.add(im); }); } }
     const [so, of] = await Promise.all([lade(pfad('soldat')), lade(pfad('offizier'))]); if (meine !== nr) return; figV = so && of ? [so, of] : null;
   }
   function figur(typ) {

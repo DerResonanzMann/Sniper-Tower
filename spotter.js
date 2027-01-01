@@ -1,8 +1,8 @@
 // Koop-Modus „Spotter": Sniper und Spotter liegen auf einem Hang und schauen auf einen Feldflugplatz. Auftrag „Zielperson": den Offizier ausschalten.
 // Der Sniper muss Höhe und Seite am Zielfernrohr einstellen; der Spotter markiert Ziele und liest Entfernung, Wind und Lösung ab.
-import { Partie, K, klemme, turmAuge, strahl, basisOrt, basisDreh } from './logik.js?v=0.54.0';
+import { Partie, K, klemme, turmAuge, strahl, umweg, basisOrt, basisDreh } from './logik.js?v=0.55.0';
 import { ZP } from './basisdaten.js';
-import * as _e1 from './einsatz.js?v=0.54.0'; import * as _e2 from './einsatz2.js?v=0.54.0'; // erst danach die Haken setzen
+import * as _e1 from './einsatz.js?v=0.55.0'; import * as _e2 from './einsatz2.js?v=0.55.0'; // erst danach die Haken setzen
 
 export const SPOT = { V: { l118a1: 360, m200: 430, mrad: 400, truvelo: 300, alligator: 280 }, VF: { l118a1: 850, m200: 930, mrad: 900, truvelo: 720, alligator: 1000 }, VF0: 850, V0: 340, MARKEN: 5, MARKE_T: 50, KLICK: 20 };
 /** Spiel-Ballistik: nötige Korrektur in Klicks (1 Klick = 1 mrad) für Entfernung D, Geschossgeschwindigkeit v und Querwind wq (m/s, + = von links nach rechts) */
@@ -52,9 +52,9 @@ Object.assign(Partie.prototype, {
     if (zp.alT > 0) { zp.alT -= dt; if (zp.alT <= 0) this.zpAlarm(); }
     for (const q of zp.n) { if (!q.lebt) continue;
       if (q.warte > 0) { q.warte -= dt; q.geh = 0; if (q.warte <= 0) q.drin = false; continue; }
-      const z = q.weg[q.wi], o = basisOrt(z[0], z[1]), dx = o[0] - q.x, dz = o[1] - q.z, L = Math.hypot(dx, dz), v = zp.al ? (q.typ === 1 ? 4.4 : 4.8) : 1.25;
+      const z = q.weg[q.wi], o = basisOrt(z[0], z[1]), zk = zp.al + '/' + z[0] + '/' + z[1]; if (q.zk !== zk) { q.zk = zk; q.um = umweg(this.w.kaesten || [], q.x, q.z, o[0], o[1]); } const nx = q.um.length ? q.um[0] : o, dx = nx[0] - q.x, dz = nx[1] - q.z, L = Math.hypot(dx, dz), v = zp.al ? (q.typ === 1 ? 4.4 : 4.8) : 1.25;
       if (L > v * dt + .05) { q.x += dx / L * v * dt; q.z += dz / L * v * dt; q.rot = Math.atan2(dx, dz); q.geh = zp.al ? 2 : 1; continue; }
-      q.x = o[0]; q.z = o[1];
+      if (q.um.length) { q.um.shift(); continue; } q.zk = ''; q.x = o[0]; q.z = o[1];
       if (zp.al) { if (q.wi < q.weg.length - 1) { q.wi++; continue; } q.geh = 0; q.warte = 1e9; if (q.typ === 1) { q.drin = true; if (!zp.aus) { zp.aus = 1.5; zp.ausS = 'schleicher'; zp.ausG = 'entkommen'; } } else q.rot = basisDreh(0); continue; }
       q.warte = z[2] * (.6 + this.Z() * .8); q.drin = !!z[3] && q.warte > 0; q.geh = 0; if (z[2] > 0) q.rot += (this.Z() - .5) * 2; q.wi = (q.wi + 1) % q.weg.length; }
     if (zp.aus > 0) { zp.aus -= dt; if (zp.aus <= 0) this.schluss(zp.ausS, zp.ausG); }

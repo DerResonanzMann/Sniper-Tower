@@ -1,11 +1,12 @@
 /* Feldflugplatz für den Koop-Auftrag „Zielperson". Alle Modelle stammen aus Olivers Bauapp (modelle/basis).
    Koordinaten: u quer zur Blickrichtung der Fernstellung, v zu ihr hin (Meter). r = Drehung in Grad (0 = Vorderseite zur Fernstellung).
    k = Kästen, die Kugeln aufhalten: [x, z im Modell, Breite, Tiefe, Höhe]. Ohne k gilt BASIS_MASS, ohne beides fliegt die Kugel durch. */
-export const BASIS_MASS = { panzer: [2.3, 5.6, 2.6], lkw: [2.5, 7, 3] };
+export const BASIS_MASS = { panzer: [2.3, 5.6, 2.6], lkw: [2.5, 7, 3], heli: [2, 6.4, 2.3], munkiste: [1, .7, .7] };
+export const ZAUN = { R: 75, B: 3.6, TOR: 7 }; /* Zaun rund um den Platz, Tor bei der Schranke */
 export const ANLAGE = [
-  { d: 'flugplatz', u: -30, v: -8, k: [[-15, -5, 11, 9, 5], [15.8, -6.2, 6, 6, 18.5]] },
-  { d: 'hangar', u: 24, v: -10, k: [[-4, -2.5, 21, 11, 5.8]] },
-  { d: 'stellung', u: -58, v: 22, r: 25 }, { d: 'stellung', u: 60, v: 4, r: -25 },
+  { d: 'flugplatz', u: -30, v: -8, k: [[-15, -5, 11, 9, 5], [15.8, -6.2, 6, 6, 18.5], [1.5, 1.2, 2.6, 18, 3.1, .8], [8.8, -1.2, 3.6, 5, 2.3]] },
+  { d: 'hangar', u: 24, v: -10, k: [[-4, -2.5, 17, 11, 5.8], [9.4, -1.5, 2.6, 11, 2.9, .7]] },
+  { d: 'stellung', u: -58, v: 22, r: 25, k: [[-6.2, -3.5, 3, 7, 2.5], [8.4, -1.5, 3, 4, 2.9]] }, { d: 'stellung', u: 60, v: 4, r: -25, k: [[-6.2, -3.5, 3, 7, 2.5], [8.4, -1.5, 3, 4, 2.9]] },
   { d: 'heli', u: 2, v: 12, r: 90 },
   { d: 'panzer', u: 50, v: 9, r: -60 }, { d: 'panzer', u: -14, v: -32, r: 90 },
   { d: 'lkw', u: 14, v: -30, r: 90 }, { d: 'lkw', u: 23, v: -30, r: 90 },
