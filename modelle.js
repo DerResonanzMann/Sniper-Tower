@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.55.1';
-import { rng } from './logik.js?v=0.55.1';
+import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.56.0';
+import { rng } from './logik.js?v=0.56.0';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -32,6 +32,7 @@ export async function ladeModelle() {
   M.ghillie.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
   M.figur.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
   M.clips = { stehen: fig.animations[0], vor: ortsfest(vor.animations[0]), ruhe: ortsfest(ruhe.animations[0]), tod: ortsfest(tod.animations[0]), ziel: ortsfest(ziel.animations[0]) };
+  { let v = null; try { v = localStorage.getItem('st_scharf'); } catch (e) { } const tch = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; if (!tch && v !== '0') { const TL2 = new THREE.TextureLoader(), hol = (u, f) => new Promise(ok => TL2.load(u, t => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (f) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; ok(t); }, undefined, () => ok(null))), [gd, gn] = await Promise.all([hol('./tex/ghillie_d_2k.webp', true), hol('./tex/ghillie_n_2k.webp', false)]); M.ghillie.traverse(o => { if (o.isMesh && o.material.map) { if (gd) o.material.map = gd; if (gn && o.material.isMeshStandardMaterial) { o.material.normalMap = gn; o.material.normalScale.set(1.4, 1.4); } } }); } } /* PC: Ghillie-Stoff mit 2K und sichtbarem Gewebe */
   M.bereit = true;
   // echte Äste und Blätter für den Anzug-Schmuck (werden nachgeladen)
   const einheit = (g, nr = 0) => { const o = []; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (m.isMesh) o.push(m); }); o.sort((a, b) => a.geometry.attributes.position.count - b.geometry.attributes.position.count); const m = o[Math.min(nr, o.length - 1)], geo = m.geometry.clone(); geo.applyMatrix4(m.matrixWorld); geo.computeBoundingBox(); const bb = geo.boundingBox, gr = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z); const f = 1 / Math.max(gr.x, gr.y, gr.z); geo.scale(f, f, f); const mat = m.material; mat.side = THREE.DoubleSide; mat.alphaTest = mat.map && mat.transparent ? .4 : mat.alphaTest; mat.transparent = false; mat.normalMap = null; mat.roughness = 1; mat.metalness = 0; return { geo, mat }; };

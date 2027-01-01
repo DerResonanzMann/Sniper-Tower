@@ -26,6 +26,9 @@ function belag(art, lu, lv) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+/* Feinbelag: Die gemalte Fläche hat nur 16 Bildpunkte je Meter. Eine gekachelte 2K-Aufnahme (Asphalt oder Beton, 4 m je Kachel) legt Körnung und Risse darüber. */
+const feinT = new Map(); function feinBelag(m, art, lu, lv) { const n = art === 'bahn' ? ['asphalt_2k', .385] : art === 'beton' ? ['betonplatz_2k', .335] : ['boden_d', .355]; let t = feinT.get(n[0]); if (!t) { t = new THREE.TextureLoader().load('./tex/' + n[0] + '.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; feinT.set(n[0], t); }
+  m.onBeforeCompile = sh => { sh.uniforms.tFein = { value: t }; sh.fragmentShader = 'uniform sampler2D tFein;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n { vec2 fq = vMapUv * vec2(${(lu / 4).toFixed(2)}, ${(lv / 4).toFixed(2)}); float fa = dot(texture2D(tFein, fq).rgb, vec3(.333)), fb = dot(texture2D(tFein, fq * .37 + .31).rgb, vec3(.333)); diffuseColor.rgb *= clamp(mix(fa, fb, .35) / ${(n[1] ** 2.2).toFixed(4)}, .35, 1.9); }`); }; m.customProgramCacheKey = () => 'fein' + art + lu + 'x' + lv; return m; }
 const sf = new THREE.Frustum(), sm = new THREE.Matrix4(), sk = new THREE.Sphere(), sv = new THREE.Vector3();
 export function baueBasis({ G, welt, mobil }) {
   let fuer = null, grp = null, npc = [], figV = null, laedt = false, nr = 0;
@@ -33,7 +36,7 @@ export function baueBasis({ G, welt, mobil }) {
   const pfad = d => d === 'lkw' ? './modelle/bau/lkw' + suffix + '.glb' : './modelle/basis/' + d + suffix + '.glb';
   async function bau(g, w) {
     const meine = ++nr, gr = new THREE.Group(); gr.name = 'basis'; g.szene.add(gr); grp = gr; npc = []; figV = null;
-    for (const [u, v, lu, lv, art] of FLAECHEN) { const o = basisOrt(u, v), m = new THREE.Mesh(new THREE.PlaneGeometry(lu, lv), new THREE.MeshStandardMaterial({ map: belag(art, lu, lv), roughness: art === 'bahn' ? .82 : .95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.rotation.set(-Math.PI / 2, 0, 0); const h = new THREE.Group(); h.position.set(o[0], hoehe(o[0], o[1]) + (art === 'bahn' ? .05 : .04), o[1]); h.rotation.y = basisDreh(0); h.add(m); m.receiveShadow = true; gr.add(h); }
+    for (const [u, v, lu, lv, art] of FLAECHEN) { const o = basisOrt(u, v), m = new THREE.Mesh(new THREE.PlaneGeometry(lu, lv), feinBelag(new THREE.MeshStandardMaterial({ map: belag(art, lu, lv), roughness: art === 'bahn' ? .82 : .95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), art, lu, lv)); m.rotation.set(-Math.PI / 2, 0, 0); const h = new THREE.Group(); h.position.set(o[0], hoehe(o[0], o[1]) + (art === 'bahn' ? .05 : .04), o[1]); h.rotation.y = basisDreh(0); h.add(m); m.receiveShadow = true; gr.add(h); }
     const namen = [...new Set(w.anlage.map(a => a.d))], geladen = await Promise.all(namen.map(d => lade(pfad(d)))); if (meine !== nr) return;
     const vor = new Map(namen.map((d, i) => [d, geladen[i]]));
     for (const a of w.anlage) { const q = vor.get(a.d); if (!q) continue; const o = q.scene.clone(true); o.position.set(a.x, hoehe(a.x, a.z), a.z); o.rotation.y = a.ry; o.traverse(m => { if (m.isMesh) { m.castShadow = !mobil; m.receiveShadow = !mobil; m.frustumCulled = true; if (m.material && /Glow|Fenster/.test(m.name) && m.material.emissive) m.material.emissiveIntensity = 0; } }); o.updateMatrixWorld(true); o.traverse(m => { m.matrixAutoUpdate = false; }); gr.add(o); }
