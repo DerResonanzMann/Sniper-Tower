@@ -1,17 +1,17 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.52.0';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.52.0';
-import { ton } from './ton.js?v=0.52.0';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.52.0';
-import { sauberOp2 } from './einsatz2.js?v=0.52.0';
-import { sauberSx, SPOT } from './spotter.js?v=0.52.0';
-import { baueOpUI } from './opui.js?v=0.52.0';
-import { baueOpGrafik } from './opgrafik.js?v=0.52.0';
-import { baueVerlauf } from './verlauf.js?v=0.52.0';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.52.0';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.52.0';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.52.1';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.52.1';
+import { ton } from './ton.js?v=0.52.1';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.52.1';
+import { sauberOp2 } from './einsatz2.js?v=0.52.1';
+import { sauberSx, SPOT } from './spotter.js?v=0.52.1';
+import { baueOpUI } from './opui.js?v=0.52.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.52.1';
+import { baueVerlauf } from './verlauf.js?v=0.52.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.52.1';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.52.1';
 
-export const VERSION = '0.52.0';
+export const VERSION = '0.52.1';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -1104,6 +1104,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.52.1', 'Gras dunkler und grüner', 'Grass darker and greener', ['Das Gras passt jetzt farblich zu Büschen und Bäumen: dunkler, grüner, nicht mehr gelb-hell.'], ['Grass now matches bushes and trees: darker, greener, no longer pale yellow.']],
   ['0.52.0', 'Handy schneller, Spur überall, Lauf- und Duck-Animation neu', 'Faster on phones, trails everywhere, new run and crouch animation', ['Handy: Das Bodenmuster wird viel billiger gerechnet, die Anzeigen zeichnen ohne Weichzeichner; „Hoch" ist jetzt das 1,6-Fache.', 'Auf jeder Karte bleibt eine flache, eingedrückte Spur zurück – wie im Schnee, nur weniger tief.', 'Rennen und geduckt Schleichen: Beine, Arme und Oberkörper bewegen sich jetzt um die richtige Achse; der Kopf ist aufgerichtet.'], ['Phone: the ground pattern is computed far more cheaply, HUD panels draw without blur; "High" is now 1.6×.', 'Every map keeps a shallow pressed-in trail – like snow, only less deep.', 'Running and crouch-walking: legs, arms and torso now move around the correct axis; the head is raised.']],
   ['0.51.1', 'Hellere Spuren', 'Lighter trails', ['Spuren in Gras, Schlamm und Schnee sind deutlich heller: platt gedrücktes Gras ist gelblich statt fast schwarz, die Bahn am Boden nur leicht erdig.'], ['Trails in grass, mud and snow are much lighter: flattened grass is yellowish instead of almost black, the track on the ground only slightly earthy.']],
   ['0.51.0', 'Handy: feste Auflösung, Bildtafeln in der Übersicht', 'Phone: fixed resolution, billboards in the overview', ['Am Handy wechselt die Auflösung nicht mehr; sie steht fest.', 'In der Übersicht werden Bäume und Sträucher am Handy als Bildtafeln gezeichnet – ein Bruchteil der Dreiecke bei gleichem Aussehen.', 'Am Boden: volle Modelle bis 36 m, dahinter zwei leichtere Stufen; Kleinkram bis 40 m, Sichtweite 105 m.', 'Von der Kulisse außerhalb des Spielfelds steht am Handy nur jeder zweite Baum.'], ['On phones the resolution no longer changes; it is fixed.', 'In the overview trees and shrubs are drawn as billboards on phones – a fraction of the triangles with the same look.', 'On the ground: full models up to 36 m, two lighter levels beyond; clutter up to 40 m, view distance 105 m.', 'Of the scenery outside the play area only every second tree is shown on phones.']],
