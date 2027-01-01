@@ -1,18 +1,18 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.53.1';
-import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.53.1';
-import { ton } from './ton.js?v=0.53.1';
-import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.53.1';
-import { sauberOp2 } from './einsatz2.js?v=0.53.1';
-import { sauberSx, SPOT } from './spotter.js?v=0.53.1';
-import { baueOpUI } from './opui.js?v=0.53.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.53.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.53.2';
+import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.53.2';
+import { ton } from './ton.js?v=0.53.2';
+import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.53.2';
+import { sauberOp2 } from './einsatz2.js?v=0.53.2';
+import { sauberSx, SPOT } from './spotter.js?v=0.53.2';
+import { baueOpUI } from './opui.js?v=0.53.2';
+import { baueOpGrafik } from './opgrafik.js?v=0.53.2';
 import { baueBasis } from './basis.js';
-import { baueVerlauf } from './verlauf.js?v=0.53.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.53.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.53.1';
+import { baueVerlauf } from './verlauf.js?v=0.53.2';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail } from './natur.js?v=0.53.2';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.53.2';
 
-export const VERSION = '0.53.1';
+export const VERSION = '0.53.2';
 const $ = id => document.getElementById(id);
 const speicher = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 const param = new URLSearchParams(location.search);
@@ -1115,6 +1115,7 @@ function uiMass() { const w = innerWidth, h = innerHeight, z = TOUCH ? (Math.min
 uiMass(); addEventListener('resize', uiMass);
 /* „Was ist neu": die letzten Versionen in Kurzform; ein Punkt am Knopf, solange die neueste noch nicht gelesen wurde */
 const NEUES = [
+  ['0.53.2', 'HUD anpassen: alles, einzeln und jederzeit', 'Edit HUD: everything, individually, any time', ['Im HUD-Editor erscheinen jetzt auch Felder, die sonst nur zeitweise zu sehen sind (Hinweis, Meldung, Aktion, Funk …) – mit Namen beschriftet.', 'Knöpfe lassen sich einzeln verschieben und vergrößern, nicht nur als Gruppe. Auch der Menü-Knopf ☰ ist verschiebbar.', 'Behoben: Felder sprangen nach dem Loslassen an eine andere Stelle.', 'Namen entfernter Kameraden überlagern sich nicht mehr.'], ['The HUD editor now also shows fields that are normally only visible at times (hint, message, action, radio …) – labelled by name.', 'Buttons can be moved and resized individually, not just as a group. The menu button ☰ is movable too.', 'Fixed: fields jumped to another spot after release.', 'Names of distant comrades no longer overlap.']],
   ['0.53.1', 'Messlauf zeigt, was die Zeit kostet', 'Performance test shows what costs time', ['Die Leistungsmessung blendet jetzt nacheinander Anzeigen, Pflanzen und Figuren kurz aus und misst jeweils neu.'], ['The performance test now briefly hides HUD, plants and figures in turn and measures each.']],
   ['0.53.0', 'Koop neu: Auftrag Zielperson auf dem Flugplatz', 'New co-op: mission Target on the airfield', ['Spotter (Koop) ist jetzt ein Auftrag: Ihr liegt rund 400 m vor einem Feldflugplatz und müsst den Offizier mit dem roten Barett ausschalten.', 'Auf dem Platz: Hangar mit Bomber, Kontrollturm, Verkehrsflugzeug, Hubschrauber, Spähpanzer, Stellungen, Flak, Wachen auf Streife – alle Modelle aus der Bauapp.', '5 Schuss. Der erste Schuss löst Alarm aus: Der Offizier rennt in Deckung. Erreicht er ein Gebäude, ist der Auftrag gescheitert.', 'Der Funk-Spotter zeigt nur noch EINE gelbe Säule (ein menschlicher Spotter höchstens zwei) – alte verschwinden sofort.', 'Der Auftrag lässt sich auch allein starten.'], ['Spotter (co-op) is now a mission: you lie about 400 m from a field airstrip and must take out the officer with the red beret.', 'On the field: hangar with bomber, control tower, airliner, helicopter, scout car, emplacements, flak, guards on patrol – all models from the asset builder.', '5 rounds. The first shot raises the alarm: the officer runs for cover. If he reaches a building, the mission has failed.', 'The radio spotter shows only ONE yellow beam (a human spotter two at most) – old ones vanish at once.', 'The mission can be started alone.']],
   ['0.52.1', 'Gras dunkler und grüner', 'Grass darker and greener', ['Das Gras passt jetzt farblich zu Büschen und Bäumen: dunkler, grüner, nicht mehr gelb-hell.'], ['Grass now matches bushes and trees: darker, greener, no longer pale yellow.']],
@@ -1150,7 +1151,13 @@ function neuZeig() { const de = sprache === 'de';
 $('neuKn').onclick = () => { ton.klick(); neuZeig(); };
 $('karte').addEventListener('pointerdown', e => { if (opLauf() && S.schirm === 'spiel' && opui.tabUm && !hudEdit.an) { e.preventDefault(); e.stopPropagation(); opui.tabUm(); } }); /* Tipp auf die Minikarte öffnet das Tablet */
 /* HUD anpassen: Jedes Element der Spielanzeige lässt sich verschieben und in der Größe ändern. Beim Ziehen rastet es an der Bildschirmmitte, an den Rändern und an den Kanten der anderen Elemente ein. Gespeichert je Gerät und Ausrichtung. */
-const HUD_IDS = ['links', 'oben', 'karte', 'knoepfe', 'opPanel', 'opAbz', 'opAktion', 'opLeiste', 'opFunk', 'opTrupp', 'spHud', 'perf', 'hinweis', 'stick'];
+const HUD_IDS = ['links', 'oben', 'karte', 'spMenu', 'knoepfe', 'opPanel', 'opAbz', 'opAktion', 'opLeiste', 'opFunk', 'opTrupp', 'spHud', 'perf', 'hinweis', 'banner', 'unten', 'stick'];
+/* Namen für den HUD-Editor; Felder, die nur zeitweise erscheinen (Hinweis, Meldung, Aktion …), werden dort mit einem Platzhalter eingeblendet */
+const HUD_NAME = { links: ['Status', 'Status'], oben: ['Phase · Zeit', 'Phase · time'], karte: ['Radar', 'Radar'], spMenu: ['Menü', 'Menu'], knoepfe: ['Knöpfe (alle)', 'Buttons (all)'], opPanel: ['Aufgaben', 'Tasks'], opAbz: ['Dein Trupp', 'Your squad'], opAktion: ['Aktion · Verwundet', 'Action · wounded'], opLeiste: ['Aktionsleiste (alle)', 'Action bar (all)'], opFunk: ['Funk', 'Radio'], opTrupp: ['Trupp', 'Squad'], spHud: ['Zielfernrohr · Spotter', 'Scope · spotter'], perf: ['Leistung', 'Performance'], hinweis: ['Hinweis', 'Hint'], banner: ['Meldung', 'Message'], unten: ['Tastenhilfe', 'Key help'], stick: ['Steuerknüppel', 'Stick'] };
+const HUD_GRUPPEN = ['knoepfe', 'opLeiste']; /* deren Knöpfe lassen sich zusätzlich einzeln verschieben: Schlüssel „gruppe/knopf" */
+const hudEl = id => { const i = id.indexOf('/'); if (i < 0) return $(id); const g = $(id.slice(0, i)); return g ? g.querySelector('button[data-a="' + id.slice(i + 1).replace(/[^a-z0-9_-]/gi, '') + '"]') : null; };
+const hudZoom = el => { let z = 1; for (let e = el; e && e !== document.documentElement; e = e.parentElement) z *= parseFloat(getComputedStyle(e).zoom) || 1; return z || 1; };
+const hudAlle = () => { const l = HUD_IDS.slice(); for (const g of HUD_GRUPPEN) { const e = $(g); if (e && !e.hidden) for (const b of e.querySelectorAll('button[data-a]')) l.push(g + '/' + b.dataset.a); } for (const k in hudDaten) if (k.includes('/') && !l.includes(k)) l.push(k); return l; };
 /* Nichts im HUD darf sich überdecken. Alle 0,3 s werden die Felder gemessen und in Spalten geordnet: links Status → Trupp → Aufgaben,
    rechts Radar → Leistung/Menü → Funk; unten bleibt der Hinweis über den Knöpfen. Was man im HUD-Editor selbst verschoben hat, bleibt, wo es ist. */
 const ORD_U = [['opAbz', ['links']], ['opPanel', ['links', 'opAbz']], ['spMenu', ['karte']], ['perf', ['karte']], ['opFunk', ['karte', 'perf', 'spMenu']], ['spHud', ['links']], ['hinweis', ['oben', 'links', 'opAbz', 'opPanel']]], ORD_O = [['opAktion', ['opLeiste', 'knoepfe']]];
@@ -1184,16 +1191,20 @@ body.imSpiel #perf{right:calc(max(6px,env(safe-area-inset-right)) + 38px)}
 { const h1 = document.querySelector('#menue h1') || document.querySelector('h1'); if (h1) h1.dataset.v = VERSION; }
 const hudKey = () => 'st_hud_' + (innerWidth > innerHeight ? 'q' : 'h'), hudEdit = { an: false, wahl: null, zug: null };
 let hudDaten = {}; const hudLaden = () => { try { hudDaten = JSON.parse(speicher.get(hudKey()) || '{}') || {}; } catch (e) { hudDaten = {}; } hudAnwenden(); };
-function hudAnwenden() { for (const id of HUD_IDS) { const el = $(id); if (!el) continue; const d = hudDaten[id]; el.style.translate = d && (d.x || d.y) ? Math.round(d.x) + 'px ' + Math.round(d.y) + 'px' : ''; el.style.scale = d && d.s && d.s !== 1 ? String(d.s) : ''; } }
+const hudCss = document.createElement('style'); document.head.appendChild(hudCss);
+function hudAnwenden() { /* Verschiebung ist in Bildschirmpunkten gespeichert; Felder mit eigener Vergrößerung (zoom) brauchen sie umgerechnet, sonst landet das Feld nach dem Loslassen woanders */
+  for (const id of HUD_IDS) { const el = $(id); if (!el) continue; const d = hudDaten[id], z = d ? hudZoom(el) : 1; el.style.translate = d && (d.x || d.y) ? Math.round(d.x / z) + 'px ' + Math.round(d.y / z) + 'px' : ''; el.style.scale = d && d.s && d.s !== 1 ? String(d.s) : ''; }
+  let css = ''; for (const id in hudDaten) { if (!id.includes('/')) continue; const d = hudDaten[id], [g, a] = id.split('/'), ge = $(g), z = ge ? hudZoom(ge) : 1; if (!d || !/^[a-z0-9_-]+$/i.test(a) || !HUD_GRUPPEN.includes(g)) continue; css += `#${g} button[data-a="${a}"]{translate:${Math.round(d.x / z)}px ${Math.round(d.y / z)}px;${d.s && d.s !== 1 ? 'scale:' + d.s + ';' : ''}position:relative;z-index:2}\n`; } hudCss.textContent = css; }
 const hudBox = document.createElement('div'); hudBox.id = 'hudBox'; hudBox.hidden = true; document.body.appendChild(hudBox);
 function hudZeichne() { let h = `<div class="leiste"><b>${W('HUD ANPASSEN', 'EDIT HUD')}</b><span>${W('Element ziehen · rastet an Mitte, Rändern und Nachbarn ein', 'Drag an element · snaps to centre, edges and neighbours')}</span><button data-a="-">−</button><button data-a="+">+</button><button data-a="r">${W('Element zurück', 'Reset one')}</button><button data-a="R">${W('Alles zurück', 'Reset all')}</button><button data-a="ok" class="ok">${W('Fertig', 'Done')}</button></div>`;
-  for (const id of HUD_IDS) { const el = $(id); if (!el || el.hidden || !el.offsetParent && getComputedStyle(el).position !== 'fixed') continue; const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) continue; h += `<div class="el${hudEdit.wahl === id ? ' an' : ''}" data-id="${id}" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px"></div>`; }
+  for (const id of hudAlle()) { const el = hudEl(id); if (!el) continue; const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) continue; const nm = HUD_NAME[id] ? W(HUD_NAME[id][0], HUD_NAME[id][1]) : ''; h += `<div class="el${hudEdit.wahl === id ? ' an' : ''}${id.includes('/') ? ' kn' : ''}" data-id="${id}" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px">${nm ? `<i>${nm}</i>` : ''}</div>`; }
   h += `<div class="lin v" hidden></div><div class="lin w" hidden></div>`; hudBox.innerHTML = h; }
-function hudStart() { hudEdit.an = true; hudEdit.wahl = null; hudBox.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hudZeichne(); }
-function hudEnde() { hudEdit.an = false; hudBox.hidden = true; speicher.set(hudKey(), JSON.stringify(hudDaten)); }
+function hudStart() { hudEdit.an = true; hudEdit.wahl = null; hudBox.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); for (const id of HUD_IDS) { const el = $(id); if (el && HUD_NAME[id]) el.dataset.hn = W(HUD_NAME[id][0], HUD_NAME[id][1]); } document.body.classList.add('hudEd'); hudZeichne(); setTimeout(() => { if (hudEdit.an && !hudEdit.zug) hudZeichne(); }, 350); }
+window.__hudStart = () => hudStart(); /* für Tests */
+function hudEnde() { hudEdit.an = false; hudBox.hidden = true; document.body.classList.remove('hudEd'); speicher.set(hudKey(), JSON.stringify(hudDaten)); }
 hudBox.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const b = e.target.closest('button'), el = e.target.closest('.el');
   if (b) { const a = b.dataset.a, id = hudEdit.wahl; if (a === 'ok') { hudEnde(); return; } if (a === 'R') hudDaten = {}; else if (id) { const d = hudDaten[id] || (hudDaten[id] = { x: 0, y: 0, s: 1 }); if (a === 'r') delete hudDaten[id]; else d.s = klemme(+(d.s * (a === '+' ? 1.1 : 1 / 1.1)).toFixed(3), .45, 2.2); } hudAnwenden(); hudZeichne(); ton.klick(); return; }
-  if (el) { const id = el.dataset.id, d = hudDaten[id] || (hudDaten[id] = { x: 0, y: 0, s: 1 }), r = $(id).getBoundingClientRect(); hudEdit.wahl = id; hudEdit.zug = { id, px: e.clientX, py: e.clientY, x0: d.x, y0: d.y, r: { l: r.left, t: r.top, w: r.width, h: r.height }, pid: e.pointerId }; try { hudBox.setPointerCapture(e.pointerId); } catch (x) { } hudZeichne(); } else { hudEdit.wahl = null; hudZeichne(); } });
+  if (el) { const id = el.dataset.id, d = hudDaten[id] || (hudDaten[id] = { x: 0, y: 0, s: 1 }), r = hudEl(id).getBoundingClientRect(); hudEdit.wahl = id; hudEdit.zug = { id, px: e.clientX, py: e.clientY, x0: d.x, y0: d.y, r: { l: r.left, t: r.top, w: r.width, h: r.height }, pid: e.pointerId }; try { hudBox.setPointerCapture(e.pointerId); } catch (x) { } hudZeichne(); } else { hudEdit.wahl = null; hudZeichne(); } });
 hudBox.addEventListener('pointermove', e => { const z = hudEdit.zug; if (!z || z.pid !== e.pointerId) return; let dx = e.clientX - z.px, dy = e.clientY - z.py; const F = 9, W0 = innerWidth, H0 = innerHeight, l = z.r.l + dx, t = z.r.t + dy, w = z.r.w, hh = z.r.h;
   /* Einrasten: Kandidaten sind Bildschirmränder, Bildschirmmitte und die Kanten und Mitten aller anderen Elemente */
   const vx = [0, W0, W0 / 2], vy = [0, H0, H0 / 2]; for (const o of hudBox.querySelectorAll('.el')) { if (o.dataset.id === z.id) continue; const r = o.getBoundingClientRect(); vx.push(r.left, r.right, r.left + r.width / 2); vy.push(r.top, r.bottom, r.top + r.height / 2); }

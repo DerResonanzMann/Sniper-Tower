@@ -1,8 +1,8 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.53.1';
-import { OP2 } from './einsatz2.js?v=0.53.1';
+import { OP } from './einsatz.js?v=0.53.2';
+import { OP2 } from './einsatz2.js?v=0.53.2';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { baueSoldatModell } from './modelle.js?v=0.53.1';
+import { baueSoldatModell } from './modelle.js?v=0.53.2';
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
 /* Lastwagen der Verstärkung und Sanitätswagen: aus der Bauapp gebacken (PC 2K, Handy leichter) */
 const FZ_VORLAGE = {}; { const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; for (const n of ['lkw', 'sanka']) try { new GLTFLoader().load(new URL('./modelle/bau/' + n + (grobL ? '_g' : '') + '.glb', import.meta.url).href, g => { FZ_VORLAGE[n] = g; }, undefined, () => { }); } catch (e) { } }

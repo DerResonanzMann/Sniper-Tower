@@ -474,6 +474,10 @@ body #blind #opPerks{margin:6px 0 0;max-width:none;width:100%;grid-template-colu
 }
 @media (pointer:coarse){#oben,#links,#hinweis,#unten,.karte{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}} /* Handy: kein Weichzeichnen hinter den Anzeigen – das kostet dort jedes Bild Zeit */
 body.pOH>*:not(#c):not(#perf){visibility:hidden !important} /* Messlauf: alle Anzeigen kurz weg */
+/* HUD-Editor: zeitweise Felder einblenden und beschriften */
+body.hudEd #hinweis[hidden],body.hudEd #banner[hidden],body.hudEd #opAktion[hidden],body.hudEd #opAbz[hidden],body.hudEd #opFunk[hidden],body.hudEd #opPanel[hidden],body.hudEd #opLeiste[hidden],body.hudEd #opTrupp[hidden],body.hudEd #spHud[hidden],body.hudEd #unten[hidden],body.hudEd #knoepfe[hidden],body.hudEd #spMenu[hidden]{display:block !important}
+body.hudEd #hinweis:empty::before,body.hudEd #banner:empty::before,body.hudEd #opAktion:empty::before,body.hudEd #opAbz:empty::before,body.hudEd #opFunk:empty::before,body.hudEd #opPanel:empty::before,body.hudEd #opLeiste:empty::before,body.hudEd #opTrupp:empty::before,body.hudEd #spHud:empty::before,body.hudEd #unten:empty::before,body.hudEd #knoepfe:empty::before,body.hudEd #spMenu:empty::before{content:attr(data-hn);display:block;min-width:150px;padding:9px 12px;font:600 12px/1.3 var(--mono,monospace);letter-spacing:.08em;color:#ffd45a;background:#0c1110cc;border:1px dashed #ffb30088}
+#hudBox .el i{position:absolute;left:2px;top:1px;font:600 9px/1 var(--mono,monospace);font-style:normal;color:#ffd45a;background:#000a;padding:2px 3px;white-space:nowrap;pointer-events:none}#hudBox .el.kn{border-style:dotted;z-index:2}
 </style>
 </head>
 <body>
@@ -593,6 +597,6 @@ body.pOH>*:not(#c):not(#perf){visibility:hidden !important} /* Messlauf: alle An
 <button id="einstKn" class="zweit"></button>
 <div id="neuBox" hidden></div>
 <script src="./lib/peerjs.min.js"></script>
-<script type="module" src="./spiel.js?v=0.53.1"></script>
+<script type="module" src="./spiel.js?v=0.53.2"></script>
 </body>
 </html>

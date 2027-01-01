@@ -1,6 +1,6 @@
 // Sniper Tower – Oberfläche für den Modus „Operation": Aufgaben, Truppwahl, Tablet, Perks des Snipers
-import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.53.1';
-import { OP2, heliRinge } from './einsatz2.js?v=0.53.1';
+import { OP, PERKS, TRUPP_FARBE, opQuadrant, imQuadrant } from './einsatz.js?v=0.53.2';
+import { OP2, heliRinge } from './einsatz2.js?v=0.53.2';
 
 export function baueOpUI(c) {
   const { S, K, $, W, txt, zeig, ton, hinweis, banner, anHost, hoehe, klemme, wDiff, TOUCH, E, THREE } = c;
@@ -292,7 +292,7 @@ body.opDesk #unten,body.opDesk #knoepfe{display:none !important}
       const mx = (x0 + x1) / 2, my = (y1 + y2) / 2, w = Math.max(18, x1 - x0), h = Math.max(14, y2 - y1); gruppen[q.tr].push([mx - w / 2, my - h / 2, mx + w / 2, my + h / 2]); }
     const N = TRUPP(); let hh = ''; const lande = Z.phase === 'spawn' && Z.sniper !== c.ich() && Z.op && Z.op.ts; if (lande) for (const l of gruppen) l.length = 0; /* in der Vorbereitung zeigen große Landepunkte statt der Körperrahmen, wo man seinen Trupp wählt */
     /* dünne Eckwinkel je Figur, kein Zusammenfassen mehr: das Verschmelzen ließ die Rahmen ständig springen. Das Truppkürzel steht nur am eigenen Trupp nicht (den kennt man). */
-    { const meT = (Z.sp.find(q => q.id === c.ich()) || {}).tr; gruppen.forEach((l, t) => { for (const r of l) hh += `<div class="ek" style="left:${r[0].toFixed(0)}px;top:${r[1].toFixed(0)}px;width:${(r[2] - r[0]).toFixed(0)}px;height:${(r[3] - r[1]).toFixed(0)}px;color:${FARBE[t]}">${t === meT ? '' : `<b style="color:${FARBE[t]}">${N[t].slice(0, 4)}</b>`}</div>`; }); }
+    { const meT = (Z.sp.find(q => q.id === c.ich()) || {}).tr, lab = []; /* Namen, die sich überlagern würden, entfallen: Stehen Kameraden weit weg dicht beieinander, reicht ein Name */ gruppen.forEach((l, t) => { for (const r of l) { const frei = t !== meT && !lab.some(q => Math.abs(q[0] - r[0]) < 46 && Math.abs(q[1] - r[1]) < 15); if (frei) lab.push(r); hh += `<div class="ek" style="left:${r[0].toFixed(0)}px;top:${r[1].toFixed(0)}px;width:${(r[2] - r[0]).toFixed(0)}px;height:${(r[3] - r[1]).toFixed(0)}px;color:${FARBE[t]}">${frei ? `<b style="color:${FARBE[t]}">${N[t].slice(0, 4)}</b>` : ''}</div>`; } }); }
     if (lande) { const me = Z.sp.find(q => q.id === c.ich()), nur2 = angreifer().length < 4, flug = Z.zeit <= 22; Z.op.ts.forEach((q, t) => { if (!q || (nur2 && t === 1)) return; v1.set(q[0], hoehe(q[0], q[1]) + 1, q[1]).project(G.kamera); if (v1.z > 1 || v1.z < -1) return; const sx = (v1.x + 1) / 2 * innerWidth, sy = (1 - v1.y) / 2 * innerHeight, ich = me && me.tr === t, n = angreifer().filter(p => p.tr === t).length; if (flug && !ich) return;
         hh += `<div class="lp${ich ? ' ich' : ''}" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px;border-color:${FARBE[t]};color:${FARBE[t]}"><b style="background:${FARBE[t]}">${N[t]} · ${n}</b><i>${ich ? W('✓ dein Trupp', '✓ your squad') : flug ? '' : W('antippen', 'tap')}</i></div>`; }); }
     html(boxen, hh);
