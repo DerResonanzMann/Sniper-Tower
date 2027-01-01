@@ -1,6 +1,6 @@
 // Sniper Tower – Modus „Operation", Teil 2: Unterstützung des Snipers (Mörser, Patrouillen, Helikopter), Pistole und Messer der Angreifer, Sturm auf den Turm
-import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.52.1';
-import { OP, imQuadrant } from './einsatz.js?v=0.52.1';
+import { Partie, K, klemme, hoehe, wDiff, buschBei, deckung } from './logik.js?v=0.53.0';
+import { OP, imQuadrant } from './einsatz.js?v=0.53.0';
 
 export const OP2 = { MOERSER: 2, MOERSER_PAUSE: 40, STREUUNG: 13, PATROUILLEN: 2, SOLDATEN: 4, HELI_T: 90, HELI_R: 10, PISTOLE: 12, STURM_T: 10, LEICHE_R: 7 };
 const ab = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

@@ -1,5 +1,5 @@
 // Sniper Tower – Modus „Operation": Echtzeit-Einsatz mit drei Trupps. Läuft beim Host als Teil der Partie.
-import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.52.1';
+import { Partie, K, HOEHE, klemme, hoehe, wDiff, bewege, deckung, buschBei } from './logik.js?v=0.53.0';
 
 export const OP = { T_VOR: 75, RW: 16, POST_T: 20, BAU_T: 30, DRAHT_T: 12, RAEUM_T: 5, HILFE_T: 8, WUND_T: 50, WELLE: 60, RAUCH_R: 8, RAUCH_T: 40, MELDER_R: 9, LEUCHT_R: 32 };
 // Farben der Trupps: Aufklärung blau, Funk gelb, Sturm rot

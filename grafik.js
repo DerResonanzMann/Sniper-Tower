@@ -1,7 +1,7 @@
 // Sniper Tower – 3D-Szene: Wald, Hochstand, Figuren, Effekte
 import * as THREE from './lib/three.module.js';
 import { RoomEnvironment } from './lib/RoomEnvironment.js';
-import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W } from './logik.js?v=0.52.1';
+import { K, hoehe, gras, rng, imSektor, turmAuge, fernH, FERN_W, basisR } from './logik.js?v=0.53.0';
 
 export { THREE };
 const PAL = [0x4c6b2f, 0x5d7a35, 0x3f5a2a, 0x6e8440, 0x7b8748, 0x556b2f];
@@ -88,7 +88,8 @@ export function baueSzene(canvas, welt, karte = 'wald', rendererAlt = null) {
   if (KT === 'steppe') { c1.setHex(0x8a7a3c); c2.setHex(0x9a8848); c4.setHex(0xb09a54); c5.setHex(0x6e6a34); }
   else if (KT === 'winter') { c1.setHex(0xdfe6ee); c2.setHex(0xcfd8e2); c4.setHex(0xe9eef4); c5.setHex(0xb9c6d2); c3.setHex(0xd88a7a); }
   let decke = null, sekA = null, sekB = null, deckeNeuFaerben = false;
-  function bodenFarbe(x, z) { const n = .5 + .5 * Math.sin(x * .09 + Math.sin(z * .05) * 3) * Math.cos(z * .08), rg = region(x, z); farbe.copy(c1).lerp(c2, .1 + n * .35); if (rg > .38) farbe.lerp(c4, .55); else if (rg < -.42) farbe.lerp(c5, .6); farbe.multiplyScalar(.88 + .2 * Math.sin(x * .06 + z * .045)); return farbe; }
+  const cBasis = new THREE.Color(KT === 'winter' ? 0xc9cdd0 : 0x6e6448);
+  function bodenFarbe(x, z) { const n = .5 + .5 * Math.sin(x * .09 + Math.sin(z * .05) * 3) * Math.cos(z * .08), rg = region(x, z); farbe.copy(c1).lerp(c2, .1 + n * .35); if (rg > .38) farbe.lerp(c4, .55); else if (rg < -.42) farbe.lerp(c5, .6); farbe.multiplyScalar(.88 + .2 * Math.sin(x * .06 + z * .045)); { const rb = basisR(); if (rb) { const r = Math.hypot(x, z); if (r < rb + 6) farbe.lerp(cBasis, .62 * Math.min(1, (rb + 6 - r) / 8)); } } /* Flugplatz: festgefahrene, sandige Erde */ return farbe; }
   function faerbeBoden(sek, sek2 = null) {
     sekA = sek; sekB = sek2; deckeNeuFaerben = true; // die Schneedecke bleibt liegen und bekommt die Gebietsfarbe mit
     for (let i = 0; i < bp.length; i += 3) {

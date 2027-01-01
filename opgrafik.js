@@ -1,8 +1,8 @@
 // Sniper Tower – Modelle und Effekte für den Modus „Operation": Posten, Antenne, Draht, Rauch, Melder, Leuchtkugel
-import { OP } from './einsatz.js?v=0.52.1';
-import { OP2 } from './einsatz2.js?v=0.52.1';
+import { OP } from './einsatz.js?v=0.53.0';
+import { OP2 } from './einsatz2.js?v=0.53.0';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { baueSoldatModell } from './modelle.js?v=0.52.1';
+import { baueSoldatModell } from './modelle.js?v=0.53.0';
 /* Hubschrauber-Modell: „Rescue Helicopter (low poly)" von blueskinrulez (Sketchfab), über OpenGameArt, Lizenz CC-BY 4.0 – hier olivgrün eingefärbt */
 /* Lastwagen der Verstärkung und Sanitätswagen: aus der Bauapp gebacken (PC 2K, Handy leichter) */
 const FZ_VORLAGE = {}; { const grobL = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches; for (const n of ['lkw', 'sanka']) try { new GLTFLoader().load(new URL('./modelle/bau/' + n + (grobL ? '_g' : '') + '.glb', import.meta.url).href, g => { FZ_VORLAGE[n] = g; }, undefined, () => { }); } catch (e) { } }
@@ -162,7 +162,7 @@ export function baueOpGrafik(c) {
   // Einschlagkrater: dunkler Fleck am Boden und eine Rauchsäule, die langsam verweht
   function krater(x, z) { if (!szene) return; const g = new THREE.Group(), y = hoehe(x, z); g.position.set(x, y, z); const f = new THREE.Mesh(new THREE.CircleGeometry(2.6, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x14110d, transparent: true, opacity: .75, depthWrite: false })); f.position.y = .06; f.renderOrder = 2; g.add(f); const rauch = []; for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x4a4640, transparent: true, opacity: .5, depthWrite: false })); s.position.set((Math.random() - .5) * 1.5, .8 + i * .7, (Math.random() - .5) * 1.5); g.add(s); rauch.push(s); } szene.add(g); liste2.kr.push({ g, rauch, t: 0 }); if (liste2.kr.length > 12) { const a = liste2.kr.shift(); szene.remove(a.g); } }
   // Marke im Gelände für den Sniper: leuchtende Säule mit Ring (Kontakt, Leichenfund)
-  function marke(x, z, farbe, dauer) { if (!szene) return; const g = new THREE.Group(), y = hoehe(x, z), col = new THREE.Color(farbe).getHex(); g.position.set(x, y, z); const s = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 26, 8, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide })); s.position.y = 13; const r = ring(3, col, .4); r.position.y = .3; r.material.depthTest = false; r.material.fog = false; g.add(s, r); szene.add(g); liste2.mk.push({ g, t: dauer }); }
+  function marke(x, z, farbe, dauer, hoechstens) { if (!szene) return; if (hoechstens) while (liste2.mk.length >= hoechstens) { const alt = liste2.mk.shift(); szene.remove(alt.g); } /* Spotter: alte Säulen verschwinden, sobald eine neue gesetzt wird */ const g = new THREE.Group(), y = hoehe(x, z), col = new THREE.Color(farbe).getHex(); g.position.set(x, y, z); const s = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 26, 8, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide })); s.position.y = 13; const r = ring(3, col, .4); r.position.y = .3; r.material.depthTest = false; r.material.fog = false; g.add(s, r); szene.add(g); liste2.mk.push({ g, t: dauer }); }
   function leeren() { leeren2(); if (grp && szene) { szene.remove(grp); grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } grp = null; teile = null; key = ''; }
   function baue(Z, sn) {
     const op = Z.op; grp = new THREE.Group(); szene.add(grp);

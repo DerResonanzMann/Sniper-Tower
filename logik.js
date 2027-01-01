@@ -18,13 +18,19 @@ export const klemme = (x, a, b) => Math.min(b, Math.max(a, x));
 export function hoehe(x, z) {
   const r = Math.hypot(x, z);
   const n = 1.1 * Math.sin(x * .045 + 1.3) * Math.cos(z * .038 - .4) + .5 * Math.sin(x * .1 + z * .085) + .2 * Math.sin(x * .21 - z * .17 + 2) + .16 * Math.sin(x * .52 + .7) * Math.sin(z * .47 + 2.1) + .09 * Math.sin(x * .31 - z * .74 + 1); // die letzten beiden Glieder: kleine Bodenwellen von wenigen Metern
-  return n * sm(5, 26, r);
+  return n * sm(5, 26, r) * (basisAn ? sm(K.R - 22, K.R - 8, r) : 1);
 }
 // Grashöhe in Metern
 import { DORF } from './dorfdaten.js';
+import { ANLAGE, BASIS_MASS } from './basisdaten.js';
 export const KARTEN = ['wald', 'steppe', 'winter', 'ruinen', 'dorf'];
 let karteAkt = 'wald';
+/* Koop „Zielperson": In der Kartenmitte liegt ein Feldflugplatz. Der Boden ist dort eben, ohne Gras, Bäume und Büsche. Geschaltet über den Seed (ab 100000). */
+let basisAn = false;
+export const basisR = () => basisAn ? K.R - 14 : 0;
+export const BASIS_SEED = 100000;
 export function gras(x, z) {
+  if (basisAn && Math.hypot(x, z) < K.R - 16) return 0;
   const r = Math.hypot(x, z), kf = karteAkt === 'steppe' ? 1.35 : karteAkt === 'winter' ? .8 : karteAkt === 'ruinen' ? .8 : 1, n3 = K.GR.length;
   const n = .5 + .5 * Math.sin(x * .23 + Math.sin(z * .13) * 2) * Math.cos(z * .19 + Math.sin(x * .09) * 2);
   const basis = r < K.GR[n3 - 1] ? .7 : r < K.GR[n3 - 2] ? .6 : .52;
@@ -44,13 +50,16 @@ export const imSektor = (x, z, w, rand = 0) => w != null && Math.abs(wDiff(Math.
 export const FERN_W = 3.905; // Richtung des höchsten Hügels im Umland
 export const fernH = (r, a) => { const t = Math.min(1, Math.max(0, (r - (K.R + 76)) / 380)); return t * t * (3 - 2 * t) * (46 + 26 * Math.sin(a * 5 + 1) + 14 * Math.sin(a * 11 + 2) + 9 * Math.sin(a * 23)); };
 export const fernOrt = () => { const r = K.R + 76 + 228, x = r * Math.cos(FERN_W), z = r * Math.sin(FERN_W); return [x, hoehe(x, z) + fernH(r, FERN_W) + 1.3, z]; };
+/* Anlage: u läuft quer zur Blickrichtung der Fernstellung, v zeigt zu ihr hin */
+export const basisOrt = (u, v) => { const c = Math.cos(FERN_W), s = Math.sin(FERN_W); return [-u * s + v * c, u * c + v * s]; };
+export const basisDreh = grad => Math.atan2(Math.cos(FERN_W), Math.sin(FERN_W)) + grad * Math.PI / 180;
 export const turmAuge = () => K.FERN ? [K.FERN[0], K.FERN[1], K.FERN[2]] : [0, hoehe(0, 0) + K.TURM + K.AUGE, 0];
 // Innere Grenze, bis zu der ein Schleicher in dieser Runde darf
 export const minRadius = (runde, zs) => runde <= 1 ? K.GR[0] : zonenInnen(zs - 1);
 
 const G = 6, key = (cx, cz) => (cx + 512) * 1024 + (cz + 512);
 export function baueWelt(seed = 7, karte = 'wald') {
-  karteAkt = KARTEN.includes(karte) ? karte : 'wald';
+  karteAkt = KARTEN.includes(karte) ? karte : 'wald'; basisAn = seed >= BASIS_SEED; if (basisAn && (karteAkt === 'dorf' || karteAkt === 'ruinen')) karteAkt = 'wald';
   const R = rng(seed), baeume = [], buesche = [], felsen = [], fb = karteAkt === 'steppe' ? 9 : karteAkt === 'winter' ? 1.15 : karteAkt === 'ruinen' ? 4.5 : 1, fu = karteAkt === 'steppe' ? .85 : karteAkt === 'winter' ? .42 : karteAkt === 'ruinen' ? 1.5 : 1, ff = karteAkt === 'steppe' ? .22 : karteAkt === 'ruinen' ? .3 : 1, mauern = [];
   const ring = (r0, r1, dichte, fn) => {
     const n = Math.round(Math.PI * (r1 * r1 - r0 * r0) / dichte);
@@ -90,12 +99,16 @@ export function baueWelt(seed = 7, karte = 'wald') {
     for (let i = buesche.length - 1; i >= 0; i--) if (imHaus(buesche[i], 1.6)) buesche.splice(i, 1);
     for (let i = felsen.length - 1; i >= 0; i--) if (imHaus(felsen[i], .4)) felsen.splice(i, 1);
   }
+  let anlage = null; const kaesten = [];
+  if (basisAn) { const rb = K.R - 15, frei = l => { for (let i = l.length - 1; i >= 0; i--) if (Math.hypot(l[i].x, l[i].z) < rb) l.splice(i, 1); }; frei(baeume); frei(buesche); frei(felsen); for (let i = baeume.length - 1; i >= 0; i--) if (Math.abs(wDiff(Math.atan2(baeume[i].z, baeume[i].x), FERN_W)) < .5) baeume.splice(i, 1); /* freie Sicht von der Fernstellung auf den Platz */
+    anlage = ANLAGE.map(a => { const o = basisOrt(a.u, a.v), ry = basisDreh(a.r || 0); return { d: a.d, x: o[0], z: o[1], ry, s: a.s || 1 }; });
+    for (const a of ANLAGE) for (const k of (a.k || (BASIS_MASS[a.d] ? [[0, 0, BASIS_MASS[a.d][0], BASIS_MASS[a.d][1], BASIS_MASS[a.d][2]]] : []))) { const ry = basisDreh(a.r || 0), c = Math.cos(ry), sn = Math.sin(ry), o = basisOrt(a.u, a.v), cx = o[0] + k[0] * c + k[1] * sn, cz = o[1] - k[0] * sn + k[1] * c, hx = k[2] / 2, hz = k[3] / 2, e = Math.abs(hx * c) + Math.abs(hz * sn), f = Math.abs(hx * sn) + Math.abs(hz * c); kaesten.push({ x0: cx - e, x1: cx + e, z0: cz - f, z1: cz + f, h: k[4], o: [cx, cz, c, sn, hx, hz] }); } }
   const nSpiel2 = baeume.filter(b => Math.hypot(b.x, b.z) <= K.R + 1).length;
   const raster = new Map();
   const put = (o, typ) => { const k = key(Math.floor(o.x / G), Math.floor(o.z / G)); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [], m: [] }); c[typ].push(o); };
-  for (const m of mauern) for (let cx = Math.floor(m.x0 / G); cx <= Math.floor(m.x1 / G); cx++) for (let cz = Math.floor(m.z0 / G); cz <= Math.floor(m.z1 / G); cz++) { const k = key(cx, cz); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [], m: [] }); c.m.push(m); }
+  for (const m of mauern.concat(kaesten)) for (let cx = Math.floor(m.x0 / G); cx <= Math.floor(m.x1 / G); cx++) for (let cz = Math.floor(m.z0 / G); cz <= Math.floor(m.z1 / G); cz++) { const k = key(cx, cz); let c = raster.get(k); if (!c) raster.set(k, c = { b: [], u: [], f: [], m: [] }); c.m.push(m); }
   baeume.forEach(o => put(o, 'b')); buesche.forEach((o, i) => { o.i = i; put(o, 'u'); }); felsen.forEach(o => put(o, 'f'));
-  return { seed, karte: karteAkt, baeume, buesche, felsen, mauern, haeuser, raster, nSpiel: karteAkt === 'ruinen' || karteAkt === 'dorf' ? nSpiel2 : nSpiel };
+  return { seed, karte: karteAkt, baeume, buesche, felsen, mauern, haeuser, raster, anlage, nSpiel: karteAkt === 'ruinen' || karteAkt === 'dorf' ? nSpiel2 : nSpiel };
 }
 function nachbarn(w, x, z, fn) {
   const cx = Math.floor(x / G), cz = Math.floor(z / G);
@@ -137,7 +150,7 @@ export function strahl(w, o, d, max, spieler) {
       for (const c of zellen) {
         for (const b of c.b) { const dx = x - b.x, dz = z - b.z; if (dx * dx + dz * dz < b.r * b.r && y < hoehe(b.x, b.z) + b.h) return { typ: 'stamm', s, p: [x, y, z] }; }
         for (const f of c.f) { const dx = x - f.x, dz = z - f.z, dy = y - (hoehe(f.x, f.z) + f.r * .3); if (dx * dx + dz * dz + dy * dy < f.r * f.r) return { typ: 'fels', s, p: [x, y, z] }; }
-        for (const m of c.m) if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1 && y < hoehe((m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2) + m.h) return { typ: 'mauer', s, p: [x, y, z] };
+        for (const m of c.m) if (x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1 && y < hoehe((m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2) + m.h) { if (m.o) { const dx = x - m.o[0], dz = z - m.o[1]; if (Math.abs(dx * m.o[2] - dz * m.o[3]) > m.o[4] || Math.abs(dx * m.o[3] + dz * m.o[2]) > m.o[5]) continue; } /* gedrehte Kästen der Anlage */ return { typ: 'mauer', s, p: [x, y, z] }; }
       }
     }
   }
@@ -202,13 +215,15 @@ export class Partie {
   punkt(p, n) { p.punkte += n; p.runde += n; }
 
   start() {
-    let alle = [...this.sp.values()]; if (alle.length < 2) return false;
+    let alle = [...this.sp.values()]; if (alle.length < 2 && !(alle.length === 1 && this.opt && this.opt.mo === 2)) return false; /* Zielperson geht auch allein: Dann hilft der Funk-Spotter */
     if (this.opt && this.opt.mo === 2 && (this.karte || 'wald') !== 'steppe') this.setzeKarte('steppe'); /* Fernschießen braucht freies Gelände */
     { const f = this.fuehrend(); if (f.length) { const k = f[Math.floor(this.Z() * f.length)]; if (k !== (this.karte || 'wald')) this.setzeKarte(k); } }
     { const ri = 3 + Math.max(0, Math.min(3, alle.length - 4)); if (ri !== K.GR.length || this.ringe !== ri) { this.ringe = setzeRinge(ri); this.w = baueWelt(this.w.seed, this.karte || 'wald'); } }
     alle.forEach(p => { p.zuschauer = false; });
     { const zu = alle.filter(p => !p.bot && p.wzu), rest = alle.filter(p => !zu.includes(p)); if (zu.length && rest.length >= 2) { for (const p of zu) { p.zuschauer = true; p.lebt = false; p.ws = false; } alle = rest; } } /* wer nur zuschauen will, spielt nicht mit – solange mindestens zwei andere (auch Bots) spielen */
-    if (this.opt && this.opt.mo) { this.w = baueWelt(1 + Math.floor(this.Z() * 9000), this.karte || 'wald'); } // Operation: jedes Mal ein anders gewachsenes Gelände
+    if (this.opt && this.opt.mo === 2 && (this.karte === 'dorf' || this.karte === 'ruinen')) this.karte = 'wald'; /* Zielperson: der Flugplatz steht nicht zwischen Häusern */
+    if (this.opt && this.opt.mo) { this.w = baueWelt((this.opt.mo === 2 ? BASIS_SEED : 1) + Math.floor(this.Z() * 9000), this.karte || 'wald'); }
+    else if (this.w.seed >= BASIS_SEED) this.w = baueWelt(7, this.karte || 'wald'); // Operation: jedes Mal ein anders gewachsenes Gelände
     // Allein gegen Bots darf man sich als Sniper festlegen. Mit mehreren Menschen entscheidet das Los: jedes gekaufte Sniper-Los zählt doppelt dazu.
     const menschen = alle.filter(p => !p.bot), wunsch = menschen.length === 1 && menschen[0].ws ? menschen : [];
     let kand = wunsch.length ? wunsch : alle.filter(p => p.id !== this.letzterSniper || p.lose > 0); if (!kand.length) kand = alle;
