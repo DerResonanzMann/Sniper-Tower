@@ -3,8 +3,8 @@ import * as THREE from './lib/three.module.js';
 import { mergeGeometries, toCreasedNormals } from './lib/BufferGeometryUtils.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone as klone } from './lib/SkeletonUtils.js';
-import { verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.56.1-wald';
-import { rng } from './logik.js?v=0.56.1';
+import { region, verschmelze, M4, faserMaterial, fleckMat, ANZUG_FARBEN, WAFFEN_TARN } from './grafik.js?v=0.56.1-natur2';
+import { gras, rng } from './logik.js?v=0.56.1';
 
 export const WAFFEN = { l118a1: { name: 'L118A1', laenge: 1.18 }, m200: { name: 'CheyTac M200', laenge: 1.35 }, mrad: { name: 'Barrett MRAD ELR', laenge: 1.42 }, truvelo: { name: 'Truvelo 20 mm', laenge: 1.8 }, alligator: { name: 'Snipex Alligator', laenge: 2.0 },
   ax50: { name: 'AX50', laenge: 1.37, datei: 'l118a1', dick: 1.16 }, kar98: { name: 'Kar98k', laenge: 1.11, eigen: true, datei: 'mosin', um: true, neig: .075, farbton: [.72, .56, .46] }, mosin: { name: 'Mosin-Nagant', laenge: 1.23, eigen: true, um: true, neig: .075 } };
@@ -229,7 +229,7 @@ const blatt = new THREE.PlaneGeometry(1, 1), stab = new THREE.BoxGeometry(1, 1, 
 const rotRing = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: .85, depthTest: false, side: THREE.DoubleSide });
 
 /* Der Anzug nimmt die Farben der Landschaft an: Stoff und Fransen werden zur Bodenfarbe der Karte hin getönt und abgedunkelt, damit niemand als heller Fleck im Gras liegt. */
-const UMWELT = { wald: [0x55602c, .58, .78], dorf: [0x5a6230, .58, .8], steppe: [0x8f7d48, .55, .95], ruinen: [0x6c6a52, .55, .85] }; let umweltK = 'wald';
+const UMWELT = { wald: [0x535b40, .49, .92], dorf: [0x575e43, .49, .92], steppe: [0x8f7d48, .55, .95], ruinen: [0x6c6a52, .55, .85] }; let umweltK = 'wald';
 const toene = m => { const u = UMWELT[umweltK], c0 = m.userData.c0; if (!c0) return; if (!u || m.userData.schnee) { m.color.copy(c0); return; } const z = new THREE.Color(u[0]), hl = Math.max(c0.r, c0.g, c0.b) || 1; m.color.copy(c0).lerp(z.multiplyScalar(hl * 1.15), u[1]).multiplyScalar(u[2]); };
 export function umweltTon(szene, karte) { umweltK = karte; if (szene) szene.traverse(o => { const l = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of l) if (m.userData && m.userData.c0) toene(m); }); }
 /* Fernstufen der Ghillie-Figur: gleiche Eckpunkte und gleiches Skelett, aber weniger Dreiecke (18.000 → 7.000 → 1.800) */
@@ -244,6 +244,19 @@ export function baueSkinFigur(seed, look) {
   const ton = new THREE.Color(P[0]).lerp(new THREE.Color(P[P.length - 1]), .5); const hl = Math.max(ton.r, ton.g, ton.b); ton.multiplyScalar(.95 / hl);
   ton.lerp(new THREE.Color(0xffffff), .25); // der Stoff hat ein eigenes Tarnmuster, die Farbwahl tönt es
   fig.traverse(o => { if (o.isMesh) { const m = o.material = o.material.clone(); if (m.map && look && look.f === 'schnee') { m.map = weissTextur(m.map, .9); m.color.setRGB(1.02, 1.04, 1.08); } else if (m.map) m.color.copy(ton).lerp(new THREE.Color(0xd8cfa8), .3).multiplyScalar(1.6); else m.color.copy(f()).multiplyScalar(look && look.f === 'schnee' ? 1.05 : .8); m.roughness = 1; m.metalness = 0; m.userData.c0 = m.color.clone(); m.userData.schnee = !!(look && look.f === 'schnee'); toene(m); mats.push(m); o.frustumCulled = false; if (o.isSkinnedMesh) haut.push([o, o.geometry, o.material.name]); } });
+  // Die eingebrannte gelbgrüne Tönung der Fasern würde den regionalen
+  // Farbton überstrahlen. Helligkeitsmuster und Alpha bleiben erhalten.
+  for (const mat of mats) {
+    if (!mat.map || mat.userData.schnee) continue;
+    mat.customProgramCacheKey = () => 'ghillie-stoff';
+    mat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+        THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `
+          float helligkeit = dot(sampledDiffuseColor.rgb, vec3(.299,.587,.114));
+          vec3 fasern = mix(vec3(helligkeit),sampledDiffuseColor.rgb,.28);
+          diffuseColor *= vec4(fasern, sampledDiffuseColor.a);`));
+    };
+  }
   const kn = n => fig.getObjectByName('mixamorig' + n);
   for (const [name, meter, rad, anz] of KNOCHEN) {
     const b = kn(name); if (!b) continue;
@@ -282,7 +295,37 @@ export function baueSkinFigur(seed, look) {
   const dreh = (b, ang) => { if (!b || !ang) return; b.parent.getWorldQuaternion(qA); grp.getWorldQuaternion(qB); qA.premultiply(qB.invert()); vA.set(-1, 0, 0).applyQuaternion(qA.invert()); qB.setFromAxisAngle(vA, ang); b.quaternion.premultiply(qB); };
   const kopfP0 = kopfK ? kopfK.position.clone() : null; const uArmL = kn('LeftForeArm'), uArmR = kn('RightForeArm'), ruecken = kn('Spine1');
   const beinL = kn('LeftUpLeg'), beinR = kn('RightUpLeg'), knieL = kn('LeftLeg'), knieR = kn('RightLeg'), armL = kn('LeftArm'), armR = kn('RightArm'), huefte = kn('Hips');
+  // Dieselben Landschaftsregionen und Grasinseln wie im Gelände.
+  // Nur die geklonten Stoffe ändern, Markierungen und Zubehör behalten ihre Farbe.
+  const grund = mats.map(m => m.color.clone()), stoff = new THREE.Color(), zielTon = new THREE.Color();
+  let letztX = Infinity, letztZ = Infinity, letzteKarte;
+  function tarnung(dt) {
+    const {x,z} = grp.position;
+    const wechsel = letzteKarte !== umweltK;
+    if (wechsel || Math.abs(x-letztX)+Math.abs(z-letztZ) > .18) {
+      letztX=x; letztZ=z; letzteKarte=umweltK;
+      const gruen = THREE.MathUtils.smoothstep(gras(x,z),.04,.7);
+      const trocken = THREE.MathUtils.smoothstep(region(x,z),-.42,.38);
+      if (umweltK === 'winter') zielTon.setRGB(.91-.13*gruen,.96-.13*gruen,1-.16*gruen);
+      else if (umweltK === 'steppe') zielTon.setRGB(1.13,.99,.78+gruen*.16);
+      else if (umweltK === 'ruinen') zielTon.setRGB(1.06,.92+.13*gruen,.93);
+      else zielTon.setRGB(.39+.095*trocken-.11*gruen,.26+.19*gruen,.26-.075*trocken+.09*gruen);
+      for (let i=0;i<mats.length;i++) {
+        const m = mats[i];
+        if (wechsel) m.userData.ortBasis = m.color.clone();
+        grund[i].copy(m.userData.ortBasis).multiply(zielTon);
+      }
+    }
+    const anteil = wechsel ? 1 : 1-Math.exp(-dt*5);
+    for(let i=0;i<mats.length;i++) {
+      const m = mats[i], d = m.userData;
+      stoff.copy(grund[i]);
+      if (d.schmutzAnteil) stoff.lerp(d.schmutzZiel,d.schmutzAnteil * .52);
+      m.color.lerp(stoff,anteil);
+    }
+  }
   function animiere(dt, v) {
+    tarnung(dt);
     const geht = v > .08, ziel = tot ? 'tod' : h0 === 2 || arbeit ? 'stehen' : geht ? 'vor' : 'ruhe', t = Math.min(1, dt * 7);
     aw += ((arbeit && !tot ? 1 : 0) - aw) * Math.min(1, dt * 5); at += dt;
     if (tot && !warTot) { akt.tod.reset(); akt.tod.play(); } warTot = tot;

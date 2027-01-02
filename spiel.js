@@ -1,18 +1,18 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.56.1-wald';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.56.1-natur2';
 import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.56.1';
 import { ton } from './ton.js?v=0.56.1';
 import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.56.1';
 import { sauberOp2 } from './einsatz2.js?v=0.56.1';
 import { sauberSx, SPOT } from './spotter.js?v=0.56.1';
 import { baueOpUI } from './opui.js?v=0.56.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.56.1-wald';
+import { baueOpGrafik } from './opgrafik.js?v=0.56.1-natur2';
 import { baueBasis } from './basis.js';
 import { baueNachbild } from './nachbild.js';
 import { bauePfuetzen } from './pfuetzen.js';
 import { baueVerlauf } from './verlauf.js?v=0.56.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.56.1-wald';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.56.1-wald';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.56.1-natur2';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.56.1-natur2';
 
 export const VERSION = '0.56.1';
 const $ = id => document.getElementById(id);
@@ -782,7 +782,12 @@ function schmutzTick(f, weg) { if (!Z || Z.phase === 'spawn' || Z.phase === 'lob
   const nass = Z ? Z.na || 0 : 0, art = nass > .15 ? 'schlamm' : aktKarte === 'winter' ? 'winter' : aktKarte === 'steppe' ? 'steppe' : 'wald', rate = art === 'schlamm' ? .035 * (.4 + nass) : art === 'winter' ? .022 : art === 'steppe' ? .016 : .006;
   if (weg > 0 && f.lebt && f.h !== 2) { f.schmutz = Math.min(1, (f.schmutz || 0) + weg * rate); f.schmutzArt = art; }
   const st = Math.round((f.schmutz || 0) * 40) / 40; if (st === f.schmutzAlt && f.schmutzFig === f.fig) return; f.schmutzAlt = st; if (f.schmutzFig !== f.fig) { f.schmutzFig = f.fig; f.schmutzMat = []; f.fig.grp.traverse(o => { if (o.isMesh && o.material && o.material.color) f.schmutzMat.push([o.material, o.material.color.clone()]); }); }
-  const ziel = SCHMUTZ[f.schmutzArt || art], k = st * (f.schmutzArt === 'schlamm' ? .72 : .5); for (const [m, c0] of f.schmutzMat) m.color.copy(c0).lerp(ziel, k); }
+  const ziel = SCHMUTZ[f.schmutzArt || art], k = st * (f.schmutzArt === 'schlamm' ? .72 : .5); for (const [m, c0] of f.schmutzMat) {
+    if (m.userData.c0) {
+      m.userData.schmutzZiel = ziel;
+      m.userData.schmutzAnteil = k;
+    } else m.color.copy(c0).lerp(ziel,k);
+  } }
 function visierTick(modus) {
   const visierProbe = modus === 'laden' && S.laden === 'waffe' && !!S.visierProbe; zeig($('visier'), modus === 'sniper' || visierProbe);
   { const v = $('visier'), ziel = visierProbe ? document.body : $('hud'); if (v.parentNode !== ziel) { if (visierProbe) document.body.insertBefore(v, $('laden')); else ziel.insertBefore(v, ziel.firstChild); } } // im Waffentisch liegt das Zielfernrohr über dem Bild, obwohl die Spielanzeige aus ist
