@@ -1,18 +1,18 @@
 // Sniper Tower – Spielablauf im Browser: Netz, Steuerung, Kamera, Oberfläche
-import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.56.1';
+import { THREE, baueSzene, baueFigur, baueWaffe, schild, leuchtSaeule, SPIELERFARBEN, ANZUG_FARBEN } from './grafik.js?v=0.56.1-wald';
 import { K, KARTEN, setzeRinge, baueWelt, Partie, hoehe, gras as grasHoehe, deckung, zone, zonenInnen, wDiff, bewege, minRadius, imSektor, turmAuge, klemme } from './logik.js?v=0.56.1';
 import { ton } from './ton.js?v=0.56.1';
 import { OP, TRUPP_FARBE, opMinR, sauberOp } from './einsatz.js?v=0.56.1';
 import { sauberOp2 } from './einsatz2.js?v=0.56.1';
 import { sauberSx, SPOT } from './spotter.js?v=0.56.1';
 import { baueOpUI } from './opui.js?v=0.56.1';
-import { baueOpGrafik } from './opgrafik.js?v=0.56.1';
+import { baueOpGrafik } from './opgrafik.js?v=0.56.1-wald';
 import { baueBasis } from './basis.js';
 import { baueNachbild } from './nachbild.js';
 import { bauePfuetzen } from './pfuetzen.js';
 import { baueVerlauf } from './verlauf.js?v=0.56.1';
-import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.56.1';
-import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.56.1';
+import { veredle, sektorTeilen, sektorGanz, sektorWeite, sektorDetail, sektorPacken, verdeckerBild, verdeckt, hausTafeln, hausNah } from './natur.js?v=0.56.1-wald';
+import { M, WAFFEN, TARN_LISTE, ladeModelle, ladeWaffe, ladeReh, pendelTick, baueSkinFigur, baueWaffenModell, baueSchuetzenModell, umweltTon } from './modelle.js?v=0.56.1-wald';
 
 export const VERSION = '0.56.1';
 const $ = id => document.getElementById(id);
@@ -834,7 +834,17 @@ function kamera(dt, modus) {
     let px = S.x - fx * cp * rueck - fz * seite, pz = S.z - fz * cp * rueck + fx * seite, py = ay + hochV - sp * rueck; const bodenK = hoehe(px, pz); py = Math.max(py, bodenK + .3);
     k.position.set(px, py, pz); k.lookAt(px + fx * cp * 30, py + sp * 30, pz + fz * cp * 30); if (zielt) S.rot += wDiff(S.yaw, S.rot) * Math.min(1, dt * 12);
     { /* Blätter und Äste zwischen Kamera und Figur ausblenden: die vordere Schnittebene rückt bis kurz vor die Figur, aber nie so weit, dass sie den Boden am unteren Bildrand anschneidet */
-      const unten = -S.pitch + k.fov * Math.PI / 360, hk = py - bodenK, bisBoden = unten > .05 ? hk / Math.sin(Math.min(1.5, unten)) : 99, nah = klemme(Math.min(rueck - (S.h === 0 ? .9 : .75), bisBoden * .8), .1, 6); if (Math.abs(k.near - nah) > .02) { k.near = nah; k.updateProjectionMatrix(); } }
+      // Die Schnittebene misst die Tiefe entlang der Blickachse. Am Hang
+      // auch die beiden unteren Ecken gegen die Geländeoberfläche prüfen.
+      const rand = Math.tan(k.fov * Math.PI / 360), vor = cp + sp * rand;
+      let nah = klemme(rueck - (S.h === 0 ? .9 : .75), .1, 6);
+      for (let i = 0; i < 6 && nah > .1; i++) {
+        const x = px + fx * vor * nah, z = pz + fz * vor * nah, b = rand * k.aspect * nah;
+        const h = Math.max(hoehe(x,z), hoehe(x-fz*b,z+fx*b), hoehe(x+fz*b,z-fx*b));
+        if (py + (sp - cp * rand) * nah > h + .16) break;
+        nah = Math.max(.1, nah * .5);
+      }
+      if (Math.abs(k.near - nah) > .02) { k.near = nah; k.updateProjectionMatrix(); } }
   }
   if (modus !== 'schleicher' && k.near !== .1) { k.near = .1; k.updateProjectionMatrix(); }
   { /* Spind und Waffentisch: Das Motiv gehört in die freie Fläche neben oder über der Karte, nicht hinter sie */
